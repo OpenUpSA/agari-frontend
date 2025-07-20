@@ -1,0 +1,33 @@
+<svg width="454" height="721" viewBox="0 0 454 721" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<rect width="453.33" height="104" transform="translate(0.669922 0.40332)" fill="#B3A168"/>
+<rect width="453.33" height="104" transform="translate(0.669922 0.40332)" fill="url(#pattern0_5243_81485)" fill-opacity="0.5"/>
+<rect width="453.33" height="40" transform="translate(0.669922 104.403)" fill="#9F2242"/>
+<rect width="453.33" height="51" transform="translate(0.669922 144.403)" fill="#1A5632"/>
+<rect width="453.33" height="72" transform="translate(0.669922 195.403)" fill="#329044"/>
+<rect width="453.33" height="72" transform="translate(0.669922 195.403)" fill="url(#pattern1_5243_81485)"/>
+<rect width="453.33" height="40" transform="translate(0.669922 267.403)" fill="#9F2242"/>
+<rect width="453.33" height="40" transform="translate(0.669922 307.403)" fill="#1A5632"/>
+<rect width="453.33" height="40" transform="translate(0.669922 347.403)" fill="#329044"/>
+<rect width="453.33" height="104" transform="translate(0.669922 387.403)" fill="#B3A168"/>
+<rect width="453.33" height="104" transform="translate(0.669922 387.403)" fill="url(#pattern2_5243_81485)" fill-opacity="0.5"/>
+<rect width="453.33" height="72" transform="translate(0.669922 491.403)" fill="#B3A168"/>
+<rect width="453.33" height="72" transform="translate(0.669922 563.403)" fill="#1A5632"/>
+<rect width="453.33" height="40" transform="translate(0.669922 635.403)" fill="#9F2242"/>
+<rect width="453.33" height="104" transform="translate(0.669922 675.403)" fill="#329044"/>
+<rect width="453.33" height="104" transform="translate(0.669922 675.403)" fill="url(#pattern3_5243_81485)"/>
+<defs>
+<pattern id="pattern0_5243_81485" patternUnits="userSpaceOnUse" viewBox="5014 3623 12 4.5" width="3.1764941651194025%" height="5.1923078986314621%" y="-0.6" patternContentUnits="objectBoundingBox">
+<path d="M5014 3627C5017 3627 5017 3624 5020 3624C5023 3624 5023 3627 5026 3627" stroke="white"/>
+</pattern><pattern id="pattern1_5243_81485" patternUnits="userSpaceOnUse" viewBox="2861 12220.2 13 9.8" width="2.8676683915500689%" height="13.611113063221739%" patternContentUnits="objectBoundingBox">
+<path d="M2868 12217L2868 12230L2866 12230L2866 12217L2868 12217ZM2863 12217L2863 12230L2861 12230L2861 12217L2863 12217Z" fill="#1A5632"/>
+</pattern><pattern id="pattern2_5243_81485" patternUnits="userSpaceOnUse" viewBox="4974 3629 8 8" width="2.1176627767462688%" height="9.2307695975670434%" x="-0.424219" y="-0.424219" patternContentUnits="objectBoundingBox">
+<g id="pattern2_5243_81485_inner">
+<path d="M4966 3629L4974 3621M4974 3629L4966 3621" stroke="white"/>
+</g>
+<use xlink:href="#pattern2_5243_81485_inner" transform="translate(8 0)"/>
+<use xlink:href="#pattern2_5243_81485_inner" transform="translate(0 8)"/>
+<use xlink:href="#pattern2_5243_81485_inner" transform="translate(8 8)"/>
+</pattern><pattern id="pattern3_5243_81485" patternUnits="userSpaceOnUse" viewBox="2861 12220.2 13 9.8" width="2.8676683915500689%" height="9.4230782745381276%" patternContentUnits="objectBoundingBox">
+<path d="M2868 12217L2868 12230L2866 12230L2866 12217L2868 12217ZM2863 12217L2863 12230L2861 12230L2861 12217L2863 12217Z" fill="#1A5632"/>
+</pattern></defs>
+</svg>
