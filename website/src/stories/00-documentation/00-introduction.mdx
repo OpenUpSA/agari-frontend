@@ -1,0 +1,34 @@
+import { Meta, Markdown } from '@storybook/addon-docs/blocks'
+import bannerUrl from '../assets/banner.png'
+
+<Meta title="Introduction" />
+
+<img src={bannerUrl}/>
+
+Storybook is the interactive catalogue of UI elements that ship with the Agari website.  
+It renders the **exact production code** in isolation, so anyone can review a button state or a full-page workflow without running the full application.
+
+## What Storybook provides
+
+* **Accurate preview** - Components and screens use the same shadcn UI + Tailwind implementation and design tokens that compile into CSS custom properties at build time, ensuring visual fidelity.  
+* **Continuous access** - A fresh build is published automatically for every pull request, giving reviewers an up-to-date reference throughout development.  
+* **Single source of design tokens** - Colours, spacing, and typography tokens are displayed in the *Documentation* section, alongside their current CSS variable values.  
+* **Project context** - Each sub-project in the monorepo (`website`, `scripts`) surfaces its README so contributors can jump straight to usage details.
+
+## How the catalogue is organised
+
+| Section | Contents |
+|---------|----------|
+| **Documentation** | This introduction, design tokens & CSS vars, and READMEs for `website` and `scripts`. |
+| **Components (shadcn)** | Core component primitives generated via the shadcn CLI and styled with Agari tokens. |
+| **Components (custom)** | Project-specific components that compose or extend the shadcn set. |
+| **Screens** | Full pages wired with mock data to demonstrate end-to-end user flows. |
+
+Use the sidebar to browse stories. The *Docs* tab attached to each story lists props, default values, and guidelines.
+
+## Everyday workflow
+
+* **Viewing** - Open the published Storybook URL for the pull request or main branch. No local setup required.  
+* **Copying** - Grab JSX snippets, CSS variable names, or Tailwind classes directly from the *Docs* panels.  
+* **Feedback** - If a component looks off, comment on the pull request referencing the story URL so it can be fixed before merge.
+

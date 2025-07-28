@@ -3,13 +3,13 @@ import * as React from 'react'
 import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import type { RouterContext } from '../routerContext'
 
-import '../styles.css'
+import '../styles/index.scss'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
     links: [{ rel: 'icon', href: '/images/favicon.ico' }],
     meta: [
-      { title: 'TanStack Router SSR Basic File Based Streaming' },
+      { title: 'Agari' },
       { charSet: 'UTF-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1.0' }
     ],

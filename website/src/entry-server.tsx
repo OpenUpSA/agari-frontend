@@ -1,7 +1,7 @@
 import { RouterServer, createRequestHandler, renderRouterToStream } from '@tanstack/react-router/ssr/server'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { pipeline } from 'node:stream/promises'
-import './lib/fetch-polyfill'
+import './utils/fetch-polyfill'
 import { createRouter } from './router'
 
 export async function render({ request, reply, head }: {
