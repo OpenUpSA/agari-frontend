@@ -10,7 +10,6 @@ count.txt
 .vscode
 .yarn
 package.lock
-yarn.lock
 
 *storybook.log
 storybook-static
