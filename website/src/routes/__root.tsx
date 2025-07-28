@@ -7,7 +7,7 @@ import '../styles/index.scss'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
-    links: [{ rel: 'icon', href: '/images/favicon.ico' }],
+    links: [{ rel: 'icon', href: '/favicon.png' }],
     meta: [
       { title: 'Agari' },
       { charSet: 'UTF-8' },
