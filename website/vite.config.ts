@@ -26,6 +26,8 @@ export default defineConfig({
       'localhost',
       'agari.mlab.cx',
       'dev.agari.mlab.cx',
+      'sb.agari.mlab.cx',
+      'sb.dev.agari.mlab.cx',
     ]
   }
 })
