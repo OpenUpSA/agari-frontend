@@ -21,6 +21,7 @@ jobs:
           DEPLOY_URL: ${{ secrets.STAGING_DEPLOY_URL }}
         run: |
           # curl -sfL "$DEPLOY_URL" -o deploy.log
+          echo "$DEPLOY_URL"
           curl --help
           echo '---- deploy.log ----'
           cat deploy.log
