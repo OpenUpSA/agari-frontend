@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs['node-version'] }}
+      
+      - uses: oven-sh/setup-bun@v2
 
       - name: Enable Corepack
         run: corepack enable
