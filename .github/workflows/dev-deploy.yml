@@ -1,5 +1,5 @@
 # .github/workflows/dev-deploy.yml
-name: Staging Deploy (dev)
+name: Deploy → Dev
 
 on:
   push:
@@ -11,12 +11,12 @@ jobs:
     uses: ./.github/workflows/_tests.yml
 
   deploy:
-    name: Deploy → Dev
+    name: Deploy
     needs: tests
     if: ${{ needs.tests.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger staging hook
+      - name: Trigger dev hook
         env:
           DEPLOY_URL: ${{ secrets.DEV_DEPLOY_URL }}
         run: |

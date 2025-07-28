@@ -1,27 +1,26 @@
 # .github/workflows/prod-deploy.yml
-name: Production Deploy (main)
+name: Deploy → Staging
 
 on:
   push:
     branches: [main]
 
 jobs:
-  # tests:
-  #   name: Tests
-  #   uses: ./.github/workflows/_tests.yml
+  tests:
+    name: Tests
+    uses: ./.github/workflows/_tests.yml
 
   deploy:
     name: Deploy → Staging
-    # needs: tests
-    # if: ${{ needs.tests.result == 'success' }}
+    needs: tests
+    if: ${{ needs.tests.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger prod hook
+      - name: Trigger staging hook
         env:
           DEPLOY_URL: ${{ secrets.STAGING_DEPLOY_URL }}
         run: |
-          # curl -sfL "$DEPLOY_URL" -o deploy.log
-          curl -sfL http://example.com -o deploy.log
+          curl -sfL "$DEPLOY_URL" -o deploy.log
           echo '---- deploy.log ----'
           cat deploy.log
 
