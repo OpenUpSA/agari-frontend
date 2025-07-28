@@ -32,6 +32,7 @@ jobs:
         run: yarn install --immutable
 
       - name: Install Playwright Browsers
+        working-directory: website
         run: yarn playwright install --with-deps
 
       - name: Run Playwright
