@@ -12,8 +12,8 @@
     "serve": "NODE_ENV=production bun run ./server.ts",
     "debug": "bun run --inspect-brk ./server.ts",
     "storybook": "storybook dev -p 6006",
-    "storybook:staging": "storybook dev -p 6006 --no-open --host sb.agari.mlab.cx",
-    "storybook:dev": "storybook dev -p 6007 --no-open --host sb.dev.agari.mlab.cx",
+    "storybook:staging": "storybook build && serve ./storybook-static -p 6006",
+    "storybook:dev": "storybook build && serve ./storybook-static -p 6007",
     "build-storybook": "storybook build",
     "test": "playwright test"
   },
@@ -57,6 +57,7 @@
     "jsdom": "^26.0.0",
     "remark-gfm": "^4.0.1",
     "sass-embedded": "^1.89.2",
+    "serve": "^14.2.4",
     "storybook": "^9.0.17",
     "typescript": "^5.7.2",
     "vite": "^6.1.0",
