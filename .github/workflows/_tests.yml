@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Enable Corepack
+        run: corepack enable
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs['node-version'] }}
@@ -22,12 +25,9 @@ jobs:
             website/yarn.lock
             website/.yarn/cache/**
       
-      - name: Enable Corepack
-        run: corepack enable
-      
       - name: Install deps
         working-directory: website
-        run: yarn install --frozen-lockfile
+        run: yarn install --immutable
 
       - name: Run Playwright
         working-directory: website
