@@ -10,7 +10,7 @@ jobs:
     uses: ./.github/workflows/_tests.yml
 
   deploy:
-    name: Deploy → prod
+    name: Deploy → Staging
     needs: tests
     if: ${{ needs.tests.result == 'success' }}
     runs-on: ubuntu-latest
