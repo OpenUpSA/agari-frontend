@@ -18,8 +18,8 @@
     "pm2:all:staging": "yarn pm2:staging && yarn pm2:storybook:staging",
     "pm2:all:dev": "yarn pm2:dev && yarn pm2:storybook:dev",
     "storybook": "storybook dev -p 6006",
-    "storybook:staging": "storybook build && serve ./storybook-static -p 6006",
-    "storybook:dev": "storybook build && serve ./storybook-static -p 6007",
+    "storybook:staging": "storybook build && npx serve ./storybook-static -p 6006",
+    "storybook:dev": "storybook build && npx serve ./storybook-static -p 6007",
     "build-storybook": "storybook build",
     "test": "playwright test"
   },
