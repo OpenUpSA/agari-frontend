@@ -8,13 +8,18 @@ count.txt
 .nitro
 .tanstack
 .vscode
-.yarn
+.yarn/*
+!.yarn/releases
+!.yarn/plugins
+!.yarn/sdks
+!.yarn/versions
 package.lock
 
 *storybook.log
 storybook-static
 
 .DS_Store
+.unused
 
 # Playwright
 /test-results/

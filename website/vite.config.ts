@@ -21,4 +21,11 @@ export default defineConfig({
       '@': resolve(__dirname, './src'),
     },
   },
+  server: {
+    allowedHosts: [
+      'localhost',
+      'agari.mlab.cx',
+      'dev.agari.mlab.cx',
+    ]
+  }
 })
