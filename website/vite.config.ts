@@ -22,12 +22,6 @@ export default defineConfig({
     },
   },
   server: {
-    allowedHosts: [
-      'localhost',
-      'agari.mlab.cx',
-      'dev.agari.mlab.cx',
-      'sb.agari.mlab.cx',
-      'sb.dev.agari.mlab.cx',
-    ]
+    allowedHosts: true
   }
 })
