@@ -18,11 +18,14 @@ jobs:
         with:
           node-version: ${{ inputs['node-version'] }}
           cache: npm
+          cache-dependency-path: website/package-lock.json
 
       - name: Install deps
+        working-directory: website
         run: npm ci
 
       - name: Run Playwright
+        working-directory: website
         run: npx playwright test --reporter=html
 
       - name: Upload report
@@ -30,6 +33,6 @@ jobs:
         with:
           name: playwright-report
           path: |
-            playwright-report
-            test-results
+            website/playwright-report
+            website/test-results
           retention-days: 14

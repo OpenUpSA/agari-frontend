@@ -10,7 +10,7 @@ jobs:
     uses: ./.github/workflows/_tests.yml
 
   comment:
-    name: Report link ↗︎
+    name: Report link ↗︎
     needs: tests
     runs-on: ubuntu-latest
     if: ${{ always() }}           # run even if tests fail
