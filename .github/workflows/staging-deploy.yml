@@ -6,9 +6,9 @@ on:
     branches: [main]
 
 jobs:
-  # tests:
-  #   name: Tests
-  #   uses: ./.github/workflows/_tests.yml
+  tests:
+    name: Tests
+    uses: ./.github/workflows/_tests.yml
 
   deploy:
     name: Deploy → Staging
@@ -20,7 +20,8 @@ jobs:
         env:
           DEPLOY_URL: ${{ secrets.STAGING_DEPLOY_URL }}
         run: |
-          curl -sfL "$DEPLOY_URL" -o deploy.log
+          # curl -sfL "$DEPLOY_URL" -o deploy.log
+          curl --help
           echo '---- deploy.log ----'
           cat deploy.log
 
