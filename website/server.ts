@@ -100,7 +100,7 @@ export async function createServer(
 if (!isTest) {
   createServer().then(async ({ fastify }) => {
     const host = '0.0.0.0'
-    const port = await getPort({ port: process.env.PORT || portNumbers(3000, 3100) })
+    const port = await getPort({ port: parseInt(process.env.PORT) || portNumbers(3000, 3100) })
     banner(host, port)
     try {
       await fastify.listen({ port, host: '0.0.0.0' })
