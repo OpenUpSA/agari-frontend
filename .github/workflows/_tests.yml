@@ -14,16 +14,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Enable Corepack
-        run: corepack enable
-
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs['node-version'] }}
-          cache: yarn
-          cache-dependency-path: |
-            website/yarn.lock
-            website/.yarn/cache/**
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Yarn
+        working-directory: website
+        run: yarn --version
       
       - name: Install deps
         working-directory: website
