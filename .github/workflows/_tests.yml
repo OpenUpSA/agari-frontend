@@ -18,8 +18,13 @@ jobs:
         with:
           node-version: ${{ inputs['node-version'] }}
           cache: yarn
-          cache-dependency-path: website/yarn.lock
-
+          cache-dependency-path: |
+            website/yarn.lock
+            website/.yarn/cache/**
+      
+      - name: Enable Corepack
+        run: corepack enable
+      
       - name: Install deps
         working-directory: website
         run: yarn install --frozen-lockfile
