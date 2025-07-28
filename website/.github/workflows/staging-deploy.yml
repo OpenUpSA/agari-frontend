@@ -1,0 +1,30 @@
+# .github/workflows/prod-deploy.yml
+name: Production Deploy (main)
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  tests:
+    uses: ./.github/workflows/_tests.yml
+
+  deploy:
+    name: Deploy → prod
+    needs: tests
+    if: ${{ needs.tests.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger prod hook
+        env:
+          DEPLOY_URL: ${{ secrets.STAGING_DEPLOY_URL }}
+        run: |
+          curl -sfL "$DEPLOY_URL" -o deploy.log
+          echo '---- deploy.log ----'
+          cat deploy.log
+
+      - name: Upload deploy log
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-prod-output
+          path: deploy.log

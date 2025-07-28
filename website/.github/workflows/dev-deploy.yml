@@ -1,0 +1,30 @@
+# .github/workflows/dev-deploy.yml
+name: Staging Deploy (dev)
+
+on:
+  push:
+    branches: [dev]
+
+jobs:
+  tests:
+    uses: ./.github/workflows/_tests.yml
+
+  deploy:
+    name: Deploy → staging
+    needs: tests
+    if: ${{ needs.tests.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger staging hook
+        env:
+          DEPLOY_URL: ${{ secrets.DEV_DEPLOY_URL }}
+        run: |
+          curl -sfL "$DEPLOY_URL" -o deploy.log
+          echo '---- deploy.log ----'
+          cat deploy.log
+
+      - name: Upload deploy log
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-dev-output
+          path: deploy.log
