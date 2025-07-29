@@ -1,6 +1,6 @@
 # Agari Website
 
-## Overview
+## Overview!
 React app for Agari frontend. Uses Vite, TanStack Router, Tailwind, Shadcn UI, Storybook. Integrates design tokens from Figma via scripts/design-tokens.
 
 ## Structure
