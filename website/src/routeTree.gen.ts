@@ -9,48 +9,80 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TestIndexRouteImport } from './routes/test/index'
+import { Route as CreateAccountIndexRouteImport } from './routes/create-account/index'
+import { Route as CreateAccountTermsRouteImport } from './routes/create-account/terms'
 
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TestIndexRoute = TestIndexRouteImport.update({
-  id: '/test/',
-  path: '/test/',
+const CreateAccountIndexRoute = CreateAccountIndexRouteImport.update({
+  id: '/create-account/',
+  path: '/create-account/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateAccountTermsRoute = CreateAccountTermsRouteImport.update({
+  id: '/create-account/terms',
+  path: '/create-account/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/test': typeof TestIndexRoute
+  '/welcome': typeof WelcomeRoute
+  '/create-account/terms': typeof CreateAccountTermsRoute
+  '/create-account': typeof CreateAccountIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/test': typeof TestIndexRoute
+  '/welcome': typeof WelcomeRoute
+  '/create-account/terms': typeof CreateAccountTermsRoute
+  '/create-account': typeof CreateAccountIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/test/': typeof TestIndexRoute
+  '/welcome': typeof WelcomeRoute
+  '/create-account/terms': typeof CreateAccountTermsRoute
+  '/create-account/': typeof CreateAccountIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/test'
+  fullPaths: '/' | '/welcome' | '/create-account/terms' | '/create-account'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/test'
-  id: '__root__' | '/' | '/test/'
+  to: '/' | '/welcome' | '/create-account/terms' | '/create-account'
+  id:
+    | '__root__'
+    | '/'
+    | '/welcome'
+    | '/create-account/terms'
+    | '/create-account/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  TestIndexRoute: typeof TestIndexRoute
+  WelcomeRoute: typeof WelcomeRoute
+  CreateAccountTermsRoute: typeof CreateAccountTermsRoute
+  CreateAccountIndexRoute: typeof CreateAccountIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -58,11 +90,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/test/': {
-      id: '/test/'
-      path: '/test'
-      fullPath: '/test'
-      preLoaderRoute: typeof TestIndexRouteImport
+    '/create-account/': {
+      id: '/create-account/'
+      path: '/create-account'
+      fullPath: '/create-account'
+      preLoaderRoute: typeof CreateAccountIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create-account/terms': {
+      id: '/create-account/terms'
+      path: '/create-account/terms'
+      fullPath: '/create-account/terms'
+      preLoaderRoute: typeof CreateAccountTermsRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -70,7 +109,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  TestIndexRoute: TestIndexRoute,
+  WelcomeRoute: WelcomeRoute,
+  CreateAccountTermsRoute: CreateAccountTermsRoute,
+  CreateAccountIndexRoute: CreateAccountIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

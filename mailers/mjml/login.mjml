@@ -1,0 +1,49 @@
+<mjml>
+  <mj-head>
+    <mj-font name="Geist" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" />
+    <mj-font name="Geist Mono" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap" />
+    <mj-attributes>
+      <mj-all font-family="Geist, sans-serif" padding-left="0" padding-right="0"/>
+      <mj-text font-size="16px" color="#09090b" line-height="24px" />
+      <mj-button background-color="#348f41" color="#f3faf3" font-size="14px" font-weight="500" border-radius="6px" />
+    </mj-attributes>
+    <mj-style>
+      .header {
+        font-weight: 600;
+        letter-spacing: -0.75px;
+      }
+      .code {
+        background-color: #fafafa;
+        border: 1px solid #e4e4e7;
+        border-radius: 6px;
+        text-align: center;
+        letter-spacing: -0.4px;
+      }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#ffffff">
+    <mj-wrapper css-class="container">
+      
+      <mj-section padding-bottom="0">
+        <mj-column>
+          <!-- <mj-image width="122px" src="https://i.postimg.cc/Y21j4L7H/agari-logo-2x.png" alt="Agari" padding-bottom="6px" align="left"/> -->
+          <mj-image width="122px" src="https://i.ibb.co/B2NFZWxp/agari-logo2x.png" alt="Agari" padding-bottom="6px" align="left"/>
+        </mj-column>
+      </mj-section>
+
+      <mj-section>
+        <mj-column>
+          <mj-text css-class="header" font-size="30px" padding-bottom="16px">Login</mj-text>
+          <mj-text padding-bottom="16px">Click the button below to log in.</mj-text>
+          <mj-button href="https://example.com/login-link" padding-bottom="16px" align="left">Click to log in</mj-button>
+          <mj-text padding-bottom="16px">Or, copy and paste this temporary login code:</mj-text>
+          
+          <mj-text css-class="code" font-family="'Geist Mono', monospace" color="#71717a" align="center">{login_code}</mj-text>
+          
+          <mj-text css-class="footer-text" color="#71717a" padding-top="16px">If you didn't try to log in, you can safely ignore this email.</mj-text>
+        </mj-column>
+      </mj-section>
+
+    </mj-wrapper>
+  </mj-body>
+</mjml>

@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+@plugin "tailwindcss-animate";
+
+@custom-variant dark (&:is(.dark *));
+
+body {
+  @apply m-0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@import './tailwind.defaults.css';
+@import './tokens.generated.css';
+@import './tailwind.theme.css';

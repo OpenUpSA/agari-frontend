@@ -1,20 +1,27 @@
+/// <reference types="vite/client" />
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import * as React from 'react'
 import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { RouterContext } from '../routerContext'
 
-import '../styles/index.scss'
+import mainCss from '@/styles/index.css?url'
+import { Toaster } from 'sonner'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
-    links: [{ rel: 'icon', href: '/favicon.png' }],
+    links: [
+      { rel: 'icon', href: '/favicon.png' },
+      { rel: 'stylesheet', href: mainCss }, 
+      // { rel: 'stylesheet', href: twCss }, 
+    ],
     meta: [
       { title: 'Agari' },
       { charSet: 'UTF-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1.0' }
     ],
     scripts: [
-      { src: 'https://unpkg.com/@tailwindcss/browser@4' },
+      // { src: 'https://unpkg.com/@tailwindcss/browser@4' },
       ...(!import.meta.env.PROD ? [
         {
           type: 'module',
@@ -32,6 +39,8 @@ window.__vite_plugin_react_preamble_installed__ = true`
   component: RootComponent
 })
 
+const queryClient = new QueryClient()
+
 function RootComponent() {
   return (
     <html lang="en">
@@ -39,14 +48,11 @@ function RootComponent() {
         <HeadContent />
       </head>
       <body>
-        {/* <div className="p-2 flex gap-2 text-lg">
-          <Link to="/" activeProps={{ className: 'font-bold' }} activeOptions={{ exact: true }}>Home</Link>{' '}
-          <Link to="/posts" activeProps={{ className: 'font-bold' }}>Posts</Link>{' '}
-          <Link to="/error" activeProps={{ className: 'font-bold' }}>Error</Link>
-        </div>
-        <hr /> */}
-        <Outlet />
-        <TanStackRouterDevtools position="bottom-right" />
+        <QueryClientProvider client={queryClient}>
+          <Outlet />
+          <Toaster position='top-center' />
+        </QueryClientProvider>
+        {/* <TanStackRouterDevtools position="bottom-right" /> */}
         <Scripts />
       </body>
     </html>

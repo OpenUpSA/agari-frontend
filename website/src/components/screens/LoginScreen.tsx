@@ -1,80 +1,77 @@
-// import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { AuthFooter, AuthHeader, AuthLayout, Logo, Text } from "@/components/custom";
+import { LoginForm, OTPForm, InvalidCodeForm, TransitionPhase, TransitionItem } from "./login";
 
-function Logo() {
+export function LoginScreen(props:any) {
+  const [phase, setPhase] = useState<'email' | 'otp' | 'invalid'>(props?.phase || 'email');
+  const [userEmail, setUserEmail] = useState('');
+  const [invalidCodeReason, setInvalidCodeReason] = useState<'expired' | 'invalid'>(props?.invalidCodeReason || 'expired');
+  const [otpKey, setOtpKey] = useState(0);
+
+  const handleEmailSuccess = (email: string) => {
+    setUserEmail(email);
+    setPhase('otp');
+  };
+
+  const handleBack = () => {
+    setPhase('email');
+  };
+
+  const handleInvalidCode = (reason: 'expired' | 'invalid' = 'invalid') => {
+    setInvalidCodeReason(reason);
+    setPhase('invalid');
+  };
+
+  const handleResendSuccess = () => {
+    // Increment key to force OTPForm to remount and clear/refocus
+    setOtpKey(prev => prev + 1);
+    setPhase('otp');
+  };
+
   return (
-    <div className="flex justify-center mb-6">
-      <div
-        className="w-16 h-8"
-        style={{
-          backgroundImage: 'url(/logo-horizontal.svg)',
-          backgroundSize: '70.6px 32.7px',
-          width: 70.6,
-          height: 32.7,
-        }}
-      ></div>
-    </div>
-  );
-}
+    <AuthLayout maxWidth="max-w-[448px]">
+      <div className="relative min-h-[400px]">
+        {/* Email phase */}
+        <TransitionPhase isActive={phase === 'email'}>
+          <TransitionItem isActive={phase === 'email'} delay={75} direction="up">
+            <AuthHeader title="Login to AGARI" />
+          </TransitionItem>
+          <TransitionItem isActive={phase === 'email'} delay={150} direction="down">
+            <LoginForm onSuccess={handleEmailSuccess} />
+          </TransitionItem>
+          <TransitionItem isActive={phase === 'email'} delay={200} direction="down">
+            <AuthFooter />
+          </TransitionItem>
+        </TransitionPhase>
 
-function Title() {
-  return <h1 className="text-3xl font-semibold text-center mb-6">Login to AGARI</h1>;
-}
+        {/* OTP phase */}
+        <TransitionPhase isActive={phase === 'otp'}>
+          <TransitionItem isActive={phase === 'otp'} delay={75} direction="up">
+            <Logo className="mb-4" />
+          </TransitionItem>
+          <TransitionItem isActive={phase === 'otp'} delay={150} direction="down">
+            <Text variant="h2" className="text-center mb-10">Enter login code</Text>
+          </TransitionItem>
+          <TransitionItem isActive={phase === 'otp'} delay={200} direction="down">
+            <OTPForm key={otpKey} email={userEmail} onBack={handleBack} onInvalidCode={handleInvalidCode} isActive={phase === 'otp'} />
+          </TransitionItem>
+        </TransitionPhase>
 
-function LoginForm() {
-  return (
-    <div className="space-y-4">
-      <input
-        type="email"
-        placeholder="ernestjust@howard.udu"
-        // disabled
-        className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-500"
-      />
-      {/* <Link to='/test'> */}
-      <button className="w-full bg-[#348f41] text-white py-2 rounded-md">Continue</button>
-      {/* </Link> */}
-    </div>
-  );
-}
-
-function Footer() {
-  return (
-    <>
-      <p className="text-xs text-gray-500 text-center mt-4">
-        By continuing, you agree to AGARI’s <a href="#" className="underline">Privacy Policy</a>
-      </p>
-      <p className="text-xs text-gray-500 text-center mt-2">
-        No account? Request access contact your <a href="#" className="underline">National Health Service</a>
-      </p>
-    </>
-  );
-}
-
-function DecorativePanel() {
-  return (
-    <div
-      className="w-1/3 md:flex flex-col h-screen hidden"
-      style={{
-        backgroundImage: 'url(/ornament.png)',
-        backgroundRepeat: 'repeat-y',
-        backgroundPosition: 'top right',
-        backgroundSize: '454px 720.5px',
-      }}
-    ></div>
-  );
-}
-
-export function LoginScreen() {
-  return (
-    <div className="flex font-sans">
-      <div className="flex-1 flex flex-col justify-center items-center p-8">
-        <div className="max-w-sm w-full">
-          <Logo />
-          <Title />
-          <LoginForm />
-          <Footer />
-        </div>
+        {/* Invalid/Expired code phase */}
+        <TransitionPhase isActive={phase === 'invalid'}>
+          <TransitionItem isActive={phase === 'invalid'} delay={75} direction="up">
+            <Logo className="mb-4" />
+          </TransitionItem>
+          <TransitionItem isActive={phase === 'invalid'} delay={150} direction="down">
+            <Text variant="h2" className="text-center mb-10">
+              {invalidCodeReason === 'expired' ? 'Code expired' : 'Invalid code'}
+            </Text>
+          </TransitionItem>
+          <TransitionItem isActive={phase === 'invalid'} delay={200} direction="down">
+            <InvalidCodeForm email={userEmail} onBack={handleBack} onResendSuccess={handleResendSuccess} />
+          </TransitionItem>
+        </TransitionPhase>
       </div>
-      <DecorativePanel />
-    </div>
+    </AuthLayout>
   );
 }
