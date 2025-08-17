@@ -8,15 +8,42 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
+import { createFileRoute } from '@tanstack/react-router'
+
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as CreateAccountIndexRouteImport } from './routes/create-account/index'
+import { Route as SettingsPolicyRouteImport } from './routes/settings/policy'
+import { Route as SettingsOrganizationRouteImport } from './routes/settings/organization'
+import { Route as SettingsMembersRouteImport } from './routes/settings/members'
+import { Route as SettingsLayoutRouteImport } from './routes/settings/_layout'
+import { Route as PathogenPathogenSlugRouteImport } from './routes/pathogen/$pathogenSlug'
 import { Route as CreateAccountTermsRouteImport } from './routes/create-account/terms'
 
+const SettingsRouteImport = createFileRoute('/settings')()
+
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -24,9 +51,38 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const CreateAccountIndexRoute = CreateAccountIndexRouteImport.update({
   id: '/create-account/',
   path: '/create-account/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsPolicyRoute = SettingsPolicyRouteImport.update({
+  id: '/policy',
+  path: '/policy',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsOrganizationRoute = SettingsOrganizationRouteImport.update({
+  id: '/organization',
+  path: '/organization',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsMembersRoute = SettingsMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsLayoutRoute = SettingsLayoutRouteImport.update({
+  id: '/_layout',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const PathogenPathogenSlugRoute = PathogenPathogenSlugRouteImport.update({
+  id: '/pathogen/$pathogenSlug',
+  path: '/pathogen/$pathogenSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateAccountTermsRoute = CreateAccountTermsRouteImport.update({
@@ -37,50 +93,131 @@ const CreateAccountTermsRoute = CreateAccountTermsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/profile': typeof ProfileRoute
+  '/projects': typeof ProjectsRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
+  '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
+  '/settings': typeof SettingsLayoutRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
+  '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/profile': typeof ProfileRoute
+  '/projects': typeof ProjectsRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
+  '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
+  '/settings': typeof SettingsIndexRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/profile': typeof ProfileRoute
+  '/projects': typeof ProjectsRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
+  '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
+  '/settings': typeof SettingsRouteWithChildren
+  '/settings/_layout': typeof SettingsLayoutRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/policy': typeof SettingsPolicyRoute
   '/create-account/': typeof CreateAccountIndexRoute
+  '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/welcome' | '/create-account/terms' | '/create-account'
+  fullPaths:
+    | '/'
+    | '/profile'
+    | '/projects'
+    | '/welcome'
+    | '/create-account/terms'
+    | '/pathogen/$pathogenSlug'
+    | '/settings'
+    | '/settings/members'
+    | '/settings/organization'
+    | '/settings/policy'
+    | '/create-account'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/welcome' | '/create-account/terms' | '/create-account'
+  to:
+    | '/'
+    | '/profile'
+    | '/projects'
+    | '/welcome'
+    | '/create-account/terms'
+    | '/pathogen/$pathogenSlug'
+    | '/settings'
+    | '/settings/members'
+    | '/settings/organization'
+    | '/settings/policy'
+    | '/create-account'
   id:
     | '__root__'
     | '/'
+    | '/profile'
+    | '/projects'
     | '/welcome'
     | '/create-account/terms'
+    | '/pathogen/$pathogenSlug'
+    | '/settings'
+    | '/settings/_layout'
+    | '/settings/members'
+    | '/settings/organization'
+    | '/settings/policy'
     | '/create-account/'
+    | '/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ProfileRoute: typeof ProfileRoute
+  ProjectsRoute: typeof ProjectsRoute
   WelcomeRoute: typeof WelcomeRoute
   CreateAccountTermsRoute: typeof CreateAccountTermsRoute
+  PathogenPathogenSlugRoute: typeof PathogenPathogenSlugRoute
+  SettingsRoute: typeof SettingsRouteWithChildren
   CreateAccountIndexRoute: typeof CreateAccountIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/welcome': {
       id: '/welcome'
       path: '/welcome'
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -90,11 +227,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/create-account/': {
       id: '/create-account/'
       path: '/create-account'
       fullPath: '/create-account'
       preLoaderRoute: typeof CreateAccountIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/policy': {
+      id: '/settings/policy'
+      path: '/policy'
+      fullPath: '/settings/policy'
+      preLoaderRoute: typeof SettingsPolicyRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/organization': {
+      id: '/settings/organization'
+      path: '/organization'
+      fullPath: '/settings/organization'
+      preLoaderRoute: typeof SettingsOrganizationRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/members': {
+      id: '/settings/members'
+      path: '/members'
+      fullPath: '/settings/members'
+      preLoaderRoute: typeof SettingsMembersRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/_layout': {
+      id: '/settings/_layout'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsLayoutRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/pathogen/$pathogenSlug': {
+      id: '/pathogen/$pathogenSlug'
+      path: '/pathogen/$pathogenSlug'
+      fullPath: '/pathogen/$pathogenSlug'
+      preLoaderRoute: typeof PathogenPathogenSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create-account/terms': {
@@ -107,10 +286,34 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface SettingsRouteChildren {
+  SettingsLayoutRoute: typeof SettingsLayoutRoute
+  SettingsMembersRoute: typeof SettingsMembersRoute
+  SettingsOrganizationRoute: typeof SettingsOrganizationRoute
+  SettingsPolicyRoute: typeof SettingsPolicyRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsLayoutRoute: SettingsLayoutRoute,
+  SettingsMembersRoute: SettingsMembersRoute,
+  SettingsOrganizationRoute: SettingsOrganizationRoute,
+  SettingsPolicyRoute: SettingsPolicyRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+}
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ProfileRoute: ProfileRoute,
+  ProjectsRoute: ProjectsRoute,
   WelcomeRoute: WelcomeRoute,
   CreateAccountTermsRoute: CreateAccountTermsRoute,
+  PathogenPathogenSlugRoute: PathogenPathogenSlugRoute,
+  SettingsRoute: SettingsRouteWithChildren,
   CreateAccountIndexRoute: CreateAccountIndexRoute,
 }
 export const routeTree = rootRouteImport

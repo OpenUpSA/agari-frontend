@@ -1,12 +1,14 @@
 /// <reference types="vite/client" />
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import * as React from 'react'
-import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
+import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { RouterContext } from '../routerContext'
 
 import mainCss from '@/styles/index.css?url'
 import { Toaster } from 'sonner'
+import { UserProvider } from '@/components/providers/UserProvider'
+import { SiteHeader } from '@/components/custom/SiteHeader'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
@@ -42,6 +44,9 @@ window.__vite_plugin_react_preamble_installed__ = true`
 const queryClient = new QueryClient()
 
 function RootComponent() {
+  const router = useRouter()
+  const path = router.state.location.pathname
+  const showHeader = !(path === '/' || path.startsWith('/create-account'))
   return (
     <html lang="en">
       <head>
@@ -49,8 +54,11 @@ function RootComponent() {
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
-          <Outlet />
-          <Toaster position='top-center' />
+          <UserProvider>
+            {showHeader && <SiteHeader />}
+            <Outlet />
+            <Toaster position='top-center' />
+          </UserProvider>
         </QueryClientProvider>
         {/* <TanStackRouterDevtools position="bottom-right" /> */}
         <Scripts />

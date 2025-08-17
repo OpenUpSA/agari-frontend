@@ -7,3 +7,5 @@ export { PageHeader } from "./PageHeader";
 export { Text, textVariants } from "./Text";
 export { Spinner } from "./Spinner";
 export { SiteNav } from "./SiteNav";
+export { SiteHeader } from "./SiteHeader";
+export { ThemeSwitch } from "./ThemeSwitch";
