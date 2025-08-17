@@ -1,14 +1,11 @@
-import { createFileRoute } from '@tanstack/react-router'
-
-function ProjectsPage() {
-  return (
-    <div className="container mx-auto px-4 sm:px-2 lg:px-8 py-6">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Projects</h1>
-      <div className="mt-6 text-sm text-gray-600 dark:text-gray-300">Projects content coming soon.</div>
-    </div>
-  )
-}
-
-export const Route = createFileRoute('/projects')({
-  component: ProjectsPage,
-})
+/**
+ * Deprecated: Projects routing now lives under /routes/projects/*
+ * - /routes/projects/index.tsx        (projects list)
+ * - /routes/projects/$id/_layout.tsx  (project tabs layout)
+ * - /routes/projects/$id/details.tsx
+ * - /routes/projects/$id/submissions.tsx
+ * - /routes/projects/$id/cases.tsx
+ * - /routes/projects/$id/log.tsx
+ * - /routes/projects/$id/settings.tsx
+ */
+export {}

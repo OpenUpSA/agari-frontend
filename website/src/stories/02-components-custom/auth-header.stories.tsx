@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { AuthHeader } from "@/components/custom/AuthHeader";
 
 const meta = {
-  title: "Components (custom)/AuthHeader",
+  title: "Components (custom)/Onboarding/AuthHeader",
   component: AuthHeader,
   tags: ["autodocs"],
   argTypes: {},

@@ -1,0 +1,430 @@
+import * as React from 'react'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ArrowUpDown, ChevronDown, Download, Search } from 'lucide-react'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { useDataGrid, type ColumnDef, type UseDataGridOptions } from './useDataGrid'
+
+type Primitive = string | number | boolean | null | undefined
+
+export interface DataGridProps<T> {
+  rows: T[]
+  columns: ColumnDef<T>[]
+  getRowId: (row: T) => string
+
+  options?: UseDataGridOptions<T>
+
+  showRowSelection?: boolean
+  showDownload?: boolean
+
+  /**
+   * Optional signal that, when changed, resets pagination to the first page.
+   * Intended for filter toolbars to reset pages on filter changes without lifting pagination state.
+   */
+  resetSignal?: string
+
+  /**
+   * Column visibility (controlled). When provided, the grid will render only columns with value=true.
+   */
+  columnVisibility?: Record<string, boolean>
+
+  /**
+   * Setter for controlled columnVisibility. Also enables the built-in Column Manager UI.
+   */
+  setColumnVisibility?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+
+  /**
+   * Default visibility used by the built-in Column Manager to reset columns.
+   * When not provided, defaults to showing all columns whose hiddenByDefault !== true.
+   */
+  defaultColumnVisibility?: Record<string, boolean>
+
+  onDownloadSelected?: (rows: T[]) => void
+  onRowsRendered?: (rowsOnPage: T[]) => void
+}
+
+/**
+ * Minimal, format-agnostic data grid (no data fetching).
+ * - Sorting (header click), pagination, optional row selection, optional download action.
+ * - Visuals align to existing tables in production (plain table markup, shadcn buttons/selects).
+ */
+export function DataGrid<T>({
+  rows,
+  columns,
+  getRowId,
+  options,
+  showRowSelection = false,
+  showDownload = false,
+  resetSignal,
+  columnVisibility,
+  setColumnVisibility,
+  defaultColumnVisibility,
+  onDownloadSelected,
+  onRowsRendered,
+}: DataGridProps<T>) {
+  const grid = useDataGrid(rows, columns, options)
+
+  // Selection keyed by row id
+  const [selection, setSelection] = React.useState<Record<string, boolean>>({})
+
+  // Column visibility (controlled or internal)
+  const computedDefaultVisibility = React.useMemo(() => {
+    if (defaultColumnVisibility) return defaultColumnVisibility
+    const record: Record<string, boolean> = {}
+    columns.forEach((c) => {
+      record[c.id] = c.hiddenByDefault ? false : true
+    })
+    return record
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columns])
+
+  const [internalVisibility, setInternalVisibility] = React.useState<Record<string, boolean>>(computedDefaultVisibility)
+  const effectiveVisibility = columnVisibility ?? internalVisibility
+  const setEffectiveVisibility = setColumnVisibility ?? setInternalVisibility
+
+  // Derived
+  const pageRows = grid.paginatedRows
+  const selectedIds = React.useMemo(() => Object.keys(selection).filter((k) => selection[k]), [selection])
+  const selectedOnPageCount = React.useMemo(
+    () => pageRows.reduce((acc, r) => (selection[getRowId(r)] ? acc + 1 : acc), 0),
+    [pageRows, selection, getRowId]
+  )
+  const headerCheckboxState: boolean | 'indeterminate' =
+    selectedOnPageCount === 0 ? false : selectedOnPageCount === pageRows.length ? true : 'indeterminate'
+
+  React.useEffect(() => {
+    onRowsRendered?.(pageRows)
+  }, [pageRows, onRowsRendered])
+
+  // Reset pagination to first page when resetSignal changes (e.g., filter changes)
+  React.useEffect(() => {
+    if (resetSignal !== undefined) {
+      grid.setPagination((p) => ({ ...p, pageIndex: 0 }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal])
+
+  const handleHeaderCheckboxChange = (checked: boolean) => {
+    const next = { ...selection }
+    if (headerCheckboxState === true) {
+      // unselect all on page
+      pageRows.forEach((r) => {
+        const id = getRowId(r)
+        delete next[id]
+      })
+    } else {
+      // select all on page
+      pageRows.forEach((r) => {
+        const id = getRowId(r)
+        next[id] = true
+      })
+    }
+    setSelection(next)
+  }
+
+  const handleRowCheckboxChange = (row: T, checked: boolean) => {
+    const id = getRowId(row)
+    setSelection((prev) => {
+      const next = { ...prev }
+      if (checked) next[id] = true
+      else delete next[id]
+      return next
+    })
+  }
+
+  const handleDownload = () => {
+    if (!onDownloadSelected) return
+    if (selectedIds.length === 0) return
+    const selectedRows = rows.filter((r) => selection[getRowId(r)])
+    onDownloadSelected(selectedRows)
+    // clear selection after export (parity with prototype)
+    setSelection({})
+  }
+
+  const visibleColumns = React.useMemo(() => {
+    const vis = effectiveVisibility
+    if (!vis) return columns
+    return columns.filter((c) => vis[c.id] !== false)
+  }, [columns, effectiveVisibility])
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <ColumnManager
+            columns={columns}
+            visibility={effectiveVisibility}
+            setVisibility={setEffectiveVisibility}
+            defaultVisibility={computedDefaultVisibility}
+          />
+        </div>
+        {showDownload && (
+          <Button size="sm" variant="outline" onClick={handleDownload} disabled={selectedIds.length === 0}>
+            <Download className="mr-2 h-4 w-4" />
+            Download
+          </Button>
+        )}
+      </div>
+
+      <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-gray-800">
+        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
+          <thead className="bg-gray-50 dark:bg-slate-900/50">
+            <tr>
+              {showRowSelection && (
+                <Th className="w-12">
+                  <Checkbox
+                    checked={headerCheckboxState}
+                    onCheckedChange={(v) => handleHeaderCheckboxChange(Boolean(v))}
+                    aria-label="Select all rows on this page"
+                  />
+                </Th>
+              )}
+              {visibleColumns.map((col) => {
+                const isSortable = !!col.sortable
+                const isActive = grid.sorting?.columnId === col.id
+                return (
+                  <Th
+                    key={col.id}
+                    className={`${isSortable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800/50' : ''} ${col.headerClassName ?? ''}`}
+                    onClick={() => grid.handleSort(col.id, isSortable)}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span>{col.header}</span>
+                      {isSortable && (
+                        <ArrowUpDown className={`h-4 w-4 ${isActive ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`} />
+                      )}
+                    </div>
+                  </Th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-gray-800 bg-white dark:bg-slate-900">
+            {pageRows.length === 0 ? (
+              <tr>
+                <Td colSpan={(showRowSelection ? 1 : 0) + visibleColumns.length} className="h-24 text-center">
+                  No results.
+                </Td>
+              </tr>
+            ) : (
+              pageRows.map((row) => {
+                const id = getRowId(row)
+                return (
+                  <tr key={id}>
+                    {showRowSelection && (
+                      <Td>
+                        <Checkbox
+                          checked={!!selection[id]}
+                          onCheckedChange={(v) => handleRowCheckboxChange(row, Boolean(v))}
+                          aria-label={`Select row ${id}`}
+                        />
+                      </Td>
+                    )}
+                    {visibleColumns.map((col) => {
+                      const value = resolveCellValue(row, col)
+                      return (
+                        <Td key={col.id} className={col.cellClassName}>
+                          {renderCell(row, value, col)}
+                        </Td>
+                      )
+                    })}
+                  </tr>
+                )
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex items-center justify-between">
+        {showRowSelection ? (
+          <div className="flex-1 text-sm text-gray-500 dark:text-gray-400">
+            {selectedIds.length} selected.
+          </div>
+        ) : (
+          <div className="flex-1" />
+        )}
+        <div className="flex items-center space-x-6 lg:space-x-8">
+          <div className="flex items-center space-x-2">
+            <p className="text-sm font-medium">Rows per page</p>
+            <Select
+              value={`${grid.pagination.pageSize}`}
+              onValueChange={(v) => grid.setPagination((p) => ({ ...p, pageSize: Number(v), pageIndex: 0 }))}
+            >
+              <SelectTrigger className="h-8 w-[70px]">
+                <SelectValue placeholder={`${grid.pagination.pageSize}`} />
+              </SelectTrigger>
+              <SelectContent side="top">
+                {[10, 25, 50].map((sz) => (
+                  <SelectItem key={sz} value={`${sz}`}>
+                    {sz}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex w-[120px] items-center justify-center text-sm font-medium">
+            Page {grid.pagination.pageIndex + 1} of {grid.pageCount}
+          </div>
+          <div className="flex items-center space-x-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => grid.setPagination((p) => ({ ...p, pageIndex: Math.max(0, p.pageIndex - 1) }))}
+              disabled={grid.pagination.pageIndex === 0}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => grid.setPagination((p) => ({ ...p, pageIndex: Math.min(grid.pageCount - 1, p.pageIndex + 1) }))}
+              disabled={grid.pagination.pageIndex >= grid.pageCount - 1}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Th({ children, className = '', onClick }: { children: React.ReactNode; className?: string; onClick?: () => void }) {
+  return (
+    <th
+      scope="col"
+      onClick={onClick}
+      className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300 ${className}`}
+    >
+      {children}
+    </th>
+  )
+}
+
+function Td({
+  children,
+  className = '',
+  colSpan,
+}: {
+  children: React.ReactNode
+  className?: string
+  colSpan?: number
+}) {
+  return (
+    <td className={`px-4 py-3 align-middle ${className}`} colSpan={colSpan}>
+      {children}
+    </td>
+  )
+}
+
+function ColumnManager<T>({
+  columns,
+  visibility,
+  setVisibility,
+  defaultVisibility,
+}: {
+  columns: ColumnDef<T>[]
+  visibility: Record<string, boolean>
+  setVisibility: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  defaultVisibility: Record<string, boolean>
+}) {
+  const [query, setQuery] = React.useState('')
+
+  const grouped = React.useMemo(() => {
+    const m = new Map<string, ColumnDef<T>[]>()
+    for (const col of columns) {
+      const key = col.group ?? 'Columns'
+      if (!m.has(key)) m.set(key, [])
+      m.get(key)!.push(col)
+    }
+    // sort groups by name; and items by header
+    const entries = Array.from(m.entries()).map(([k, arr]) => [k, arr.sort((a, b) => String(a.header).localeCompare(String(b.header))) ] as const)
+    entries.sort((a, b) => a[0].localeCompare(b[0]))
+    return entries
+  }, [columns])
+
+  const lower = query.toLowerCase()
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          Columns <ChevronDown className="ml-2 h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-[90vw] max-w-[900px] max-h-[80vh] flex flex-col">
+        <div className="p-2 sticky top-0 bg-white dark:bg-slate-900 z-10">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
+            <Input
+              placeholder="Search columns..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+        </div>
+        <DropdownMenuSeparator />
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-x-6 p-2 overflow-y-auto">
+          {grouped.map(([groupTitle, cols]) => {
+            const filtered = cols.filter((c) => String(c.header).toLowerCase().includes(lower))
+            if (filtered.length === 0) return null
+            return (
+              <div key={groupTitle} className="space-y-4">
+                <h4 className="font-semibold text-sm text-gray-900 dark:text-gray-100 px-2 py-1.5">{groupTitle}</h4>
+                <div className="mt-1 space-y-1">
+                  {filtered.map((c) => (
+                    <DropdownMenuCheckboxItem
+                      key={c.id}
+                      checked={visibility[c.id] !== false}
+                      onCheckedChange={(value) => {
+                        setVisibility((prev) => ({ ...prev, [c.id]: !!value }))
+                      }}
+                    >
+                      {c.header}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => setVisibility({ ...defaultVisibility })}
+          className="text-sm text-center justify-center cursor-pointer sticky bottom-0 bg-white dark:bg-slate-900 z-10"
+        >
+          Reset to default
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function resolveCellValue<T>(row: T, col: ColumnDef<T>): unknown {
+  if (col.accessor) return col.accessor(row)
+  if (col.key) return (row as any)[col.key]
+  return undefined
+}
+
+function renderCell<T>(row: T, value: unknown, col: ColumnDef<T>): React.ReactNode {
+  if (col.renderCell) return col.renderCell(row, value)
+  if (Array.isArray(value)) {
+    return (
+      <div className="flex flex-wrap gap-1">
+        {value.map((v, i) => (
+          <span
+            key={String(v) + i}
+            className="px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-800 rounded-lg dark:bg-gray-700 dark:text-gray-300"
+          >
+            {String(v)}
+          </span>
+        ))}
+      </div>
+    )
+  }
+  return <span className="truncate">{String(value as Primitive ?? '')}</span>
+}

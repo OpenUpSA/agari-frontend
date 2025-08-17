@@ -12,10 +12,10 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WelcomeRouteImport } from './routes/welcome'
-import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as CreateAccountIndexRouteImport } from './routes/create-account/index'
 import { Route as SettingsPolicyRouteImport } from './routes/settings/policy'
 import { Route as SettingsOrganizationRouteImport } from './routes/settings/organization'
@@ -23,8 +23,15 @@ import { Route as SettingsMembersRouteImport } from './routes/settings/members'
 import { Route as SettingsLayoutRouteImport } from './routes/settings/_layout'
 import { Route as PathogenPathogenSlugRouteImport } from './routes/pathogen/$pathogenSlug'
 import { Route as CreateAccountTermsRouteImport } from './routes/create-account/terms'
+import { Route as ProjectsIdSubmissionsRouteImport } from './routes/projects/$id/submissions'
+import { Route as ProjectsIdSettingsRouteImport } from './routes/projects/$id/settings'
+import { Route as ProjectsIdLogRouteImport } from './routes/projects/$id/log'
+import { Route as ProjectsIdDetailsRouteImport } from './routes/projects/$id/details'
+import { Route as ProjectsIdCasesRouteImport } from './routes/projects/$id/cases'
+import { Route as ProjectsIdLayoutRouteImport } from './routes/projects/$id/_layout'
 
 const SettingsRouteImport = createFileRoute('/settings')()
+const ProjectsIdRouteImport = createFileRoute('/projects/$id')()
 
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
@@ -34,11 +41,6 @@ const SettingsRoute = SettingsRouteImport.update({
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProjectsRoute = ProjectsRouteImport.update({
-  id: '/projects',
-  path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -51,10 +53,20 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIdRoute = ProjectsIdRouteImport.update({
+  id: '/projects/$id',
+  path: '/projects/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => SettingsRoute,
+} as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const CreateAccountIndexRoute = CreateAccountIndexRouteImport.update({
   id: '/create-account/',
@@ -90,11 +102,39 @@ const CreateAccountTermsRoute = CreateAccountTermsRouteImport.update({
   path: '/create-account/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIdSubmissionsRoute = ProjectsIdSubmissionsRouteImport.update({
+  id: '/submissions',
+  path: '/submissions',
+  getParentRoute: () => ProjectsIdRoute,
+} as any)
+const ProjectsIdSettingsRoute = ProjectsIdSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => ProjectsIdRoute,
+} as any)
+const ProjectsIdLogRoute = ProjectsIdLogRouteImport.update({
+  id: '/log',
+  path: '/log',
+  getParentRoute: () => ProjectsIdRoute,
+} as any)
+const ProjectsIdDetailsRoute = ProjectsIdDetailsRouteImport.update({
+  id: '/details',
+  path: '/details',
+  getParentRoute: () => ProjectsIdRoute,
+} as any)
+const ProjectsIdCasesRoute = ProjectsIdCasesRouteImport.update({
+  id: '/cases',
+  path: '/cases',
+  getParentRoute: () => ProjectsIdRoute,
+} as any)
+const ProjectsIdLayoutRoute = ProjectsIdLayoutRouteImport.update({
+  id: '/_layout',
+  getParentRoute: () => ProjectsIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
-  '/projects': typeof ProjectsRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
@@ -103,12 +143,18 @@ export interface FileRoutesByFullPath {
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
+  '/projects': typeof ProjectsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/projects/$id': typeof ProjectsIdLayoutRoute
+  '/projects/$id/cases': typeof ProjectsIdCasesRoute
+  '/projects/$id/details': typeof ProjectsIdDetailsRoute
+  '/projects/$id/log': typeof ProjectsIdLogRoute
+  '/projects/$id/settings': typeof ProjectsIdSettingsRoute
+  '/projects/$id/submissions': typeof ProjectsIdSubmissionsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
-  '/projects': typeof ProjectsRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
@@ -117,12 +163,18 @@ export interface FileRoutesByTo {
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
+  '/projects': typeof ProjectsIndexRoute
+  '/projects/$id': typeof ProjectsIdLayoutRoute
+  '/projects/$id/cases': typeof ProjectsIdCasesRoute
+  '/projects/$id/details': typeof ProjectsIdDetailsRoute
+  '/projects/$id/log': typeof ProjectsIdLogRoute
+  '/projects/$id/settings': typeof ProjectsIdSettingsRoute
+  '/projects/$id/submissions': typeof ProjectsIdSubmissionsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
-  '/projects': typeof ProjectsRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
@@ -132,14 +184,21 @@ export interface FileRoutesById {
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account/': typeof CreateAccountIndexRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/projects/$id': typeof ProjectsIdRouteWithChildren
+  '/projects/$id/_layout': typeof ProjectsIdLayoutRoute
+  '/projects/$id/cases': typeof ProjectsIdCasesRoute
+  '/projects/$id/details': typeof ProjectsIdDetailsRoute
+  '/projects/$id/log': typeof ProjectsIdLogRoute
+  '/projects/$id/settings': typeof ProjectsIdSettingsRoute
+  '/projects/$id/submissions': typeof ProjectsIdSubmissionsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/profile'
-    | '/projects'
     | '/welcome'
     | '/create-account/terms'
     | '/pathogen/$pathogenSlug'
@@ -148,12 +207,18 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/policy'
     | '/create-account'
+    | '/projects'
     | '/settings/'
+    | '/projects/$id'
+    | '/projects/$id/cases'
+    | '/projects/$id/details'
+    | '/projects/$id/log'
+    | '/projects/$id/settings'
+    | '/projects/$id/submissions'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/profile'
-    | '/projects'
     | '/welcome'
     | '/create-account/terms'
     | '/pathogen/$pathogenSlug'
@@ -162,11 +227,17 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/policy'
     | '/create-account'
+    | '/projects'
+    | '/projects/$id'
+    | '/projects/$id/cases'
+    | '/projects/$id/details'
+    | '/projects/$id/log'
+    | '/projects/$id/settings'
+    | '/projects/$id/submissions'
   id:
     | '__root__'
     | '/'
     | '/profile'
-    | '/projects'
     | '/welcome'
     | '/create-account/terms'
     | '/pathogen/$pathogenSlug'
@@ -176,18 +247,27 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/policy'
     | '/create-account/'
+    | '/projects/'
     | '/settings/'
+    | '/projects/$id'
+    | '/projects/$id/_layout'
+    | '/projects/$id/cases'
+    | '/projects/$id/details'
+    | '/projects/$id/log'
+    | '/projects/$id/settings'
+    | '/projects/$id/submissions'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ProfileRoute: typeof ProfileRoute
-  ProjectsRoute: typeof ProjectsRoute
   WelcomeRoute: typeof WelcomeRoute
   CreateAccountTermsRoute: typeof CreateAccountTermsRoute
   PathogenPathogenSlugRoute: typeof PathogenPathogenSlugRoute
   SettingsRoute: typeof SettingsRouteWithChildren
   CreateAccountIndexRoute: typeof CreateAccountIndexRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+  ProjectsIdRoute: typeof ProjectsIdRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -206,13 +286,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/projects': {
-      id: '/projects'
-      path: '/projects'
-      fullPath: '/projects'
-      preLoaderRoute: typeof ProjectsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -227,12 +300,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$id': {
+      id: '/projects/$id'
+      path: '/projects/$id'
+      fullPath: '/projects/$id'
+      preLoaderRoute: typeof ProjectsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/': {
       id: '/settings/'
       path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof SettingsRoute
+    }
+    '/projects/': {
+      id: '/projects/'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/create-account/': {
       id: '/create-account/'
@@ -283,6 +370,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CreateAccountTermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$id/submissions': {
+      id: '/projects/$id/submissions'
+      path: '/submissions'
+      fullPath: '/projects/$id/submissions'
+      preLoaderRoute: typeof ProjectsIdSubmissionsRouteImport
+      parentRoute: typeof ProjectsIdRoute
+    }
+    '/projects/$id/settings': {
+      id: '/projects/$id/settings'
+      path: '/settings'
+      fullPath: '/projects/$id/settings'
+      preLoaderRoute: typeof ProjectsIdSettingsRouteImport
+      parentRoute: typeof ProjectsIdRoute
+    }
+    '/projects/$id/log': {
+      id: '/projects/$id/log'
+      path: '/log'
+      fullPath: '/projects/$id/log'
+      preLoaderRoute: typeof ProjectsIdLogRouteImport
+      parentRoute: typeof ProjectsIdRoute
+    }
+    '/projects/$id/details': {
+      id: '/projects/$id/details'
+      path: '/details'
+      fullPath: '/projects/$id/details'
+      preLoaderRoute: typeof ProjectsIdDetailsRouteImport
+      parentRoute: typeof ProjectsIdRoute
+    }
+    '/projects/$id/cases': {
+      id: '/projects/$id/cases'
+      path: '/cases'
+      fullPath: '/projects/$id/cases'
+      preLoaderRoute: typeof ProjectsIdCasesRouteImport
+      parentRoute: typeof ProjectsIdRoute
+    }
+    '/projects/$id/_layout': {
+      id: '/projects/$id/_layout'
+      path: '/projects/$id'
+      fullPath: '/projects/$id'
+      preLoaderRoute: typeof ProjectsIdLayoutRouteImport
+      parentRoute: typeof ProjectsIdRoute
+    }
   }
 }
 
@@ -306,15 +435,38 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
   SettingsRouteChildren,
 )
 
+interface ProjectsIdRouteChildren {
+  ProjectsIdLayoutRoute: typeof ProjectsIdLayoutRoute
+  ProjectsIdCasesRoute: typeof ProjectsIdCasesRoute
+  ProjectsIdDetailsRoute: typeof ProjectsIdDetailsRoute
+  ProjectsIdLogRoute: typeof ProjectsIdLogRoute
+  ProjectsIdSettingsRoute: typeof ProjectsIdSettingsRoute
+  ProjectsIdSubmissionsRoute: typeof ProjectsIdSubmissionsRoute
+}
+
+const ProjectsIdRouteChildren: ProjectsIdRouteChildren = {
+  ProjectsIdLayoutRoute: ProjectsIdLayoutRoute,
+  ProjectsIdCasesRoute: ProjectsIdCasesRoute,
+  ProjectsIdDetailsRoute: ProjectsIdDetailsRoute,
+  ProjectsIdLogRoute: ProjectsIdLogRoute,
+  ProjectsIdSettingsRoute: ProjectsIdSettingsRoute,
+  ProjectsIdSubmissionsRoute: ProjectsIdSubmissionsRoute,
+}
+
+const ProjectsIdRouteWithChildren = ProjectsIdRoute._addFileChildren(
+  ProjectsIdRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ProfileRoute: ProfileRoute,
-  ProjectsRoute: ProjectsRoute,
   WelcomeRoute: WelcomeRoute,
   CreateAccountTermsRoute: CreateAccountTermsRoute,
   PathogenPathogenSlugRoute: PathogenPathogenSlugRoute,
   SettingsRoute: SettingsRouteWithChildren,
   CreateAccountIndexRoute: CreateAccountIndexRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+  ProjectsIdRoute: ProjectsIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
