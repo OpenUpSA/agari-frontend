@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { RouteTabs } from '@/components/custom'
 
 function useProjectActiveKey(projectId: string) {
   const router = useRouter()
@@ -13,40 +13,13 @@ function useProjectActiveKey(projectId: string) {
 }
 
 export function ProjectTabs({ projectId }: { projectId: string }) {
-  const router = useRouter()
   const active = useProjectActiveKey(projectId)
-
-  const onChange = (val: string) => {
-    switch (val) {
-      case 'details':
-        router.navigate({ to: '/projects/$id/details', params: { id: projectId } })
-        break
-      case 'submissions':
-        router.navigate({ to: '/projects/$id/submissions', params: { id: projectId } })
-        break
-      case 'cases':
-        router.navigate({ to: '/projects/$id/cases', params: { id: projectId } })
-        break
-      case 'log':
-        router.navigate({ to: '/projects/$id/log', params: { id: projectId } })
-        break
-      case 'settings':
-        router.navigate({ to: '/projects/$id/settings', params: { id: projectId } })
-        break
-      default:
-        router.navigate({ to: '/projects/$id/details', params: { id: projectId } })
-    }
-  }
-
-  return (
-    <Tabs defaultValue={active} value={active} onValueChange={onChange}>
-      <TabsList>
-        <TabsTrigger value="details">Details</TabsTrigger>
-        <TabsTrigger value="submissions">Submissions</TabsTrigger>
-        <TabsTrigger value="cases">Cases</TabsTrigger>
-        <TabsTrigger value="log">Log</TabsTrigger>
-        <TabsTrigger value="settings">Settings</TabsTrigger>
-      </TabsList>
-    </Tabs>
-  )
+  const items = React.useMemo(() => [
+    { value: 'details', label: 'Details', to: '/projects/$id/details', params: { id: projectId } },
+    { value: 'submissions', label: 'Submissions', to: '/projects/$id/submissions', params: { id: projectId } },
+    { value: 'cases', label: 'Cases', to: '/projects/$id/cases', params: { id: projectId } },
+    { value: 'log', label: 'Log', to: '/projects/$id/log', params: { id: projectId } },
+    { value: 'settings', label: 'Settings', to: '/projects/$id/settings', params: { id: projectId } },
+  ], [projectId])
+  return <RouteTabs active={active} items={items} />
 }

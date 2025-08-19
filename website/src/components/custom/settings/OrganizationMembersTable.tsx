@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState } from '@/components/custom/EmptyState'
+import { makeTextPredicate } from '@/utils/search'
 
 // Temporary local types; will be replaced by types from API layer
 export type OrgMember = {
@@ -26,13 +27,11 @@ export function OrganizationMembersTable({
   onRemove
 }: OrganizationMembersTableProps) {
   const [q, setQ] = React.useState('')
-  const filtered = React.useMemo(() => {
-    const term = q.trim().toLowerCase()
-    if (!term) return members
-    return members.filter(m =>
-      [m.name, m.email, m.role].some(v => String(v).toLowerCase().includes(term))
-    )
-  }, [q, members])
+  const predicate = React.useMemo(
+    () => makeTextPredicate<OrgMember>([(m) => m.name, (m) => m.email, (m) => m.role], q),
+    [q]
+  )
+  const filtered = React.useMemo(() => members.filter(predicate), [members, predicate])
 
   return (
     <div className="space-y-4">
@@ -46,7 +45,7 @@ export function OrganizationMembersTable({
           />
         </div>
         <div>
-          <Button className="bg-[#348f41] hover:bg-[#2a7334] text-white" onClick={onInviteClick}>
+          <Button className="bg-[var(--primary)] hover:bg-[var(--hover-primary)] text-[var(--primary-foreground)]" onClick={onInviteClick}>
             Invite members
           </Button>
         </div>

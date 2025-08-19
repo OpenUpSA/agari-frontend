@@ -89,7 +89,7 @@ export function ProjectSubmissionsPanel({
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <GridToolbar registry={registry} />
         <div>
-          <Button className="bg-[#348f41] hover:bg-[#2a7334] text-white" onClick={() => setInviteOpen(true)} disabled={loading}>
+          <Button className="bg-[var(--primary)] hover:bg-[var(--hover-primary)] text-[var(--primary-foreground)]" onClick={() => setInviteOpen(true)} disabled={loading}>
             New upload
           </Button>
         </div>
@@ -100,7 +100,7 @@ export function ProjectSubmissionsPanel({
           title="No submissions"
           description="There are no submissions yet. Upload sequencing files to get started."
           action={
-            <Button onClick={() => setInviteOpen(true)} className="bg-[#348f41] hover:bg-[#2a7334] text-white">
+            <Button onClick={() => setInviteOpen(true)} className="bg-[var(--primary)] hover:bg-[var(--hover-primary)] text-[var(--primary-foreground)]">
               New upload
             </Button>
           }

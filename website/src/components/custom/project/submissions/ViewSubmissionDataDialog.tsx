@@ -1,6 +1,10 @@
 import * as React from 'react'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { DialogShell } from '@/components/custom'
+import { StatCard } from '@/components/custom'
+import { InlineLoading } from '@/components/custom/empty/InlineLoading'
+import { InlineEmpty } from '@/components/custom/empty/InlineEmpty'
+import { formatNumber } from '@/utils/format'
 
 export interface ViewSubmissionDataDialogProps {
   open: boolean
@@ -31,53 +35,43 @@ export function ViewSubmissionDataDialog({
   const disabled = loading || !submissionId
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !loading && onOpenChange(v)}>
-      <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Submission data</DialogTitle>
-          <DialogDescription>
-            Preview metrics for submission <span className="font-mono">{submissionId ?? '—'}</span> in project{' '}
-            <span className="font-mono">{projectId}</span>.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-3 py-2">
-          {loading ? (
-            <div className="text-sm text-gray-600 dark:text-gray-300">Loading preview…</div>
-          ) : data ? (
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <Stat label="Reads" value={formatNumber(data.preview.reads)} />
-              <Stat label="GC (%)" value={data.preview.gc.toFixed(1)} />
-              <Stat label="Coverage (X)" value={data.preview.coverage.toFixed(1)} />
-              <Stat label="N50" value={formatNumber(data.preview.n50)} />
-            </div>
-          ) : (
-            <div className="text-sm text-gray-600 dark:text-gray-300">No data available.</div>
-          )}
-        </div>
-
-        <DialogFooter className="gap-2">
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Submission data"
+      description={
+        <>
+          Preview metrics for submission <span className="font-mono">{submissionId ?? '—'}</span> in project{' '}
+          <span className="font-mono">{projectId}</span>.
+        </>
+      }
+      busy={loading}
+      maxWidthClassName="sm:max-w-[520px]"
+      footer={
+        <>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Close
           </Button>
           <Button onClick={() => onRefresh?.()} disabled={disabled}>
             {loading ? 'Refreshing…' : 'Refresh'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {loading ? (
+          <InlineLoading>Loading preview…</InlineLoading>
+        ) : data ? (
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <StatCard label="Reads" value={formatNumber(data.preview.reads)} />
+            <StatCard label="GC (%)" value={data.preview.gc.toFixed(1)} />
+            <StatCard label="Coverage (X)" value={data.preview.coverage.toFixed(1)} />
+            <StatCard label="N50" value={formatNumber(data.preview.n50)} />
+          </div>
+        ) : (
+          <InlineEmpty>No data available.</InlineEmpty>
+        )}
+      </div>
+    </DialogShell>
   )
-}
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-md border border-gray-200 p-3 dark:border-gray-800">
-      <div className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</div>
-      <div className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-50">{value}</div>
-    </div>
-  )
-}
-
-function formatNumber(n: number) {
-  return new Intl.NumberFormat().format(n)
 }

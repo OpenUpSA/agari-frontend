@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DialogShell } from '@/components/custom'
 
 export type InviteRole = 'Admin' | 'Member'
 
@@ -24,7 +24,6 @@ function parseEmails(raw: string): string[] {
 }
 
 function isValidEmail(email: string) {
-  // Lightweight validation to prevent obvious mistakes; server remains source of truth
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
@@ -80,66 +79,65 @@ export function InviteMembersDialog({
     null
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !mutation.isPending && onOpenChange(v)}>
-      <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>Invite members</DialogTitle>
-          <DialogDescription>
-            Paste one or more email addresses. We will send each recipient a sign-in link.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-900 dark:text-gray-100">
-              Email addresses
-            </label>
-            <Textarea
-              value={emailsText}
-              onChange={(e) => setEmailsText(e.target.value)}
-              rows={5}
-              placeholder="alice@example.org, bob@example.org&#10;carol@example.org"
-              disabled={mutation.isPending}
-            />
-            <p className="text-xs text-gray-500 dark:text-gray-400">Separate with commas or new lines.</p>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-900 dark:text-gray-100">Role</label>
-            <Select value={role} onValueChange={(v) => setRole(v as InviteRole)}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Select role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Admin">Admin</SelectItem>
-                <SelectItem value="Member">Member</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {localError && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-              {localError}
-            </div>
-          )}
-          {serverError && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-              {serverError}
-            </div>
-          )}
-        </div>
-
-        <DialogFooter className="gap-2">
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Invite members"
+      description="Paste one or more email addresses. We will send each recipient a sign-in link."
+      busy={mutation.isPending}
+      maxWidthClassName="sm:max-w-[520px]"
+      footer={
+        <>
           <Button variant="outline" onClick={onCancel} disabled={mutation.isPending}>Cancel</Button>
           <Button
             onClick={onSubmit}
             disabled={mutation.isPending}
-            className="bg-[#348f41] hover:bg-[#2a7334] text-white disabled:opacity-50 disabled:cursor-not-allowed"
+            className="bg-[var(--primary)] hover:bg-[var(--hover-primary)] text-[var(--primary-foreground)] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {mutation.isPending ? 'Sending…' : 'Send invites'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            Email addresses
+          </label>
+          <Textarea
+            value={emailsText}
+            onChange={(e) => setEmailsText(e.target.value)}
+            rows={5}
+            placeholder="alice@example.org, bob@example.org&#10;carol@example.org"
+            disabled={mutation.isPending}
+          />
+          <p className="text-xs text-gray-500 dark:text-gray-400">Separate with commas or new lines.</p>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-gray-900 dark:text-gray-100">Role</label>
+          <Select value={role} onValueChange={(v) => setRole(v as InviteRole)}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Select role" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="Admin">Admin</SelectItem>
+              <SelectItem value="Member">Member</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {localError && (
+          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+            {localError}
+          </div>
+        )}
+        {serverError && (
+          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+            {serverError}
+          </div>
+        )}
+      </div>
+    </DialogShell>
   )
 }

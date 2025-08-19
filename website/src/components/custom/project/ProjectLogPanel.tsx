@@ -1,12 +1,15 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DialogShell } from '@/components/custom'
 import { DataGrid } from '@/components/custom/grid/DataGrid'
 import type { ColumnDef } from '@/components/custom/grid/useDataGrid'
 import { c } from '@/components/custom/grid/columns'
 import { GridToolbar } from '@/components/custom/grid/GridToolbar'
 import { useFilterRegistry } from '@/components/custom/grid/filters/registry'
 import { f } from '@/components/custom/grid/filters/builders'
+import { InlineLoading } from '@/components/custom/empty/InlineLoading'
+import { InlineEmpty } from '@/components/custom/empty/InlineEmpty'
+import { formatDateTime } from '@/utils/format'
 
 export type ActivityRow = {
   id: string
@@ -65,11 +68,11 @@ export function ProjectLogPanel({
   return (
     <div className="space-y-4">
       {loading ? (
-        <div className="text-sm text-gray-600 dark:text-gray-300">Loading activity…</div>
+        <InlineLoading>Loading activity…</InlineLoading>
       ) : filtered.length === 0 ? (
-        <div className="rounded-md border border-dashed border-gray-300 p-6 text-center text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
+        <InlineEmpty>
           No activity recorded for project <span className="font-mono">{projectId}</span>.
-        </div>
+        </InlineEmpty>
       ) : (
         <>
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -125,38 +128,36 @@ export function ProjectActivityDialog({
   row: ActivityRow | null
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>Activity details</DialogTitle>
-          <DialogDescription>
-            {row ? (
-              <>
-                <span className="capitalize">{toLabel(row.action)}</span> by {row.actor} at{' '}
-                <span className="font-mono">{new Date(row.ts).toLocaleString()}</span>
-              </>
-            ) : (
-              '—'
-            )}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-2">
-          {row?.meta ? (
-            <div className="rounded-md border border-gray-200 p-3 text-sm dark:border-gray-800">
-              <pre className="whitespace-pre-wrap break-words text-gray-800 dark:text-gray-200">
-                {JSON.stringify(row.meta, null, 2)}
-              </pre>
-            </div>
-          ) : (
-            <div className="text-sm text-gray-600 dark:text-gray-300">No additional metadata.</div>
-          )}
-        </div>
-
-        <DialogFooter>
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Activity details"
+      description={
+        row ? (
+          <>
+            <span className="capitalize">{toLabel(row.action)}</span> by {row.actor} at{' '}
+            <span className="font-mono">{formatDateTime(row.ts)}</span>
+          </>
+        ) : '—'
+      }
+      maxWidthClassName="sm:max-w-[560px]"
+      footer={
+        <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        {row?.meta ? (
+          <div className="rounded-md border border-gray-200 p-3 text-sm dark:border-gray-800">
+            <pre className="whitespace-pre-wrap break-words text-gray-800 dark:text-gray-200">
+              {JSON.stringify(row.meta, null, 2)}
+            </pre>
+          </div>
+        ) : (
+          <InlineEmpty>No additional metadata.</InlineEmpty>
+        )}
+      </div>
+    </DialogShell>
   )
 }
