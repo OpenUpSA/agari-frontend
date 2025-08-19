@@ -2,7 +2,56 @@ import { Meta, Markdown } from '@storybook/addon-docs/blocks'
 
 <Meta title="Current Status" />
 
-- component stats
-- test output
-- urls
-- badges
+# Current Status
+
+❌ Tests failing  •  Last updated: 2025-08-19 07:36:17.847 UTC
+
+## Project Snapshot
+
+Metric | Count
+--- | ---
+Custom components | 49
+UI components | 16
+Total components | 65
+Screens | 20
+Routes | 21
+Stories | 58
+
+---
+
+## Playwright Summary
+
+Total | Passed | Failed | Skipped | Projects
+--- | --- | --- | --- | ---
+11 | 0 | 8 | 3 | chromium
+
+### Failed tests
+- (chromium) login-flow.spec.ts › Login Flow › complete login flow with valid code
+  - Test timeout of 30000ms exceeded.
+- (chromium) login-flow.spec.ts › Login Flow › login flow with expired code
+  - Test timeout of 30000ms exceeded.
+- (chromium) login-flow.spec.ts › Login Flow › login flow with invalid code
+  - Test timeout of 30000ms exceeded.
+- (chromium) login-flow.spec.ts › Login Flow › email validation
+  - Error: Timed out 5000ms waiting for expect(locator).toBeEnabled()
+Expected: enabled
+Received: disabled
+- (chromium) login-flow.spec.ts › Login Flow › navigation between screens
+  - Test timeout of 30000ms exceeded.
+- (chromium) login-flow.spec.ts › Login Flow › OTP input accepts only numeric values
+  - Test timeout of 30000ms exceeded.
+- (chromium) login-flow.spec.ts › Login Flow › create account form validation
+  - Test timeout of 30000ms exceeded.
+- (chromium) login-flow.spec.ts › Login Flow › terms and conditions checkboxes
+  - Error: locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting for getByLabel('Accept governance terms')
+  - attempting click action
+
+---
+
+## Raw CI Data
+
+- Saved summary: src/stories/00-documentation/_ci/test-summary.json
+- HTML report (local runs): website/playwright-report/index.html
+

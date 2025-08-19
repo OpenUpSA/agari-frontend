@@ -1,13 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { AccessDeniedNotice } from '@/components/custom/AccessDeniedNotice'
-
-function SettingsAccessDeniedScreen() {
-  return (
-    <div className="min-h-screen bg-neutral-50 p-6">
-      <AccessDeniedNotice title="Settings" message="You don't have permission to view Settings." />
-    </div>
-  )
-}
+import { SettingsAccessDeniedScreen } from '@/components/screens/settings/SettingsAccessDeniedScreen'
+import { withSettingsShell } from '@/stories/components/ScreenDecorators'
 
 const meta = {
   title: 'Screens/Settings',
@@ -15,6 +8,7 @@ const meta = {
   parameters: {
     layout: 'fullscreen',
   },
+  decorators: [withSettingsShell()],
 } satisfies Meta<typeof SettingsAccessDeniedScreen>
 
 export default meta

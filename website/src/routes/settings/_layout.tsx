@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Outlet, createFileRoute } from '@tanstack/react-router'
 import { useUser } from '@/components/providers/UserProvider'
 import { SettingsTabs } from '@/components/custom/settings/SettingsTabs'
-import { AccessDeniedNotice } from '@/components/custom/AccessDeniedNotice'
+import { SettingsAccessDeniedScreen } from '@/components/screens/settings/SettingsAccessDeniedScreen'
 
 function SettingsLayout() {
   const { currentUser } = useUser()
@@ -11,9 +11,7 @@ function SettingsLayout() {
     (currentUser.role === 'Admin' && currentUser.roleType === 'all_projects')
 
   if (!canAccess) {
-    return (
-      <AccessDeniedNotice title="Settings" message="You don't have permission to view Settings." />
-    )
+    return <SettingsAccessDeniedScreen />
   }
 
   return (

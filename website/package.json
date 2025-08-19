@@ -21,7 +21,8 @@
     "storybook:staging": "storybook build && serve ./storybook-static -p 6006",
     "storybook:dev": "storybook build && serve ./storybook-static -p 6007",
     "build-storybook": "storybook build",
-    "test": "playwright test"
+    "test": "playwright test",
+    "status:generate": "bun ./scripts/generate-status.ts"
   },
   "dependencies": {
     "@fastify/compress": "^8.1.0",
