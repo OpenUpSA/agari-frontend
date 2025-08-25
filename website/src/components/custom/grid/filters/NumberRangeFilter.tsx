@@ -1,6 +1,8 @@
 import * as React from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 export function NumberRangeFilter({
   label,
@@ -18,7 +20,10 @@ export function NumberRangeFilter({
   onChange: (v: [number, number]) => void
 }) {
   const [from, to] = value
-
+  const [open, setOpen] = React.useState(false)
+  
+  const isFiltered = from !== min || to !== max
+  
   const setFrom = (val: string) => {
     const n = Number(val)
     if (Number.isNaN(n)) return
@@ -34,6 +39,23 @@ export function NumberRangeFilter({
   }
 
   return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className={`h-9 border-dashed ${isFiltered ? 'border-solid' : ''}`}
+        >
+          <span>{label}</span>
+          {isFiltered && (
+            <span className="ml-1 px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-800 rounded">
+              {from === to ? `${from}` : `${from}–${to}`}
+            </span>
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-80" align="start">
+    <div className="p-4 space-y-4">
     <div className="flex items-center gap-2">
       <Input
         type="number"
@@ -50,6 +72,7 @@ export function NumberRangeFilter({
         onChange={(e) => setTo(e.target.value)}
         className="h-9 w:[100px] w-[100px]"
       />
+      </div>
       <div className="min-w-[200px] max-w-[260px]">
         <Slider
           value={[from, to]}
@@ -64,6 +87,8 @@ export function NumberRangeFilter({
         />
       </div>
     </div>
+  </DropdownMenuContent>
+</DropdownMenu>
   )
 }
 

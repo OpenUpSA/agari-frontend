@@ -297,7 +297,7 @@ function Th({ children, className = '', onClick }: { children: React.ReactNode; 
     <th
       scope="col"
       onClick={onClick}
-      className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300 ${className}`}
+      className={`px-4 py-3 text-left text-xs font-semibold tracking-wide text-gray-600 dark:text-gray-300 ${className}`}
     >
       {children}
     </th>

@@ -22,7 +22,7 @@ export function TextFilter({
         </div>
       )}
       <Input
-        placeholder={placeholder ?? `Filter ${label.toLowerCase()}...`}
+        placeholder={placeholder ?? `Filter ${label.toLowerCase().replace('sample id', 'sample IDs')}...`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={`h-9 w-40 lg:w-48 ${prefixIcon ? 'pl-9' : ''}`}

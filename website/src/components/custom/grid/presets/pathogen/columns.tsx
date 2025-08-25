@@ -51,9 +51,10 @@ export function pathogenColumns(): ColumnDef<PathogenRow>[] {
 
   return [
     // g1 Identity + location
-    withMeta(c.text<PathogenRow>('sampleId', 'Sample ID'), 'sampleId', g1),
+    withMeta({ ...c.text<PathogenRow>('sampleId', 'Sample ID'), sortable: false }, 'sampleId', g1),
     withMeta(c.date<PathogenRow>('collectionDate', 'Collection Date', { renderCell: dateCell }), 'collectionDate', g1),
     withMeta(c.text<PathogenRow>('country', 'Country'), 'country', g1),
+    withMeta(c.text<PathogenRow>('clade', 'Clade'), 'clade', g1),
     withMeta(c.text<PathogenRow>('geoLocState', 'State/Province'), 'geoLocState', g1),
     withMeta(c.text<PathogenRow>('geoLocCity', 'City'), 'geoLocCity', g1),
     withMeta(c.number<PathogenRow>('latitude', 'Latitude'), 'latitude', g1),
@@ -79,7 +80,7 @@ export function pathogenColumns(): ColumnDef<PathogenRow>[] {
 
     // g5 AMR
     withMeta(c.date<PathogenRow>('amrTestingDate', 'AMR Test Date', { renderCell: dateCell }), 'amrTestingDate', g5),
-    withMeta({ ...c.key<PathogenRow>('resistanceGenes', 'Resistance Genes'), renderCell: (row) => badgeList(row.resistanceGenes), sortable: true, sortType: 'text' }, 'resistanceGenes', g5),
+    withMeta({ ...c.key<PathogenRow>('resistanceGenes', 'Resistance Genes'), renderCell: (row) => badgeList(row.resistanceGenes), sortable: false, sortType: 'text' }, 'resistanceGenes', g5),
 
     // g6 Diagnostic Information
     withMeta(c.text<PathogenRow>('healthReportingFacility', 'Reporting Facility'), 'healthReportingFacility', g6),
@@ -97,7 +98,6 @@ export function pathogenColumns(): ColumnDef<PathogenRow>[] {
     // g8 Sequencing Run
     withMeta(c.text<PathogenRow>('sequencingInstrument', 'Seq. Instrument'), 'sequencingInstrument', g8),
     withMeta(c.date<PathogenRow>('sequencingDate', 'Sequencing Date', { renderCell: dateCell }), 'sequencingDate', g8),
-    withMeta(c.text<PathogenRow>('clade', 'Clade'), 'clade', g8),
 
     // g9 QC Metrics
     withMeta(c.number<PathogenRow>('sequencingDepth', 'Seq. Depth'), 'sequencingDepth', g9),

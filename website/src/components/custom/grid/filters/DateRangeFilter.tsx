@@ -26,18 +26,6 @@ export function DateRangeFilter({
         }}
         className="h-9 w-[140px]"
       />
-      <span className="text-gray-500 dark:text-gray-400">–</span>
-      <Input
-        type="date"
-        aria-label={`${label} to`}
-        value={toStr}
-        onChange={(e) => {
-          const v = e.target.value ? new Date(e.target.value) : undefined
-          if (!value?.from && !v) onChange(undefined)
-          else onChange({ from: value?.from, to: v })
-        }}
-        className="h-9 w-[140px]"
-      />
     </div>
   )
 }
