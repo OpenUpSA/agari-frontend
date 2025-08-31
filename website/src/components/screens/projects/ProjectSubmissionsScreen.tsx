@@ -54,7 +54,19 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
 
   // Handlers
   const handleUpload = (payload: { name: string; notes?: string; technology: string; files?: FileList | null }) => {
-    uploadMutation.mutate({ name: payload.name, notes: payload.notes, technology: payload.technology })
+    const fileNames: string[] = []
+    if (payload.files) {
+      for (let i = 0; i < payload.files.length; i++) {
+        fileNames.push(payload.files[i].name)
+      }
+    }
+    
+    uploadMutation.mutate({ 
+      name: payload.name, 
+      notes: payload.notes, 
+      technology: payload.technology,
+      files: fileNames
+    })
     setNewOpen(false)
   }
 

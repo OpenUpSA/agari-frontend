@@ -1,0 +1,259 @@
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Plus, ArrowRight } from 'lucide-react';
+
+export type ProjectMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+};
+
+interface MembersSectionProps {
+  members: ProjectMember[];
+  saving: boolean;
+  onInviteMembers: () => void;
+  onManageMember?: (member: ProjectMember) => void;
+}
+
+export function MembersSection({ 
+  members, 
+  saving, 
+  onInviteMembers,
+  onManageMember 
+}: MembersSectionProps) {
+  const [hoveredMember, setHoveredMember] = useState<string | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = () => setOpenDropdown(null);
+    if (openDropdown) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [openDropdown]);
+
+  const getTooltipText = (role: string) => {
+    switch (role) {
+      case 'Owner':
+        return 'Has full access to the organization and all projects.';
+      case 'Organisation Admin':
+        return 'Can manage organisation settings, members, and all projects.';
+      case 'Mixed':
+        return 'This user has different roles across multiple projects.';
+      default:
+        return '';
+    }
+  };
+
+  const handleDropdownToggle = (e: React.MouseEvent, memberId: string) => {
+    e.stopPropagation();
+    setOpenDropdown(openDropdown === memberId ? null : memberId);
+  };
+
+  const handleManageRole = (member: ProjectMember) => {
+    setOpenDropdown(null);
+    onManageMember?.(member);
+  };
+
+  const handleDisableUser = (member: ProjectMember) => {
+    setOpenDropdown(null);
+  };
+
+  const handleDeleteUser = (member: ProjectMember) => {
+    setOpenDropdown(null);
+  };
+
+  return (
+    <section id="members" className="scroll-mt-24">
+      <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
+        <div className="p-6 border-b border-gray-200 dark:border-gray-800">
+          <h3 className="text-2xl font-semibold leading-none tracking-tight">Members</h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Manage who has access to this organisation.</p>
+        </div>
+
+        <div className="p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
+              <div>
+                <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite to specific projects</h4>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                  To grant a user access to one or more specific projects, go to the Projects section and add them from within a project's settings.
+                </p>
+              </div>
+              <Button variant="default" className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit">
+                <ArrowRight className="mr-2 h-4 w-4" />
+                Go to Projects
+              </Button>
+            </div>
+
+            <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
+              <div>
+                <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite members with organisation-wide access</h4>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                  Invite Organisation Admins, Contributors, or Viewers who require access to all current and future projects.
+                </p>
+              </div>
+              <Button 
+                variant="default" 
+                className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
+                onClick={onInviteMembers}
+                disabled={saving}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Invite Organisation Member
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-gray-200 dark:border-gray-800">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-gray-200 dark:border-gray-800">
+                  <th className="text-left p-4 font-medium text-sm text-gray-900 dark:text-gray-100">Name</th>
+                  <th className="text-left p-4 font-medium text-sm text-gray-900 dark:text-gray-100">Role</th>
+                  <th className="text-left p-4 font-medium text-sm text-gray-900 dark:text-gray-100">Status</th>
+                  <th className="w-20"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr key={member.id} className="border-b border-gray-100 dark:border-gray-800 last:border-0">
+                    <td className="p-4">
+                      <div className="flex items-center space-x-3">
+                        <div>
+                          <p className="font-medium text-gray-900 dark:text-gray-50">{member.name}</p>
+                          <p className="text-sm text-gray-500 dark:text-gray-400">{member.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <div className="relative flex items-center gap-2">
+                        <div className="flex items-center gap-2">
+                          {member.role === 'Owner' && (
+                            <div 
+                              className="relative"
+                              onMouseEnter={() => setHoveredMember(`${member.id}-owner`)}
+                              onMouseLeave={() => setHoveredMember(null)}
+                            >
+                              <svg className="h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
+                                <path d="M5 21h14" />
+                              </svg>
+                              {hoveredMember === `${member.id}-owner` && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
+                                  Has full access to the organization and all projects.
+                                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {member.role === 'Organisation Admin' && (
+                            <div 
+                              className="relative"
+                              onMouseEnter={() => setHoveredMember(`${member.id}-admin`)}
+                              onMouseLeave={() => setHoveredMember(null)}
+                            >
+                              <svg className="h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                              </svg>
+                              {hoveredMember === `${member.id}-admin` && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
+                                  Can manage organisation settings, members, and all projects.
+                                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {member.role === 'Mixed' && (
+                            <div 
+                              className="relative"
+                              onMouseEnter={() => setHoveredMember(`${member.id}-mixed`)}
+                              onMouseLeave={() => setHoveredMember(null)}
+                            >
+                              <svg className="h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                <circle cx="9" cy="7" r="4" />
+                                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                              </svg>
+                              {hoveredMember === `${member.id}-mixed` && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
+                                  This user has different roles across multiple projects.
+                                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <div>
+                            <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                              {member.role}
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                              {member.role === 'Mixed' ? '2 projects' : 'All projects'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-4">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        member.status === 'Inactive' 
+                          ? 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-400'
+                          : member.status === 'Pending'
+                          ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400'
+                          : 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
+                      }`}>
+                        {member.status || 'Active'}
+                      </span>
+                    </td>
+                    <td className="p-4 text-right">
+                      <div className="relative">
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-8 w-8 p-0"
+                          onClick={(e) => handleDropdownToggle(e, member.id)}
+                        >
+                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zM12 13a1 1 0 110-2 1 1 0 010 2zM12 20a1 1 0 110-2 1 1 0 010 2z" />
+                          </svg>
+                        </Button>
+                        
+                        {openDropdown === member.id && (
+                          <div className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg z-20">
+                            <div className="py-1">
+                              <button
+                                onClick={() => handleManageRole(member)}
+                                className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                              >
+                                Manage role(s)
+                              </button>
+                              <button
+                                onClick={() => handleDisableUser(member)}
+                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                              >
+                                Disable user
+                              </button>
+                              <button
+                                onClick={() => handleDeleteUser(member)}
+                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                              >
+                                Delete user
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
