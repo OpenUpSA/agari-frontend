@@ -35,7 +35,7 @@ export function DialogShell({
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <div className="py-2">{children}</div>
-        {footer ? <DialogFooter className="gap-2">{footer}</DialogFooter> : null}
+        {footer ? <DialogFooter className="pt-10 flex flex-col sm:flex-row sm:justify-end gap-2">{footer}</DialogFooter> : null}
       </DialogContent>
     </Dialog>
   )
