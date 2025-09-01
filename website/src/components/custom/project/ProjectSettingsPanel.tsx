@@ -1,9 +1,11 @@
-import * as React from 'react'
-import { Switch } from '@/components/ui/switch'
-import { SectionHeader } from '@/components/custom/SectionHeader'
-import { SettingToggleRow } from '@/components/custom/forms/SettingToggleRow'
-import { FormActions } from '@/components/custom/FormActions'
-import { useFormState } from '@/hooks/useFormState'
+import React, { useState, useEffect } from 'react';
+import { ProjectInviteMembersDialog } from '@/components/custom/project/ProjectInviteMembersDialog';
+import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
+import { SharingPolicySection } from '@/components/custom/project/SharingPolicySection';
+import { ProjectMembersSection, type ProjectMember } from '@/components/custom/project/ProjectMembersSection';
+import { ActivityLogTable } from '@/components/custom/project/ActivityLogTable';
+import { ProjectDetailsSection } from '@/components/custom/project/ProjectDetailsSection';
+import { FileText, Users, History, Shield } from 'lucide-react';
 
 export type ProjectSettingsForm = {
   allowUploads: boolean
@@ -11,77 +13,152 @@ export type ProjectSettingsForm = {
   notifyOnUpload: boolean
 }
 
-export interface ProjectSettingsPanelProps {
-  projectId: string
-  initial?: ProjectSettingsForm
-  saving?: boolean
-  onSave: (data: ProjectSettingsForm) => void
+export type ProjectData = {
+  id: string;
+  title: string;
+  description: string;
+  pathogen?: string;
+  sharingPolicy?: SharingPolicy;
 }
 
-const defaultForm: ProjectSettingsForm = {
-  allowUploads: true,
-  requireApproval: true,
-  notifyOnUpload: true,
+export type ActivityLogEntry = {
+  id: string;
+  timestamp: string;
+  action: 'Signed In' | 'Uploaded' | 'Published' | 'Downloaded';
+  userName: string;
+  userEmail: string;
+  projectId?: string;
+  projectTitle?: string;
+  downloadId?: string;
+  submissionId?: string;
+  downloadedSampleIds?: string[];
+  publishedSampleIds?: string[];
+  uploadedFiles?: string[];
 }
+
+export interface ProjectSettingsPanelProps {
+  project?: ProjectData;
+  members?: ProjectMember[];
+  activityLog?: ActivityLogEntry[];
+  onSaveProject?: (data: { title: string; description: string }) => void;
+  onSavePolicy?: (policy: SharingPolicy) => void;
+  onMembersInvited?: () => void;
+}
+
+const settingsNav = [
+  { id: 'details', title: 'Details', icon: FileText },
+  { id: 'policy', title: 'Sharing Policy', icon: Shield },
+  { id: 'members', title: 'Members', icon: Users },
+  { id: 'log', title: 'Activity Log', icon: History },
+];
 
 export function ProjectSettingsPanel({
-  projectId,
-  initial,
-  saving = false,
-  onSave
+  project,
+  members = [],
+  activityLog = [],
+  onSaveProject,
+  onSavePolicy,
+  onMembersInvited
 }: ProjectSettingsPanelProps) {
-  const { form, onChange, isDirty, reset } = useFormState<ProjectSettingsForm>(initial ?? defaultForm, { resyncOnInitialChange: true })
-  const handleSave = () => onSave(form)
-  const handleReset = () => reset()
+  
+  const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
+  const [logSearchTerm, setLogSearchTerm] = useState('');
+  const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy>(
+    project?.sharingPolicy || 'private'
+  );
+
+  useEffect(() => {
+    if (project?.sharingPolicy) {
+      setCurrentSharingPolicy(project.sharingPolicy);
+    }
+  }, [project?.sharingPolicy]);
+
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
+    e.preventDefault();
+    const element = document.getElementById(targetId);
+    if (element) {
+      element.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+  };
+
+  const handleMembersInvited = () => {
+    onMembersInvited?.();
+    setIsInviteDialogOpen(false);
+  };
+
+  const handleSharingPolicyChange = (policy: SharingPolicy) => {
+    setCurrentSharingPolicy(policy);
+    onSavePolicy?.(policy);
+  };
+
+  const handleDownloadLog = () => {
+    console.log('Download log requested');
+  };
 
   return (
-    <div className="space-y-8">
-      <SectionHeader
-        title="Project settings"
-        description={<>Configure upload and approval preferences for project <span className="font-mono">{projectId}</span>.</>}
-      />
+    <>
+      <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
+        <nav className="md:w-56">
+          <div className="sticky top-24 space-y-1">
+            {settingsNav.map(item => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => handleNavClick(e, item.id)}
+                className="group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+              >
+                <item.icon className="h-5 w-5 text-gray-500" />
+                <span>{item.title}</span>
+              </a>
+            ))}
+          </div>
+        </nav>
 
-      <section className="space-y-4">
-        <SettingToggleRow
-          title="Allow uploads"
-          description="Enable team members to upload new submissions."
-          control={
-            <Switch
-              checked={form.allowUploads}
-              onCheckedChange={(v) => onChange({ allowUploads: Boolean(v) })}
-              disabled={saving}
+        <main className="flex-1 space-y-8 min-w-0">
+          <section id="details" className="scroll-mt-24">
+            <ProjectDetailsSection 
+              project={project}
+              onSaveProject={onSaveProject}
             />
-          }
-        />
-        <SettingToggleRow
-          title="Require approval"
-          description="New submissions require review before publishing."
-          control={
-            <Switch
-              checked={form.requireApproval}
-              onCheckedChange={(v) => onChange({ requireApproval: Boolean(v) })}
-              disabled={saving}
-            />
-          }
-        />
-        <SettingToggleRow
-          title="Notify on upload"
-          description="Send notifications to project owners on upload."
-          control={
-            <Switch
-              checked={form.notifyOnUpload}
-              onCheckedChange={(v) => onChange({ notifyOnUpload: Boolean(v) })}
-              disabled={saving}
-            />
-          }
-        />
-      </section>
+          </section>
 
-      <FormActions saving={saving} isDirty={isDirty} onSave={handleSave} onReset={handleReset} />
-
-      <div className="text-xs text-gray-500 dark:text-gray-400">
-        TODO: Wire to mock-service (GET /projects/:id/settings, PATCH /projects/:id/settings) or fold into /projects/:id as appropriate.
+          <section id="policy" className="scroll-mt-24">
+            <SharingPolicySection
+              sharingPolicy={currentSharingPolicy}
+              onSharingPolicyChange={handleSharingPolicyChange}
+            />
+          </section>
+          
+          <section id="members" className="scroll-mt-24">
+            <ProjectMembersSection 
+              members={members} 
+              onInviteMembers={() => setIsInviteDialogOpen(true)} 
+            />
+          </section>
+          
+          <section id="log" className="scroll-mt-24">
+            <ActivityLogTable 
+              logEntries={activityLog} 
+              searchTerm={logSearchTerm}
+              onSearchChange={setLogSearchTerm}
+              onDownloadLog={handleDownloadLog}
+            />
+          </section>
+        </main>
       </div>
-    </div>
-  )
+
+      <ProjectInviteMembersDialog
+        open={isInviteDialogOpen}
+        onOpenChange={setIsInviteDialogOpen}
+        projectId={project?.id || '1'}
+        defaultRole="Viewer"
+        onSuccess={() => {
+          handleMembersInvited();
+        }}
+      />
+    </>
+  );
 }

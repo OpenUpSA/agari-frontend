@@ -1,69 +1,89 @@
-import axios from 'axios'
-import { toast } from 'sonner'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { ProjectSettingsPanel, type ProjectSettingsForm } from '@/components/custom/project/ProjectSettingsPanel'
-import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
+import React, { useState } from 'react';
+import { 
+  ProjectSettingsPanel, 
+  type ProjectData, 
+  type ActivityLogEntry
+} from '@/components/custom/project/ProjectSettingsPanel';
+import { type ProjectMember } from '@/components/custom/project/ProjectMembersTable';
+import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 
-type ProjectApi = {
-  id: string
-  name: string
-  description: string
-  status: 'draft' | 'active' | 'archived'
-  owner: string
-  createdAt: string
-  allowUploads: boolean
-  requireApproval: boolean
-  notifyOnUpload: boolean
-}
+const Toast = ({ message, show, onClose }: { message: string; show: boolean; onClose: () => void }) => {
+  if (!show) return null;
+  
+  return (
+    <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
+      <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3">
+        <div className="w-5 h-5 bg-green-500 text-white rounded-full flex items-center justify-center text-sm">✓</div>
+        <span className="font-medium">Success</span>
+        <span>{message}</span>
+        <button 
+          onClick={onClose}
+          className="ml-2 text-green-600 hover:text-green-800"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+};
 
-function mapToForm(p: ProjectApi): ProjectSettingsForm {
-  return {
-    allowUploads: !!p.allowUploads,
-    requireApproval: !!p.requireApproval,
-    notifyOnUpload: !!p.notifyOnUpload,
-  }
-}
+export function ProjectSettingsScreen() {
+  const [showToast, setShowToast] = useState(false);
+  
+  const project: ProjectData = {
+    id: '1',
+    title: 'West African Cholera Surveillance',
+    description: 'Comprehensive genomic surveillance project tracking cholera outbreaks across West Africa.',
+    sharingPolicy: 'semi-private'
+  };
 
-export interface ProjectSettingsScreenProps {
-  projectId: string
-}
-
-export function ProjectSettingsScreen({ projectId }: ProjectSettingsScreenProps) {
-  const query = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: async (): Promise<ProjectApi> => {
-      const res = await axios.get(`http://localhost:3001/projects/${projectId}`)
-      return res.data as ProjectApi
+  const members: ProjectMember[] = [
+    {
+      id: '1',
+      name: 'Max Theiler',
+      email: 'owner@nicd.ac.za',
+      role: 'Owner',
+      status: 'Active',
     },
-  })
-
-  const saveMutation = useMutation({
-    mutationFn: async (form: ProjectSettingsForm) => {
-      const res = await axios.patch(`http://localhost:3001/projects/${projectId}`, form, {
-        headers: { 'Content-Type': 'application/json' },
-      })
-      return res.data as ProjectApi
+    {
+      id: '2',
+      name: 'Allan MacLeod Cormack',
+      email: 'admin@nicd.ac.za',
+      role: 'Organisation Admin',
+      status: 'Active',
     },
-    onSuccess: () => {
-      toast.success('Project settings saved')
-    },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.error || 'Failed to save settings')
-    },
-  })
+  ];
 
-  if (query.isLoading) return <SettingsSkeleton />
+  const activityLog: ActivityLogEntry[] = [
+  ];
 
-  const initial = query.data ? mapToForm(query.data) : undefined
+  const handleSaveProject = (data: { title: string; description: string }) => {
+  };
+
+  const handleSavePolicy = (policy: SharingPolicy) => {
+  };
+
+  const handleMembersInvited = () => {
+    setShowToast(true);
+    setTimeout(() => setShowToast(false), 5000);
+  };
 
   return (
-    <div className="space-y-4">
-      <ProjectSettingsPanel
-        projectId={projectId}
-        initial={initial}
-        saving={saveMutation.isPending}
-        onSave={(data) => saveMutation.mutate(data)}
+    <>
+      <Toast 
+        message="Invitations sent successfully." 
+        show={showToast} 
+        onClose={() => setShowToast(false)} 
       />
-    </div>
-  )
+      
+      <ProjectSettingsPanel
+        project={project}
+        members={members}
+        activityLog={activityLog}
+        onSaveProject={handleSaveProject}
+        onSavePolicy={handleSavePolicy}
+        onMembersInvited={handleMembersInvited}
+      />
+    </>
+  );
 }

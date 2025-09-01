@@ -1,0 +1,135 @@
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+
+export type ProjectData = {
+  id: string;
+  title: string;
+  description: string;
+  pathogen?: string;
+}
+
+interface ProjectDetailsSectionProps {
+  project?: ProjectData;
+  onSaveProject?: (data: { title: string; description: string }) => void;
+}
+
+export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
+  project,
+  onSaveProject
+}) => {
+  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
+  const [tempTitle, setTempTitle] = useState(project?.title || '');
+  const [tempDescription, setTempDescription] = useState(project?.description || '');
+
+  useEffect(() => {
+    if (project) {
+      setTempTitle(project.title);
+      setTempDescription(project.description);
+    }
+  }, [project]);
+
+  const handleOpenDetailsDialog = () => {
+    setTempTitle(project?.title || '');
+    setTempDescription(project?.description || '');
+    setIsDetailsDialogOpen(true);
+  };
+
+  const handleSaveDetails = () => {
+    onSaveProject?.({ title: tempTitle, description: tempDescription });
+    setIsDetailsDialogOpen(false);
+  };
+
+  const handleCancel = () => {
+    setTempTitle(project?.title || '');
+    setTempDescription(project?.description || '');
+    setIsDetailsDialogOpen(false);
+  };
+
+  return (
+    <>
+  <Card className="w-full max-w-none">
+        <CardHeader>
+          <div className="flex justify-between items-center">
+            <div>
+              <CardTitle className="text-2xl font-semibold leading-none tracking-tight">Project Details</CardTitle>
+              <CardDescription>Update your project's name and description.</CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleOpenDetailsDialog}>
+              Edit
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">Project Name</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {project?.title || 'No title set'}
+            </p>
+          </div>
+          <div>
+            <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">Description</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-prose">
+              {project?.description || 'No description set'}
+            </p>
+          </div>
+          {project?.pathogen && (
+            <div>
+              <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">Pathogen</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {project.pathogen}
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={isDetailsDialogOpen} onOpenChange={setIsDetailsDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Project Details</DialogTitle>
+            <DialogDescription>
+              Make changes to your project's name and description.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="project-title" className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                Project Name
+              </label>
+              <Input 
+                id="project-title" 
+                value={tempTitle} 
+                onChange={(e) => setTempTitle(e.target.value)}
+                placeholder="Enter project name"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="project-description" className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                Description
+              </label>
+              <Textarea 
+                id="project-description" 
+                value={tempDescription} 
+                onChange={(e) => setTempDescription(e.target.value)} 
+                rows={5}
+                placeholder="Enter project description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={handleCancel}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleSaveDetails}>
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+};
