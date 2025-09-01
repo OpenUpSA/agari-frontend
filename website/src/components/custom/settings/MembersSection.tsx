@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Plus, ArrowRight } from 'lucide-react';
 
-export type ProjectMember = {
+export type OrgMember = {
   id: string;
   name: string;
   email: string;
@@ -11,10 +11,10 @@ export type ProjectMember = {
 };
 
 interface MembersSectionProps {
-  members: ProjectMember[];
+  members: OrgMember[];
   saving: boolean;
   onInviteMembers: () => void;
-  onManageMember?: (member: ProjectMember) => void;
+  onManageMember?: (member: OrgMember) => void;
 }
 
 export function MembersSection({ 
@@ -52,16 +52,16 @@ export function MembersSection({
     setOpenDropdown(openDropdown === memberId ? null : memberId);
   };
 
-  const handleManageRole = (member: ProjectMember) => {
+  const handleManageRole = (member: OrgMember) => {
     setOpenDropdown(null);
     onManageMember?.(member);
   };
 
-  const handleDisableUser = (member: ProjectMember) => {
+  const handleDisableUser = (member: OrgMember) => {
     setOpenDropdown(null);
   };
 
-  const handleDeleteUser = (member: ProjectMember) => {
+  const handleDeleteUser = (member: OrgMember) => {
     setOpenDropdown(null);
   };
 

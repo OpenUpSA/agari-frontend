@@ -9,8 +9,8 @@ import { LabeledField } from '@/components/custom/forms/LabeledField'
 import { FormActions } from '@/components/custom/FormActions'
 import { useFormState } from '@/hooks/useFormState'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ChevronDown } from 'lucide-react'
-import { SharingPolicySelector, type SharingPolicy } from '@/components/custom/project/SharingPolicySelector'
+import { ChevronDown, Globe, Shield, ShieldHalf } from 'lucide-react'
+import { SharingPolicySelector } from './SharingPolicySection'
 
 const pathogens = ['Cholera', 'COVID-19', 'Malaria', 'Klebsiella Pneumoniae', 'Mpox', 'Tuberculosis']
 
@@ -20,7 +20,7 @@ export type ProjectDetailsForm = {
   status: 'draft' | 'active' | 'archived'
   owner: string
   pathogen: string
-  sharingPolicy: SharingPolicy
+  sharingPolicy: 'public' | 'semi-private' | 'private'
 }
 
 export interface ProjectDetailsPanelProps {
@@ -86,6 +86,11 @@ export function ProjectDetailsPanel({
       maxWidthClassName="sm:max-w-[800px]"
       footer={
         <>
+          {currentStep === 1 && (
+            <Button variant="outline" onClick={handleCancel} disabled={saving}>
+              Cancel
+            </Button>
+          )}
           {currentStep > 1 && (
             <Button variant="outline" onClick={handleBack} disabled={saving}>
               Back

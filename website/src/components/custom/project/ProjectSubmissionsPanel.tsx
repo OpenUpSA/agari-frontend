@@ -119,11 +119,12 @@ export function ProjectSubmissionsPanel({
               <div key={submission.id} className="border border-gray-200 dark:border-gray-800 rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
-                    <h4 className="font-semibold text-gray-900 dark:text-gray-50 truncate mb-2">
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-50 truncate mb-1">
                       {submission.name}
                     </h4>
                     <div className="text-sm text-gray-500 dark:text-gray-400">
-                      Last modified by {submission.modifiedBy || 'Unknown'} on {new Date(submission.createdAt).toLocaleDateString('en-US', { 
+                      Last modified by {submission.modifiedBy || 'Unknown'} on{' '}
+                      {new Date(submission.createdAt).toLocaleDateString('en-US', {
                         month: 'numeric',
                         day: 'numeric', 
                         year: 'numeric'
@@ -139,12 +140,12 @@ export function ProjectSubmissionsPanel({
                       >
                         <StatusBadge status={submission.status} />
                         {hoveredSubmission === `${submission.id}-status` && (
-                          <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
+                          <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
                             {submission.status === 'published' 
                               ? `${submission.fileCount || 0} published` 
                               : '0 eligible for publishing'
                             }
-                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                           <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-3 border-r-3 border-t-3 border-transparent border-t-gray-900"></div>
                           </div>
                         )}
                       </div>
@@ -160,8 +161,8 @@ export function ProjectSubmissionsPanel({
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-16">
-            <div className="w-16 h-16 mb-4 text-gray-300 dark:text-gray-600">
+          <div className="flex flex-col items-center justify-center py-12">
+            <div className="w-10 h-10 mb-3 text-gray-400 dark:text-gray-500">
               <Package className="w-full h-full" />
             </div>
             <h3 className="text-xl font-medium text-gray-900 dark:text-gray-100 mb-2">No submissions yet</h3>
