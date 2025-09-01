@@ -262,7 +262,7 @@ export function ProjectsIndexScreen() {
           </h1>
           <Button 
             onClick={() => setIsCreateDialogOpen(true)}
-            className="bg-green-600 hover:bg-green-700 text-white w-full sm:w-auto"
+            className="bg-green-800 hover:bg-green-800/90 text-white w-full sm:w-auto"
           >
             <Plus className="w-4 h-4 mr-2" />
             <span className="sm:hidden">New Project</span>
