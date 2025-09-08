@@ -109,7 +109,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   const rows = (submissionsQuery.data ?? []) as SubmissionRow[]
 
   return (
-    <>
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <ProjectSubmissionsPanel
         projectId={projectId}
         rows={rows}
@@ -150,6 +150,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         data={publishedData}
         onRefresh={() => selected && fetchPublishedDetails(selected)}
       />
-    </>
+    </div>
   )
 }

@@ -69,13 +69,14 @@ export function ProjectSettingsScreen() {
   };
 
   return (
-    <>
+    <div className="min-h-screen bg-neutral-50">
+      <div className="px-6 py-6">
       <Toast 
         message="Invitations sent successfully." 
         show={showToast} 
         onClose={() => setShowToast(false)} 
       />
-      
+        
       <ProjectSettingsPanel
         project={project}
         members={members}
@@ -84,6 +85,7 @@ export function ProjectSettingsScreen() {
         onSavePolicy={handleSavePolicy}
         onMembersInvited={handleMembersInvited}
       />
-    </>
+    </div>
+  </div>
   );
 }

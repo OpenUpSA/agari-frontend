@@ -42,7 +42,7 @@ const settingsNav = [
   { id: 'activity', title: 'Activity Log', icon: Activity },
 ];
 
-const sampleMembers: ProjectMember[] = [
+const initialMembers: ProjectMember[] = [
   {
     id: '1',
     name: 'Max Theiler',
@@ -80,7 +80,8 @@ export function OrganisationSettingsPanel({
     contactEmail: '',
     description: ''
   });
-
+  const [members, setMembers] = useState<ProjectMember[]>(initialMembers);
+  
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
   const [isManageRoleDialogOpen, setIsManageRoleDialogOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<ProjectMember | null>(null);
@@ -109,7 +110,17 @@ export function OrganisationSettingsPanel({
     onSave(data);
   };
 
-  const handleMembersInvited = () => {
+  const handleMembersInvited = (invitedEmails: string[]) => {
+    
+    const newMembers: ProjectMember[] = invitedEmails.map((email, index) => ({
+      id: `invited-${Date.now()}-${index}`,
+      name: email.split('@')[0],
+      email: email,
+      role: 'Viewer',
+      status: 'Active'
+    }));
+
+    setMembers(prevMembers => [...prevMembers, ...newMembers]);
     setIsInviteDialogOpen(false);
   };
 
@@ -123,20 +134,30 @@ export function OrganisationSettingsPanel({
   };
 
   const handleRoleSave = (role: string, isActive: boolean) => {
+    if (selectedMember) {
+      setMembers(prevMembers => 
+        prevMembers.map(member => 
+          member.id === selectedMember.id 
+            ? { ...member, role, status: isActive ? 'Active' : 'Inactive' }
+            : member
+        )
+      );
+    }
+    
     setIsManageRoleDialogOpen(false);
     setSelectedMember(null);
   };
 
   return (
     <>
-      <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 mb-8">
+      {/* <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 mb-8">
         <div className="container mx-auto px-4 sm:px-2 lg:px-8">
           <div className="py-6">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
             <p className="mt-2 text-gray-500 dark:text-gray-400">Manage settings for {currentOrg.name || 'your organisation'}.</p>
           </div>
         </div>
-      </div>
+      </div> */}
 
       <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
         <nav className="md:w-56">
@@ -157,13 +178,13 @@ export function OrganisationSettingsPanel({
 
         <main className="flex-1 space-y-8 min-w-0">
           <OrganisationConfigurationSection
-          currentOrg={currentOrg}
-          saving={saving}
-          onSave={handleSave}
-        />
+            currentOrg={currentOrg}
+            saving={saving}
+            onSave={handleSave}
+          />
           
           <MembersSection
-            members={sampleMembers}
+            members={members}
             saving={saving}
             onInviteMembers={handleInviteMembers}
             onManageMember={handleManageMember}

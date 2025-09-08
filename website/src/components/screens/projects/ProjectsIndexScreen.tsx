@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
+import { PageHeader } from '@/components/custom'
 
 type ApiProject = {
   id: string
@@ -219,7 +220,6 @@ export function ProjectsIndexScreen() {
   ]
 
   const allProjects = [...projects, ...additionalDemoProjects]
-
   const displayedProjects = activeTab === 'my-org' 
     ? allProjects.filter(project => project.organization === orgName)
     : allProjects
@@ -231,46 +231,20 @@ export function ProjectsIndexScreen() {
            project.pathogen.toLowerCase().includes(query)
   })
 
-  const isLoading = projectsLoading || orgLoading
-
-  if (isLoading) {
-    return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="text-center py-12">
-          <p className="text-gray-500">Loading projects...</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (projectsError) {
-    return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="text-center py-12">
-          <p className="text-red-500">Error loading projects. Please try again.</p>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <>
+    <div className="min-h-screen bg-neutral-50">
+    <PageHeader title="Projects">
+      <Button 
+        onClick={() => setIsCreateDialogOpen(true)}
+        className="bg-green-800 hover:bg-green-800/90 text-white"
+      >
+        <Plus className="w-4 h-4 mr-2" />
+        New Project
+      </Button>
+    </PageHeader>
+      
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
-            Projects
-          </h1>
-          <Button 
-            onClick={() => setIsCreateDialogOpen(true)}
-            className="bg-green-800 hover:bg-green-800/90 text-white w-full sm:w-auto"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            <span className="sm:hidden">New Project</span>
-            <span className="hidden sm:inline">New Project</span>
-          </Button>
-        </div>
-
-        <div className="border-b border-gray-200 dark:border-gray-800 mb-6 sm:mb-8 -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="border-b border-gray-200 dark:border-gray-800 mb-6 sm:mb-8">
           <nav className="flex space-x-6 sm:space-x-8 overflow-x-auto">
             <button 
               onClick={() => setActiveTab('my-org')}
@@ -314,17 +288,23 @@ export function ProjectsIndexScreen() {
             {filteredProjects.map((project) => (
               <Link
                 key={project.id}
-                to="/projects/$id/details"
+                to="/projects/$id"
                 params={{ id: project.id }}
                 className="group"
               >
                 <div className="rounded-xl border border-gray-200 bg-white text-gray-900 shadow-sm dark:border-gray-800 dark:bg-slate-900 dark:text-gray-50 h-full flex flex-col group-hover:border-gray-300 dark:group-hover:border-gray-700 transition-colors duration-200">
                   
-                  <div className="p-4 sm:p-6">
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <h3 className="text-lg font-semibold leading-tight text-gray-900 dark:text-gray-50 line-clamp-2 flex-1">
-                        {project.name}
-                      </h3>
+                  {/* Header */}
+                  <div className="flex flex-col space-y-1.5 p-6">
+                    <div className="flex justify-between items-start gap-4">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-lg font-semibold leading-none tracking-tight">
+                          {project.name}
+                        </h3>
+                        <p className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
+                          {project.pathogen}
+                        </p>
+                      </div>
                       {project.hasViewerBadge && (
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 flex-shrink-0">
                           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -335,63 +315,45 @@ export function ProjectsIndexScreen() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-                      {project.pathogen}
-                    </p>
                   </div>
 
                   {/* Description */}
-                  <div className="px-4 sm:px-6 pb-4 sm:pb-6 flex-grow">
-                    <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-3 min-h-[60px]">
+                  <div className="p-6 pt-0 flex-grow">
+                    <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-3">
                       {project.description || ''}
                     </p>
                   </div>
 
                   {/* Footer */}
-                  <div className="border-t border-gray-200 dark:border-gray-800 px-4 sm:px-6 py-3 sm:py-4">
-                    <div className="flex items-center justify-between gap-2">
-                      {/* Organization */}
-                      <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300 min-w-0 flex-1">
-                        <Landmark className="h-4 w-4 flex-shrink-0" />
-                        <span className="truncate" title={project.organization}>
-                          {project.organization}
-                        </span>
-                      </div>
-                      
-                      {/* Visibility Badge */}
-                      <div className="flex-shrink-0">
-                        <div 
-                          className={`text-xs font-medium px-2 py-1 rounded-lg inline-flex items-center gap-1.5 ${
-                            project.visibility === 'Public' 
-                              ? 'text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50'
-                              : project.visibility === 'Semi-private'
-                              ? 'text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/50'
-                              : 'text-red-800 dark:text-red-300 bg-red-100 dark:bg-red-900/50'
-                          }`}
-                          title={`Sharing Policy: ${project.visibility}`}
-                        >
-                          {project.visibility === 'Public' && (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                              <circle cx="12" cy="12" r="10"></circle>
-                              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
-                              <path d="M2 12h20"></path>
-                            </svg>
-                          )}
-                          {project.visibility === 'Semi-private' && (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                              <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
-                              <path d="M12 22V2"></path>
-                            </svg>
-                          )}
-                          {project.visibility === 'Private' && (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                              <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
-                              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                            </svg>
-                          )}
-                          <span className="hidden sm:inline">{project.visibility}</span>
-                        </div>
-                      </div>
+                  <div className="flex items-center p-6 pt-0 border-t border-gray-200 dark:border-gray-800 pt-4 justify-between">
+                    <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                      <Landmark className="h-4 w-4" />
+                      <span className="truncate" title={project.organization}>
+                        {project.organization}
+                      </span>
+                    </div>
+                    
+                    <div className="text-xs font-medium px-2 py-1 rounded-lg inline-flex items-center gap-1.5 text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
+                      {project.visibility === 'Public' && (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+                          <path d="M2 12h20"></path>
+                        </svg>
+                      )}
+                      {project.visibility === 'Semi-private' && (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+                          <path d="M12 22V2"></path>
+                        </svg>
+                      )}
+                      {project.visibility === 'Private' && (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                      )}
+                      <span className="hidden sm:inline">{project.visibility}</span>
                     </div>
                   </div>
                 </div>
@@ -408,6 +370,6 @@ export function ProjectsIndexScreen() {
         saving={createProjectMutation.isPending}
         onSave={(data) => createProjectMutation.mutate(data)}
       />
-    </>
+    </div>
   )
 }

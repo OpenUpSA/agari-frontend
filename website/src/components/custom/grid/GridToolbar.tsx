@@ -1,9 +1,8 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
-import { X } from 'lucide-react'
+import { Hash, X } from 'lucide-react'
 import type { ColumnDef } from '../grid/useDataGrid'
 import type { FilterRegistry, FilterEntry, FilterSpec, DateRange } from './filters/registry'
-
 // Filter UI controls (to be implemented in subsequent steps)
 import { TextFilter } from './filters/TextFilter'
 import { DateRangeFilter } from './filters/DateRangeFilter'
@@ -11,6 +10,8 @@ import { NumberRangeFilter } from './filters/NumberRangeFilter'
 import { MultiSelectFilter } from './filters/MultiSelectFilter'
 import { ArrayAnyFilter } from './filters/ArrayAnyFilter'
 import { GeoRangeFilter } from './filters/GeoRangeFilter'
+import { CountryFilter } from './filters/CountryFilter'
+import { LineageFilter } from './filters/LineageFilter'
 
 type ColumnVisibility = Record<string, boolean>
 
@@ -55,21 +56,25 @@ export function GridToolbar<T>({
   const anyActive = registry.isFiltered()
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
-      {visibleEntries.map((entry) => (
-        <FilterControl key={entry.spec.id} entry={entry} />
-      ))}
+    <div className={`space-y-2 ${className}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        {visibleEntries.map((entry) => (
+          <FilterControl key={entry.spec.id} entry={entry} />
+        ))}
+      </div>
 
       {anyActive && (
-        <Button
-          variant="ghost"
-          onClick={() => registry.reset()}
-          className="h-9 px-2 lg:px-3"
-          title="Reset all filters"
-        >
-          Reset
-          <X className="ml-2 h-4 w-4" />
-        </Button>
+        <div className="flex items-center">
+          <Button
+            variant="ghost"
+            onClick={() => registry.reset()}
+            className="h-9 px-2 lg:px-3"
+            title="Reset all filters"
+          >
+            Reset
+            <X className="ml-2 h-4 w-4" />
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -86,6 +91,7 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
           label={label}
           value={value as string}
           onChange={(v) => setValue(v)}
+          prefixIcon={<Hash className="h-4 w-4 text-gray-400" />}
         />
       )
 
@@ -131,6 +137,27 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
 
     case 'multiSelect': {
       const opts = options ?? []
+      
+      if (spec.id === 'country') {
+        return (
+          <CountryFilter
+            countries={[...opts]}
+            selectedCountries={value as Set<string>}
+            onSelectedCountriesChange={(v) => setValue(v)}
+          />
+        )
+      }
+      
+      if (spec.id === 'lineageName') {
+        return (
+          <LineageFilter
+            lineages={[...opts]}
+            selectedLineages={value as Set<string>}
+            onSelectedLineagesChange={(v) => setValue(v)}
+          />
+        )
+      }
+      
       return (
         <MultiSelectFilter
           label={label}
@@ -149,6 +176,17 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
           options={opts}
           value={value as Set<string>}
           onChange={(v) => setValue(v)}
+        />
+      )
+    }
+
+    case 'country': {
+      const opts = options ?? []
+      return (
+        <CountryFilter
+          countries={[...opts]}
+          selectedCountries={value as Set<string>}
+          onSelectedCountriesChange={(v) => setValue(v)}
         />
       )
     }

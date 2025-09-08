@@ -151,27 +151,28 @@ export function DataGrid<T>({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <ColumnManager
-            columns={columns}
-            visibility={effectiveVisibility}
-            setVisibility={setEffectiveVisibility}
-            defaultVisibility={computedDefaultVisibility}
-          />
-        </div>
-        {showDownload && (
-          <Button size="sm" variant="outline" onClick={handleDownload} disabled={selectedIds.length === 0}>
-            <Download className="mr-2 h-4 w-4" />
-            Download
-          </Button>
-        )}
-      </div>
-
       <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-gray-800">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
-          <thead className="bg-gray-50 dark:bg-slate-900/50">
-            <tr>
+          <thead>
+            <tr className="bg-white dark:bg-slate-900">
+              <th colSpan={(showRowSelection ? 1 : 0) + visibleColumns.length} className="px-4 py-3 border-b border-gray-200 dark:border-gray-800">
+                <div className="flex items-center justify-between">
+                  <ColumnManager
+                    columns={columns}
+                    visibility={effectiveVisibility}
+                    setVisibility={setEffectiveVisibility}
+                    defaultVisibility={computedDefaultVisibility}
+                  />
+                  {showDownload && (
+                    <Button size="sm" className="bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90" onClick={handleDownload} disabled={selectedIds.length === 0}>
+                      <Download className="mr-2 h-4 w-4" />
+                      Download
+                    </Button>
+                  )}
+                </div>
+              </th>
+            </tr>
+            <tr className="bg-white dark:bg-slate-900">
               {showRowSelection && (
                 <Th className="w-12">
                   <Checkbox
@@ -181,7 +182,7 @@ export function DataGrid<T>({
                   />
                 </Th>
               )}
-              {visibleColumns.map((col) => {
+              {visibleColumns.map((col, index) => {
                 const isSortable = !!col.sortable
                 const isActive = grid.sorting?.columnId === col.id
                 return (

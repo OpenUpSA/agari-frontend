@@ -61,18 +61,28 @@ export function SettingsOrganizationScreen() {
   })
 
   if (orgQuery.isLoading) {
-    return <SettingsSkeleton />
+    return null
   }
 
   const initial = orgQuery.data ? mapApiToForm(orgQuery.data) : undefined
+  const orgName = orgQuery.data?.name || 'your organization'
 
   return (
-    <div className="space-y-4">
-      <OrganisationSettingsPanel
-        initial={initial}
-        saving={saveMutation.isPending}
-        onSave={(data) => saveMutation.mutate(data)}
-      />
+    <div className="min-h-screen bg-neutral-50">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            Manage settings for {orgName}.
+          </p>
+        </div>
+        
+        <OrganisationSettingsPanel
+          initial={initial}
+          saving={saveMutation.isPending}
+          onSave={(data) => saveMutation.mutate(data)}
+        />
+      </div>
     </div>
   )
 }

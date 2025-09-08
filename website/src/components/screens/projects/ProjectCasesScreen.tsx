@@ -18,5 +18,13 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
 
   if (query.isLoading) return <SettingsSkeleton />
 
-  return <ProjectCasesPanel projectId={projectId} rows={query.data ?? []} loading={query.isLoading} />
+  return (
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <ProjectCasesPanel 
+        projectId={projectId} 
+        rows={query.data ?? []} 
+        loading={query.isLoading} 
+      />
+    </div>
+  )
 }

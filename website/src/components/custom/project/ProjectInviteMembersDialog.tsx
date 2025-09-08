@@ -28,6 +28,7 @@ const roleInfo: Record<InviteRole, { icon: React.FC<React.SVGProps<SVGSVGElement
 
 const mockExistingMembers = [
   { id: '1', name: 'Aaron Klug', email: 'contributor1@lab.bio' },
+  { id: '2', name: 'Jeffrey Marks', email: 'viewer1@lab.bio'}
 ]
 
 function parseEmails(raw: string): string[] {
