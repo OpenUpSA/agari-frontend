@@ -47,7 +47,7 @@ export function pathogenFilters(): FilterSpec<PathogenRow, any>[] {
     f.arrayAny<PathogenRow>('resistanceGenes', { getValue: (r) => r.resistanceGenes }),
 
     // Numeric ranges
-    f.numberRange<PathogenRow>('hostAge', { getValue: (r) => r.hostAge }),
+    f.numberRange<PathogenRow>('subjectAge', { getValue: (r) => r.subjectAge }),
     f.numberRange<PathogenRow>('sequencingDepth', { getValue: (r) => r.sequencingDepth }),
     f.numberRange<PathogenRow>('percentGc', { getValue: (r) => r.percentGc }),
     f.numberRange<PathogenRow>('phredQualityScore', { getValue: (r) => r.phredQualityScore }),

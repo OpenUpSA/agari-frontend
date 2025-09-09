@@ -41,7 +41,7 @@ export function pathogenColumns(): ColumnDef<PathogenRow>[] {
   const g9 = 'QC Metrics'
 
   // Default visible set aligned with prototype “quick view”
-  const VISIBLE = new Set(['sampleId', 'collectionDate', 'country', 'clade', 'hostAge', 'resistanceGenes'])
+  const VISIBLE = new Set(['sampleId', 'collectionDate', 'country', 'clade', 'subjectAge', 'resistanceGenes'])
 
   const withMeta = <K extends keyof PathogenRow>(col: ColumnDef<PathogenRow>, key: K, group: string) => ({
     ...col,
@@ -68,7 +68,7 @@ export function pathogenColumns(): ColumnDef<PathogenRow>[] {
 
     // g3 Host
     withMeta(c.text<PathogenRow>('hostGender', 'Host Gender'), 'hostGender', g3),
-    withMeta(c.number<PathogenRow>('hostAge', 'Host Age'), 'hostAge', g3),
+    withMeta(c.number<PathogenRow>('subjectAge', 'Subject Age'), 'subjectAge', g3),
 
     // g4 Clinical Status
     withMeta(c.text<PathogenRow>('subjectHealthStatus', 'Health Status'), 'subjectHealthStatus', g4),

@@ -15,7 +15,7 @@ export interface PathogenRow {
 
   // host
   hostGender?: 'Male' | 'Female' | 'Undefined' | string
-  hostAge?: number
+  subjectAge?: number
   subjectHealthStatus?: 'Asymptomatic' | 'Deceased' | 'Healthy' | 'Recovered' | 'Symptomatic' | string
   symptomOnset?: string
   vaccinationStatus?: 'Fully Vaccinated' | 'Partially Vaccinated' | 'Not Vaccinated' | string
