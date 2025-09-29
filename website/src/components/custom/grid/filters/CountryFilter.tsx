@@ -3,7 +3,7 @@ import { ChevronDown, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
-import { countryNames } from '@/data/countryCodes';
+import { countryNames, countryCodes } from '@/data/countryCodes';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 
 interface CountryFilterProps {
@@ -19,20 +19,20 @@ export function CountryFilter({
   onSelectedCountriesChange,
   icon,
 }: CountryFilterProps) {
-  const handleSelect = (countryCode: string) => {
+  const handleSelect = (countryName: string) => {
     const newSelection = new Set(selectedCountries);
-    if (newSelection.has(countryCode)) {
-      newSelection.delete(countryCode);
+    if (newSelection.has(countryName)) {
+      newSelection.delete(countryName);
     } else {
-      newSelection.add(countryCode);
+      newSelection.add(countryName);
     }
     onSelectedCountriesChange(newSelection);
   };
 
   const getButtonLabel = () => {
     if (selectedCountries.size === 1) {
-      const selectedCode = Array.from(selectedCountries)[0];
-      return countryNames[selectedCode] || selectedCode;
+      const selectedCountry = Array.from(selectedCountries)[0];
+      return selectedCountry;
     }
     if (selectedCountries.size > 1) {
       return `${selectedCountries.size} countries selected`;
@@ -61,28 +61,33 @@ export function CountryFilter({
           <CommandList>
             <CommandEmpty>No results found.</CommandEmpty>
             <CommandGroup>
-              {countries.map((countryCode) => {
-                const isSelected = selectedCountries.has(countryCode);
-                const countryName = countryNames[countryCode] || countryCode;
+              {countries.map((countryName) => {
+                const isSelected = selectedCountries.has(countryName);
+                const countryCode = countryCodes[countryName];
                 return (
                   <CommandItem
-                    key={countryCode}
+                    key={countryName}
                     value={countryName}
-                    onSelect={() => handleSelect(countryCode)}
+                    onSelect={() => handleSelect(countryName)}
                   >
                     <Checkbox
                       checked={isSelected}
-                      onCheckedChange={() => handleSelect(countryCode)}
+                      onCheckedChange={() => handleSelect(countryName)}
                       className="mr-2"
                     />
-                    <img
-                      loading="lazy"
-                      width="20"
-                      src={`https://flagcdn.com/w20/${countryCode.toLowerCase()}.png`}
-                      srcSet={`https://flagcdn.com/w40/${countryCode.toLowerCase()}.png 2x`}
-                      alt={`${countryName} flag`}
-                      className="mr-2 h-auto"
-                    />
+                    {countryCode && (
+                      <img
+                        loading="lazy"
+                        width="20"
+                        src={`https://flagcdn.com/w20/${countryCode.toLowerCase()}.png`}
+                        srcSet={`https://flagcdn.com/w40/${countryCode.toLowerCase()}.png 2x`}
+                        alt={`${countryName} flag`}
+                        className="mr-2 h-auto"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    )}
                     <span className="truncate">{countryName}</span>
                   </CommandItem>
                 );

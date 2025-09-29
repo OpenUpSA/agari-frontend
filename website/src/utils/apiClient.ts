@@ -1,0 +1,243 @@
+import axios from 'axios';
+import { authService } from '@/services/authService';
+
+export const API_ENDPOINTS = {
+  SONG: 'https://song-ilifu.openup.org.za',
+  SCORE: 'https://score-ilifu.openup.org.za',
+  FOLIO: 'https://folio-ilifu.openup.org.za',
+  KEYCLOAK: 'https://keycloak-ilifu.openup.org.za',
+  ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
+} as const;
+
+export const apiClient = axios.create({
+  baseURL: API_ENDPOINTS.SONG,
+  timeout: 30000,
+});
+
+const getErrorMessage = (error: unknown): string => {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  return 'Unknown error';
+};
+
+export const makeAuthenticatedRequest = async (url: string, options: RequestInit = {}) => {
+  const token = authService.getToken();
+  if (!token) throw new Error('No authentication token available');
+  
+  const existingHeaders = (options.headers as Record<string, string>) || {};
+  
+  const hasExplicitContentType = Object.keys(existingHeaders).some(
+    (key) => key.toLowerCase() === 'content-type'
+  );
+  
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    ...existingHeaders,
+  };
+  
+  if (!hasExplicitContentType && !(options.body instanceof FormData) && !(options.body instanceof URLSearchParams)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  
+  try {
+    const response = await fetch(url, { ...options, headers });
+    
+    if (response.status === 401) {
+      throw new Error('Authentication failed. Please login again.');
+    }
+    
+    return response;
+  } catch (error) {
+    console.error('Request failed:', { 
+      url, 
+      method: options.method || 'GET',
+      error: getErrorMessage(error), 
+      stack: error instanceof Error ? error.stack : undefined,
+      errorType: error instanceof TypeError ? 'Network/CORS Error' : 'Other Error'
+    });
+    throw error;
+  }
+};
+
+export const songApi = {
+  getStudies: () => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/all`),
+  
+  getStudy: (id: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${id}/`),
+  
+  createStudy: (data: any) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${data.studyId}/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  
+  updateStudy: (id: string, data: any) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${id}/`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  
+  getAnalyses: (studyId: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis`),
+  
+  getAnalysis: (studyId: string, analysisId: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/${analysisId}`),
+  
+  submitAnalysis: (studyId: string, data: any) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/submit/${studyId}/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  
+  publishAnalysis: (studyId: string, analysisId: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/publish/${analysisId}`, {
+      method: 'PUT',
+    }),
+  
+  unpublishAnalysis: (studyId: string, analysisId: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/unpublish/${analysisId}`, {
+      method: 'PUT',
+    }),
+};
+
+export const scoreApi = {
+  initUpload: async (objectId: string, fileSize: number, md5: string) => {
+    const token = authService.getToken();
+    if (!token) throw new Error('No authentication token available');
+    
+    const body = `fileSize=${fileSize}&md5=${md5}&overwrite=true`;
+    
+    try {
+      const response = await fetch(`${API_ENDPOINTS.SCORE}/upload/${objectId}/uploads`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: body,
+      });
+      
+      if (!response.ok) {
+        const responseText = await response.text();
+        throw new Error(`Score API request failed: ${response.status} ${response.statusText} - ${responseText}`);
+      }
+      
+      return response;
+    } catch (error) {
+      console.error('Score API initUpload failed:', {
+        error: error instanceof Error ? error.message : error,
+        objectId,
+        fileSize,
+        md5
+      });
+      throw error;
+    }
+  },
+  
+  finalizePartUpload: (objectId: string, uploadId: string, etag: string | null, md5: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/upload/${objectId}/parts?partNumber=1&etag=${etag}&md5=${md5}&uploadId=${uploadId}`, {
+      method: 'POST',
+    }),
+  
+  finalizeUpload: (objectId: string, uploadId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/upload/${objectId}?uploadId=${uploadId}`, { 
+      method: 'POST' 
+    }),
+  
+  downloadFile: (objectId: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/download/${objectId}`),
+  
+  testAuth: () => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/`),
+  
+  testDownload: async () => {
+    try {
+      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/download/test-object-id`);
+      return { success: response.status !== 403, status: response.status };
+    } catch (error) {
+      const errMsg = getErrorMessage(error);
+      return { 
+        success: false, 
+        error: errMsg, 
+        isCORS: errMsg.includes('CORS') || errMsg.includes('Failed to fetch') 
+      };
+    }
+  },
+};
+
+export const folioApi = {
+  // Project CRUD operations
+  createProject: (data: any) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  
+  listProjects: () => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects`),
+  
+  getProject: (projectId: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`),
+  
+  updateProject: (projectId: string, data: any) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  
+  deleteProject: (projectId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`, {
+      method: 'DELETE',
+    }),
+  
+  restoreProject: (projectId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/restore`, {
+      method: 'POST',
+    }),
+  
+  // Project user management
+  addUserToProject: (projectId: string, data: { user_id: string; role: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  
+  listProjectUsers: (projectId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
+  
+  removeUserFromProject: (projectId: string, userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const arrangerApi = {
+  query: async (operation: string, query: string, variables: Record<string, any> | null = null) => {
+    const token = authService.getToken();
+    const API_KEY = 'CylrqKEFiaRLW';
+    
+    const response = await fetch(`${API_ENDPOINTS.ARRANGER}/${operation}`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'x-api-key': API_KEY,
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify({ query, variables: variables || {} }),
+    });
+    
+    if (!response.ok) {
+      throw new Error(`GraphQL request failed: ${response.statusText}`);
+    }
+    
+    const payload = await response.json();
+    
+    if (payload.errors) {
+      throw new Error(JSON.stringify(payload.errors, null, 2));
+    }
+    
+    return payload.data;
+  },
+};

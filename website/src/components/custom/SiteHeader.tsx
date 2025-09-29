@@ -14,7 +14,6 @@ const pathogenLinks: Record<string, string> = {
   Malaria: '/pathogen/malaria',
   'Klebsiella pneumoniae': '/pathogen/klebsiella-pneumoniae',
   Mpox: '/pathogen/mpox',
-  Tuberculosis: '/pathogen/tuberculosis',
 }
 const pathogenItems = Object.keys(pathogenLinks)
 
@@ -50,9 +49,9 @@ export function SiteHeader() {
       <div className="container mx-auto px-4 sm:px-2 lg:px-8">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-center gap-6">
-            <Link to="/pathogen/cholera" aria-label="Homepage">
-              <Logo />
-            </Link>
+          <Link to="/pathogen/cholera" aria-label="Homepage">
+            <Logo />
+          </Link>
 
             <div className="flex gap-1">
               <DropdownMenu>
@@ -75,7 +74,7 @@ export function SiteHeader() {
 
               <Link to="/projects">
                 <button
-                  className={`flex items-center px-4 py-2 min-h-10 rounded-md transition-colors ${
+                  className={`flex items-center py-2 min-h-10 rounded-md transition-colors ${
                     isProjectsRoute
                       ? 'bg-gray-100 text-zinc-950'
                       : 'hover:bg-gray-50 text-zinc-950'

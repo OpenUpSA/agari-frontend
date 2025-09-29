@@ -1,24 +1,14 @@
-import { Link } from '@tanstack/react-router'
-import { Search, Landmark, Plus } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { Search, Plus, FolderOpen, Database } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/custom/EmptyState'
+import { InlineLoading } from '@/components/custom/empty/InlineLoading'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
-import { PageHeader } from '@/components/custom'
-
-type ApiProject = {
-  id: string
-  name: string
-  description: string
-  status: 'draft' | 'active' | 'archived'
-  owner: string
-  createdAt: string
-  allowUploads: boolean
-  requireApproval: boolean
-  notifyOnUpload: boolean
-  sharingPolicy?: 'public' | 'semi-private' | 'private'
-}
+import { ProjectCard } from '@/components/custom/project/ProjectCard'
+import { studyService } from '@/services/studyService'
 
 type Organization = {
   id: string
@@ -37,328 +27,359 @@ type Project = {
   organization: string
   visibility: 'Public' | 'Semi-private' | 'Private'
   hasViewerBadge?: boolean
-}
-
-const fetchProjects = async (): Promise<{ projects: ApiProject[] }> => {
-  const response = await fetch('http://localhost:3001/projects')
-  if (!response.ok) {
-    throw new Error('Failed to fetch projects')
-  }
-  return response.json()
+  status?: string
+  owner?: string
+  createdAt?: string
 }
 
 const fetchOrganization = async (): Promise<Organization> => {
-  const response = await fetch('http://localhost:3001/org')
-  if (!response.ok) {
-    throw new Error('Failed to fetch organization')
-  }
-  return response.json()
-}
-
-const createProject = async (projectData: ProjectDetailsForm): Promise<{ success: boolean; project: ApiProject }> => {
-  console.log('Creating project with data:', projectData)
+  const userInfo = await studyService.getUserInfo();
   
-  const response = await fetch('http://localhost:3001/projects', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+  if (!userInfo || typeof userInfo !== 'object') {
+    throw new Error('Invalid user information received from server');
+  }
+  
+  if (!userInfo.organisation_id) {
+    throw new Error('User organization information is not available - organisation_id field missing');
+  }
+  
+  if (!Array.isArray(userInfo.organisation_id) || userInfo.organisation_id.length === 0) {
+    throw new Error('User organization information is not available - organisation_id is empty or not an array');
+  }
+  
+  if (!userInfo.username) {
+    throw new Error('User information is incomplete - missing username field');
+  }
+  
+  if (!userInfo.email) {
+    throw new Error('User information is incomplete - missing email field');
+  }
+  
+  const orgId = userInfo.organisation_id[0];
+  const displayName = orgId === 'system' ? 'NICD South Africa' : orgId;
+  
+  return {
+    id: orgId,
+    name: displayName,
+    slug: orgId,
+    region: 'Unknown',
+    contact: { 
+      name: userInfo.username, 
+      email: userInfo.email 
     },
-    body: JSON.stringify({
-      name: projectData.name,
-      description: projectData.description,
-      pathogen: projectData.pathogen,
-      sharingPolicy: projectData.sharingPolicy,
-    }),
-  })
+    description: `Organization: ${displayName}`
+  };
+}
+
+const fetchProjects = async (): Promise<Project[]> => {
+  const studies = await studyService.listAllStudies();
   
-  if (!response.ok) {
-    const error = await response.json()
-    console.error('API Error:', error)
-    throw new Error(error.message || 'Failed to create project')
-  }
+  return studies.map((study) => ({
+    id: study.studyId,
+    name: study.name,
+    pathogen: study.info?.pathogen || 'Unknown',
+    description: study.description,
+    organization: study.organization || 'Unknown',
+    visibility: mapPrivacyToVisibility(study.info?.sharingPolicy),
+    status: study.status || 'active',
+    owner: 'system.admin@agari.tech',
+    createdAt: study.createdAt
+  }));
+}
+
+const mapPrivacyToVisibility = (privacy: string | undefined): 'Public' | 'Semi-private' | 'Private' => {
+  if (!privacy) return 'Public';
   
-  const result = await response.json()
-  console.log('Project created successfully:', result)
-  return result
-}
-
-const transformProjects = (apiProjects: ApiProject[], orgName: string): Project[] => {
-  return apiProjects.map(project => ({
-    id: project.id,
-    name: project.name,
-    pathogen: extractPathogenFromName(project.name),
-    description: project.description,
-    organization: orgName,
-    visibility: mapSharingPolicyToVisibility(project.sharingPolicy || 'public')
-  }))
-}
-
-const mapSharingPolicyToVisibility = (sharingPolicy: 'public' | 'semi-private' | 'private'): 'Public' | 'Semi-private' | 'Private' => {
-  const mapping = {
-    'public': 'Public' as const,
-    'semi-private': 'Semi-private' as const,
-    'private': 'Private' as const
+  switch (privacy.toLowerCase()) {
+    case 'private':
+      return 'Private';
+    case 'semi-private':
+    case 'semi_private':
+      return 'Semi-private';
+    case 'public':
+    default:
+      return 'Public';
   }
-  return mapping[sharingPolicy]
-}
-
-const extractPathogenFromName = (name: string): string => {
-  const lowerName = name.toLowerCase()
-  if (lowerName.includes('cholera')) return 'Cholera'
-  if (lowerName.includes('covid') || lowerName.includes('sars')) return 'COVID-19'
-  if (lowerName.includes('malaria')) return 'Malaria'
-  if (lowerName.includes('mpox')) return 'Mpox'
-  if (lowerName.includes('tuberculosis')) return 'Tuberculosis'
-  if (lowerName.includes('klebsiella')) return 'Klebsiella pneumoniae'
-  return 'Other'
-}
+};
 
 export function ProjectsIndexScreen() {
+  const navigate = useNavigate()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'my-org' | 'all'>('my-org')
   const [searchQuery, setSearchQuery] = useState('')
+  const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
 
   const { data: projectsData, isLoading: projectsLoading, error: projectsError } = useQuery({
-    queryKey: ['projects'],
-    queryFn: fetchProjects
+    queryKey: ['studies'],
+    queryFn: fetchProjects,
+    retry: 2,
+    staleTime: 5 * 60 * 1000,
   })
 
-  const { data: orgData, isLoading: orgLoading } = useQuery({
+  const { data: orgData } = useQuery({
     queryKey: ['organization'],
-    queryFn: fetchOrganization
+    queryFn: fetchOrganization,
+    retry: 1,
+    staleTime: 10 * 60 * 1000,
   })
 
   const createProjectMutation = useMutation({
-    mutationFn: createProject,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['projects'] })
+    mutationFn: async (data: ProjectDetailsForm) => {
+      if (!orgData) {
+        throw new Error('Cannot create study - organization information not available');
+      }
+      
+      const result = await studyService.createStudy({
+        name: data.name,
+        description: data.description,
+        pathogen: data.pathogen,
+        region: 'South Africa',
+        sharingPolicy: data.sharingPolicy
+      });
+
+      return {
+        id: result.studyId,
+        name: result.name,
+        pathogen: result.info?.pathogen || data.pathogen,
+        description: result.description,
+        organization: result.organization || orgData.name,
+        visibility: data.sharingPolicy as 'Public' | 'Semi-private' | 'Private'
+      };
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['studies'] })
       setIsCreateDialogOpen(false)
+      
+      navigate({ 
+        to: '/projects/$id/settings', 
+        params: { id: result.id }
+      })
     },
     onError: (error) => {
-      console.error('Failed to create project:', error)
+      console.error('Failed to create study:', error)
     },
   })
 
-  const orgName = orgData?.name || 'NICD South Africa'
-  const projects = projectsData ? transformProjects(projectsData.projects, orgName) : []
+  if (projectsError) {
+    return (
+      <div className="min-h-screen">
+        <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
+          <div className="container mx-auto px-4 sm:px-2 lg:px-8">
+            <div className="py-6 flex justify-between items-center">
+              <div>
+                <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Projects</h1>
+              </div>
+              <Button 
+                onClick={() => setIsCreateDialogOpen(true)}
+                className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+                disabled={createProjectMutation.isPending}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                <span className="sm:hidden">New</span>
+                <span className="hidden sm:inline">New Project</span>
+              </Button>
+            </div>
+            <div className="flex flex-wrap space-x-8">
+              <button 
+                onClick={() => setActiveTab('my-org')}
+                className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+                  activeTab === 'my-org' 
+                    ? 'border-green-800 text-green-800' 
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                <span className="truncate max-w-[200px]">NICD South Africa</span>
+              </button>
+              <button 
+                onClick={() => setActiveTab('all')}
+                className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+                  activeTab === 'all' 
+                    ? 'border-green-800 text-green-800' 
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                All Projects
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
-  const additionalDemoProjects: Project[] = [
-    {
-      id: 'demo_1',
-      name: 'COVID-19 Genomic Surveillance Kenya',
-      pathogen: 'COVID-19',
-      description: 'Tracking COVID-19 variants across all counties in Kenya.',
-      organization: 'KNPHI, Kenya',
-      visibility: 'Public',
-      hasViewerBadge: true
-    },
-    {
-      id: 'demo_2',
-      name: 'COVID-19 Variant Tracking',
-      pathogen: 'COVID-19',
-      description: 'Genomic surveillance of SARS-CoV-2 variants.',
-      organization: orgName,
-      visibility: 'Public'
-    },
-    {
-      id: 'demo_3',
-      name: 'Cross-border Malaria Genetics',
-      pathogen: 'Malaria',
-      description: 'A study on the genetic diversity of malaria parasites in border regions.',
-      organization: orgName,
-      visibility: 'Semi-private'
-    },
-    {
-      id: 'demo_4',
-      name: 'Global Mpox Surveillance',
-      pathogen: 'Mpox',
-      description: 'Tracking the spread and evolution of Mpox globally.',
-      organization: orgName,
-      visibility: 'Public'
-    },
-    {
-      id: 'demo_5',
-      name: 'Klebsiella pneumoniae Resistance Surveillance',
-      pathogen: 'Klebsiella pneumoniae',
-      description: 'Surveillance of carbapenem-resistant Klebsiella pneumoniae in South African hospitals.',
-      organization: orgName,
-      visibility: 'Public'
-    },
-    {
-      id: 'demo_6',
-      name: 'National Tuberculosis Surveillance',
-      pathogen: 'Tuberculosis',
-      description: 'Genomic surveillance of Mycobacterium tuberculosis in South Africa.',
-      organization: orgName,
-      visibility: 'Public'
-    },
-    {
-      id: 'demo_7',
-      name: 'Southern Africa Malaria Resistance',
-      pathogen: 'Malaria',
-      description: 'Tracking drug resistance in Malaria in Southern Africa.',
-      organization: orgName,
-      visibility: 'Public'
-    },
-    {
-      id: 'demo_8',
-      name: 'Tanzania Malaria Surveillance',
-      pathogen: 'Malaria',
-      description: 'Regional malaria genomic surveillance in Tanzania.',
-      organization: orgName,
-      visibility: 'Public'
-    },
-    {
-      id: 'demo_9',
-      name: 'Urban Cholera Outbreak Analysis',
-      pathogen: 'Cholera',
-      description: 'Analysis of cholera outbreaks in urban environments.',
-      organization: orgName,
-      visibility: 'Public'
-    }
-  ]
+  const projects = projectsData ?? [];
+  if (projectsLoading) {
+    return null;
+  }
 
-  const allProjects = [...projects, ...additionalDemoProjects]
   const displayedProjects = activeTab === 'my-org' 
-    ? allProjects.filter(project => project.organization === orgName)
-    : allProjects
+    ? projects.filter(project => project.organization === (orgData?.name || ''))
+    : projects
 
   const filteredProjects = displayedProjects.filter(project => {
     if (!searchQuery.trim()) return true
     const query = searchQuery.toLowerCase()
     return project.name.toLowerCase().includes(query) || 
-           project.pathogen.toLowerCase().includes(query)
+           (project.pathogen && project.pathogen.toLowerCase().includes(query))
   })
 
-  return (
-    <div className="min-h-screen bg-neutral-50">
-    <PageHeader title="Projects">
-      <Button 
-        onClick={() => setIsCreateDialogOpen(true)}
-        className="bg-green-800 hover:bg-green-800/90 text-white"
-      >
-        <Plus className="w-4 h-4 mr-2" />
-        New Project
-      </Button>
-    </PageHeader>
+  const pinnedProjectsList = filteredProjects.filter(project => pinnedProjects.has(project.id))
+  const unpinnedProjectsList = filteredProjects.filter(project => !pinnedProjects.has(project.id))
+  
+  pinnedProjectsList.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+  unpinnedProjectsList.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+
+  const handleTogglePin = (projectId: string, event: React.MouseEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    
+    setPinnedProjects(prev => {
+      const newSet = new Set(prev)
+      if (newSet.has(projectId)) {
+        newSet.delete(projectId)
+      } else {
+        newSet.add(projectId)
+      }
+      return newSet
+    })
+  }
+
+  const renderProjectGrid = (projects: Project[]) => {
+    if (projects.length === 0) {
+      if (searchQuery.trim()) {
+        return (
+          <EmptyState
+            title="No projects found"
+            description={`No projects match your search for "${searchQuery}". Try adjusting your search terms.`}
+            icon={<Search className="h-8 w-8" />}
+            action={
+              <Button 
+                variant="outline" 
+                onClick={() => setSearchQuery('')}
+                className="mt-2"
+              >
+                Clear search
+              </Button>
+            }
+          />
+        );
+      }
       
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="border-b border-gray-200 dark:border-gray-800 mb-6 sm:mb-8">
-          <nav className="flex space-x-6 sm:space-x-8 overflow-x-auto">
+      return (
+        <EmptyState
+          title={activeTab === 'my-org' ? "No projects in your organization yet" : "No projects found"}
+          description={activeTab === 'my-org' ? "Create your first project to start organizing your research data." : "There are no projects available at the moment."}
+          icon={<FolderOpen className="h-8 w-8" />}
+          action={
+            <Button 
+              onClick={() => setIsCreateDialogOpen(true)}
+              className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Create Project
+            </Button>
+          }
+        />
+      );
+    }
+
+    return (
+      <div className="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+        {projects.map((project) => (
+          <ProjectCard
+            key={project.id}
+            project={project}
+            isPinned={pinnedProjects.has(project.id)}
+            onTogglePin={handleTogglePin}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen">
+      {/* Header Section */}
+      <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
+        <div className="container mx-auto px-4 sm:px-2 lg:px-8">
+          <div className="py-6 flex justify-between items-center">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Projects</h1>
+            </div>
+            <Button 
+              onClick={() => setIsCreateDialogOpen(true)}
+              className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+              disabled={createProjectMutation.isPending}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              <span className="sm:hidden">New</span>
+              <span className="hidden sm:inline">New Project</span>
+            </Button>
+          </div>
+          <div className="flex flex-wrap space-x-3">
             <button 
               onClick={() => setActiveTab('my-org')}
-              className={`flex-shrink-0 -mb-px inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+              className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
                 activeTab === 'my-org' 
-                  ? 'border-green-800 text-green-800 dark:border-green-600 dark:text-green-600' 
-                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-300'
+                  ? 'border-green-800 text-green-800' 
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
-              <span className="truncate max-w-[200px]">{orgName}</span>
+              <span className="truncate max-w-[200px]">{orgData?.name || 'My Organization'}</span>
             </button>
             <button 
               onClick={() => setActiveTab('all')}
-              className={`flex-shrink-0 -mb-px inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+              className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
                 activeTab === 'all' 
-                  ? 'border-green-800 text-green-800 dark:border-green-600 dark:text-green-600' 
-                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-300'
+                  ? 'border-green-800 text-green-800' 
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
               All Projects
             </button>
-          </nav>
-        </div>
-
-        <div className="relative mb-6 sm:mb-8 sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-          <Input
-            placeholder={activeTab === 'my-org' ? "Search projects..." : "Search all projects..."}
-            className="pl-10 w-full"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        {filteredProjects.length === 0 ? (
-          <div className="text-center py-12 text-gray-500 dark:text-gray-400">
-            <p>No projects found.</p>
           </div>
+        </div>
+      </div>
+      
+      {/* Main Content */}
+      <div className="container mx-auto p-4 sm:px-2 lg:p-8">
+        {/* Search Input */}
+        {displayedProjects.length > 0 && (
+          <div className="mb-6 relative w-full md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 z-10 pointer-events-none" />
+            <Input
+              placeholder={activeTab === 'my-org' ? "Search my organisation's projects..." : "Search all projects..."}
+              className="pl-9 h-10 w-full rounded-md border border-gray-200 bg-white pr-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus-visible:bg-slate-50 dark:border-gray-800 dark:bg-slate-900 dark:text-gray-50 dark:placeholder:text-gray-400 dark:focus-visible:bg-slate-200 dark:focus-visible:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+        )}
+
+        {/* Projects Grid */}
+        {projectsLoading ? (
+          <InlineLoading>Loading projects…</InlineLoading>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
-            {filteredProjects.map((project) => (
-              <Link
-                key={project.id}
-                to="/projects/$id"
-                params={{ id: project.id }}
-                className="group"
-              >
-                <div className="rounded-xl border border-gray-200 bg-white text-gray-900 shadow-sm dark:border-gray-800 dark:bg-slate-900 dark:text-gray-50 h-full flex flex-col group-hover:border-gray-300 dark:group-hover:border-gray-700 transition-colors duration-200">
-                  
-                  {/* Header */}
-                  <div className="flex flex-col space-y-1.5 p-6">
-                    <div className="flex justify-between items-start gap-4">
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-lg font-semibold leading-none tracking-tight">
-                          {project.name}
-                        </h3>
-                        <p className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
-                          {project.pathogen}
-                        </p>
-                      </div>
-                      {project.hasViewerBadge && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 flex-shrink-0">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                            <circle cx="12" cy="12" r="3"></circle>
-                          </svg>
-                          <span className="hidden xs:inline">Viewer</span>
-                        </span>
-                      )}
-                    </div>
+          <div>
+            {/* Pinned Projects */}
+            {pinnedProjectsList.length > 0 && (
+              <>
+                {renderProjectGrid(pinnedProjectsList)}
+                {unpinnedProjectsList.length > 0 && (
+                  <div className="my-8">
+                    <hr className="border-gray-200 dark:border-gray-800" />
                   </div>
-
-                  {/* Description */}
-                  <div className="p-6 pt-0 flex-grow">
-                    <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-3">
-                      {project.description || ''}
-                    </p>
-                  </div>
-
-                  {/* Footer */}
-                  <div className="flex items-center p-6 pt-0 border-t border-gray-200 dark:border-gray-800 pt-4 justify-between">
-                    <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                      <Landmark className="h-4 w-4" />
-                      <span className="truncate" title={project.organization}>
-                        {project.organization}
-                      </span>
-                    </div>
-                    
-                    <div className="text-xs font-medium px-2 py-1 rounded-lg inline-flex items-center gap-1.5 text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
-                      {project.visibility === 'Public' && (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                          <circle cx="12" cy="12" r="10"></circle>
-                          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
-                          <path d="M2 12h20"></path>
-                        </svg>
-                      )}
-                      {project.visibility === 'Semi-private' && (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
-                          <path d="M12 22V2"></path>
-                        </svg>
-                      )}
-                      {project.visibility === 'Private' && (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
-                          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                        </svg>
-                      )}
-                      <span className="hidden sm:inline">{project.visibility}</span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            ))}
+                )}
+              </>
+            )}
+            
+            {/* Unpinned Projects */}
+            {unpinnedProjectsList.length > 0 ? (
+              renderProjectGrid(unpinnedProjectsList)
+            ) : pinnedProjectsList.length === 0 ? (
+              renderProjectGrid([])
+            ) : null}
           </div>
         )}
       </div>

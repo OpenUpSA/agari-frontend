@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { AlertTriangle } from 'lucide-react';
 
 export type OrgForm = {
   name: string;
@@ -18,17 +19,29 @@ interface OrganisationConfigurationSectionProps {
   currentOrg: OrgForm;
   saving: boolean;
   onSave: (data: OrgForm) => void;
+  currentUser?: { id: string };
+  orgOwner?: { id: string; name: string; email: string };
+  pendingNewOwnerEmail?: string;
+  onAssignNewOwner?: (email: string) => void;
+  onCancelOwnerChange?: () => void;
 }
 
 export function OrganisationConfigurationSection({ 
   currentOrg, 
   saving, 
-  onSave 
+  onSave,
+  currentUser = { id: '1' },
+  orgOwner = { id: '1', name: 'Max Theiler', email: 'owner@nicd.ac.za' },
+  pendingNewOwnerEmail,
+  onAssignNewOwner,
+  onCancelOwnerChange
 }: OrganisationConfigurationSectionProps) {
   const [isNameDialogOpen, setIsNameDialogOpen] = useState(false);
   const [isAbbreviationDialogOpen, setIsAbbreviationDialogOpen] = useState(false);
   const [isAboutDialogOpen, setIsAboutDialogOpen] = useState(false);
   const [isUrlDialogOpen, setIsUrlDialogOpen] = useState(false);
+  const [isOwnerDialogOpen, setIsOwnerDialogOpen] = useState(false);
+  const [newOwnerEmail, setNewOwnerEmail] = useState('');
   
   const [tempName, setTempName] = useState('');
   const [tempAbbreviation, setTempAbbreviation] = useState('');
@@ -85,11 +98,38 @@ export function OrganisationConfigurationSection({
     setIsAboutDialogOpen(false);
   };
 
+  const isValidEmail = (email: string) => {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  };
+
+  const handleAssignNewOwner = () => {
+    if (isValidEmail(newOwnerEmail) && onAssignNewOwner) {
+      onAssignNewOwner(newOwnerEmail);
+      setNewOwnerEmail('');
+      setIsOwnerDialogOpen(false);
+    }
+  };
+
+  const handleCancelOwnerChange = () => {
+    if (onCancelOwnerChange) {
+      onCancelOwnerChange();
+    }
+  };
+
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map(n => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
   return (
     <>
       <section id="organisation" className="scroll-mt-24">
         <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
-          <div className="p-6 border-b border-gray-200 dark:border-gray-800">
+          <div className="flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-800">
             <h3 className="text-2xl font-semibold leading-none tracking-tight">Organisation</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400">Configure your organisation details.</p>
           </div>
@@ -146,6 +186,51 @@ export function OrganisationConfigurationSection({
                 <Button variant="outline" size="sm" onClick={handleOpenAboutDialog} disabled={saving}>
                   Edit
                 </Button>
+              </div>
+            </div>
+
+            <div className="px-6 py-6">
+              <div className="overflow-hidden rounded-md border border-gray-200 dark:border-gray-700">
+                <div className="p-4">
+                  <h4 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Organisation owner</h4>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Transfer ownership to another member of this workspace. This action is permanent and cannot be undone.
+                  </p>
+                </div>
+                {pendingNewOwnerEmail ? (
+                  <div className="p-4 border-t border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-900/30">
+                    <h4 className="font-semibold text-yellow-800 dark:text-yellow-200">Ownership Transfer Pending</h4>
+                    <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
+                      An invitation to become the new owner has been sent to <strong>{pendingNewOwnerEmail}</strong>. The transfer will complete once they accept.
+                    </p>
+                    <Button variant="outline" size="sm" className="mt-3" onClick={handleCancelOwnerChange}>
+                      Cancel Transfer
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-start justify-between gap-4 border-t border-gray-200 bg-slate-50 p-4 sm:flex-row sm:items-center dark:border-gray-700 dark:bg-slate-800/50">
+                    <div className="flex items-center space-x-4">
+                      <div className="relative w-10 h-10 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center">
+                        <span className="text-sm text-zinc-500">
+                          {getInitials(orgOwner.name)}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="font-medium text-gray-900 dark:text-gray-50">{orgOwner.name}</p>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">{orgOwner.email}</p>
+                      </div>
+                    </div>
+                    <Button 
+                      variant="destructive" 
+                      onClick={() => setIsOwnerDialogOpen(true)}
+                      disabled={currentUser.id !== orgOwner?.id}
+                      title={currentUser.id !== orgOwner?.id ? "Only the organisation owner can perform this action." : ""}
+                      className="sm:ml-auto"
+                    >
+                      Assign new owner
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -280,6 +365,60 @@ export function OrganisationConfigurationSection({
             </Button>
             <Button type="button" onClick={handleSaveAbout} disabled={saving} className="bg-green-800 hover:bg-green-900 text-white">
               {saving ? 'Saving...' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isOwnerDialogOpen} onOpenChange={(open) => {
+        setIsOwnerDialogOpen(open);
+        if (!open) setNewOwnerEmail('');
+      }}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Assign a new owner</DialogTitle>
+            <DialogDescription>
+              Once the new owner accepts the invitation, your role will be changed to Admin. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <label htmlFor="owner-email" className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                Email
+              </label>
+              <Input
+                id="owner-email"
+                type="email"
+                value={newOwnerEmail}
+                onChange={(e) => setNewOwnerEmail(e.target.value)}
+                placeholder="Email of new owner"
+              />
+            </div>
+            {newOwnerEmail && isValidEmail(newOwnerEmail) && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20">
+                <div className="flex gap-2">
+                  <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <h5 className="font-semibold text-red-800 dark:text-red-200">Warning</h5>
+                    <p className="text-sm text-red-700 dark:text-red-300 mt-1">
+                      An invitation will be sent to <strong>{newOwnerEmail}</strong>. If they accept, they will become the sole owner of the organisation.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsOwnerDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleAssignNewOwner}
+              disabled={!isValidEmail(newOwnerEmail)}
+            >
+              Send Invitation
             </Button>
           </DialogFooter>
         </DialogContent>

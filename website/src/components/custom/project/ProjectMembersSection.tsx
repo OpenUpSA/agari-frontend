@@ -91,18 +91,18 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   return (
     <>
       <Card className="w-full">
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <div>
-              <CardTitle className="text-2xl font-semibold leading-none tracking-tight">Members</CardTitle>
-              <CardDescription>Manage who has access to this project.</CardDescription>
-            </div>
-            <Button onClick={onInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
-              <Plus className="mr-2 h-4 w-4" />
-              Invite Members
-            </Button>
+      <CardHeader>
+        <div className="flex justify-between items-start">
+          <div className="flex flex-col space-y-1.5">
+            <CardTitle>Members</CardTitle>
+            <CardDescription>Manage who has access to this project.</CardDescription>
           </div>
-        </CardHeader>
+          <Button onClick={onInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
+            <Plus className="mr-2 h-4 w-4" />
+            Invite Members
+          </Button>
+        </div>
+      </CardHeader>
         <CardContent>
           <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
             <table className="w-full">

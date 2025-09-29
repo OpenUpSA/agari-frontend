@@ -68,7 +68,7 @@ export function MembersSection({
   return (
     <section id="members" className="scroll-mt-24">
       <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
-        <div className="p-6 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-800">
           <h3 className="text-2xl font-semibold leading-none tracking-tight">Members</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400">Manage who has access to this organisation.</p>
         </div>

@@ -66,9 +66,9 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({
     <section id="activity" className="scroll-mt-24">
       <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-slate-900">
         <div className="flex items-start justify-between p-6">
-          <div>
+          <div className="flex flex-col space-y-1.5">
             <h3 className="text-2xl font-semibold leading-none tracking-tight text-gray-900 dark:text-gray-100">Activity Log</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">View the data activity log for this project.</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">View the data activity log for this project.</p>
           </div>
           
           <div className="flex items-center gap-3">
@@ -95,13 +95,13 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({
           <table className="w-full">
             <thead>
               <tr className="border-b border-gray-200 dark:border-gray-800">
-                <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400 relative overflow-hidden">
+                <th className="h-12 px-6 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">
                   User
                 </th>
-                <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400 relative overflow-hidden">
+                <th className="h-12 px-2 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">
                   Action
                 </th>
-                <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400 relative overflow-hidden">
+                <th className="h-12 px-2 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">
                   Date
                 </th>
               </tr>
@@ -123,7 +123,7 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-2 py-4">
                         <div className="flex items-center space-x-2">
                           <Icon className="h-4 w-4 text-gray-400 dark:text-gray-500" />
                           <div>
@@ -138,7 +138,7 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td className="px-2 py-4 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {new Date(entry.timestamp).toLocaleString('en-US', {
                           month: 'numeric',
                           day: 'numeric',

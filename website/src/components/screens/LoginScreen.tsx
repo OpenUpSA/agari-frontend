@@ -3,18 +3,18 @@ import { AuthFooter, AuthHeader, AuthLayout, Logo, Text } from "@/components/cus
 import { LoginForm, OTPForm, InvalidCodeForm, TransitionPhase, TransitionItem } from "./login";
 
 export function LoginScreen(props:any) {
-  const [phase, setPhase] = useState<'email' | 'otp' | 'invalid'>(props?.phase || 'email');
-  const [userEmail, setUserEmail] = useState('');
+  const [phase, setPhase] = useState<'username' | 'code' | 'invalid'>(props?.phase || 'username');
+  const [username, setUsername] = useState('');
   const [invalidCodeReason, setInvalidCodeReason] = useState<'expired' | 'invalid'>(props?.invalidCodeReason || 'expired');
   const [otpKey, setOtpKey] = useState(0);
 
-  const handleEmailSuccess = (email: string) => {
-    setUserEmail(email);
-    setPhase('otp');
+  const handleUsernameSuccess = (usernameValue: string) => {
+    setUsername(usernameValue);
+    setPhase('code');
   };
 
   const handleBack = () => {
-    setPhase('email');
+    setPhase('username');
   };
 
   const handleInvalidCode = (reason: 'expired' | 'invalid' = 'invalid') => {
@@ -25,35 +25,35 @@ export function LoginScreen(props:any) {
   const handleResendSuccess = () => {
     // Increment key to force OTPForm to remount and clear/refocus
     setOtpKey(prev => prev + 1);
-    setPhase('otp');
+    setPhase('code');
   };
 
   return (
     <AuthLayout maxWidth="max-w-[448px]">
       <div className="relative min-h-[400px]">
-        {/* Email phase */}
-        <TransitionPhase isActive={phase === 'email'}>
-          <TransitionItem isActive={phase === 'email'} delay={75} direction="up">
-            <AuthHeader title="Login to AGARI" />
+        {/* Username phase */}
+        <TransitionPhase isActive={phase === 'username'}>
+          <TransitionItem isActive={phase === 'username'} delay={75} direction="up">
+            <AuthHeader title="Login to AGARI" subtitle="Enter your email to continue." />
           </TransitionItem>
-          <TransitionItem isActive={phase === 'email'} delay={150} direction="down">
-            <LoginForm onSuccess={handleEmailSuccess} />
+          <TransitionItem isActive={phase === 'username'} delay={150} direction="down">
+            <LoginForm onSuccess={handleUsernameSuccess} />
           </TransitionItem>
-          <TransitionItem isActive={phase === 'email'} delay={200} direction="down">
+          <TransitionItem isActive={phase === 'username'} delay={200} direction="down">
             <AuthFooter />
           </TransitionItem>
         </TransitionPhase>
 
         {/* OTP phase */}
-        <TransitionPhase isActive={phase === 'otp'}>
-          <TransitionItem isActive={phase === 'otp'} delay={75} direction="up">
+        <TransitionPhase isActive={phase === 'code'}>
+          <TransitionItem isActive={phase === 'code'} delay={75} direction="up">
             <Logo className="mb-4" />
           </TransitionItem>
-          <TransitionItem isActive={phase === 'otp'} delay={150} direction="down">
+          <TransitionItem isActive={phase === 'code'} delay={150} direction="down">
             <Text variant="h2" className="text-center mb-10">Enter login code</Text>
           </TransitionItem>
-          <TransitionItem isActive={phase === 'otp'} delay={200} direction="down">
-            <OTPForm key={otpKey} email={userEmail} onBack={handleBack} onInvalidCode={handleInvalidCode} isActive={phase === 'otp'} />
+          <TransitionItem isActive={phase === 'code'} delay={200} direction="down">
+            <OTPForm key={otpKey} username={username} onBack={handleBack} onInvalidCode={handleInvalidCode} isActive={phase === 'code'} />
           </TransitionItem>
         </TransitionPhase>
 
@@ -68,7 +68,7 @@ export function LoginScreen(props:any) {
             </Text>
           </TransitionItem>
           <TransitionItem isActive={phase === 'invalid'} delay={200} direction="down">
-            <InvalidCodeForm email={userEmail} onBack={handleBack} onResendSuccess={handleResendSuccess} />
+            <InvalidCodeForm username={username} onBack={handleBack} onResendSuccess={handleResendSuccess} />
           </TransitionItem>
         </TransitionPhase>
       </div>

@@ -15,11 +15,13 @@ export type ProjectData = {
 interface ProjectDetailsSectionProps {
   project?: ProjectData;
   onSaveProject?: (data: { title: string; description: string }) => void;
+  onDeleteProject?: () => void;
 }
 
 export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   project,
-  onSaveProject
+  onSaveProject,
+  onDeleteProject
 }) => {
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [tempTitle, setTempTitle] = useState(project?.title || '');
@@ -49,13 +51,18 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
     setIsDetailsDialogOpen(false);
   };
 
+  const handleDelete = () => {
+    onDeleteProject?.();
+    setIsDetailsDialogOpen(false);
+  };
+
   return (
     <>
-  <Card className="w-full max-w-none">
+      <Card className="w-full max-w-none">
         <CardHeader>
-          <div className="flex justify-between items-center">
-            <div>
-              <CardTitle className="text-2xl font-semibold leading-none tracking-tight">Project Details</CardTitle>
+          <div className="flex justify-between items-start">
+            <div className="flex flex-col space-y-1.5">
+              <CardTitle>Project Details</CardTitle>
               <CardDescription>Update your project's name and description.</CardDescription>
             </div>
             <Button variant="outline" size="sm" onClick={handleOpenDetailsDialog}>
@@ -120,13 +127,26 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleCancel}>
-              Cancel
+          <DialogFooter className="flex-row justify-between sm:justify-between">
+            <Button 
+              type="button" 
+              variant="destructive" 
+              onClick={handleDelete}
+            >
+              Delete Project
             </Button>
-            <Button type="button" onClick={handleSaveDetails}>
-              Save Changes
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={handleCancel}>
+                Cancel
+              </Button>
+              <Button 
+                type="button" 
+                onClick={handleSaveDetails}
+                className="bg-green-800 hover:bg-green-900 text-white"
+              >
+                Save Changes
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

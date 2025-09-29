@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useParams } from '@tanstack/react-router';
 import { 
   ProjectSettingsPanel, 
   type ProjectData, 
@@ -6,19 +7,30 @@ import {
 } from '@/components/custom/project/ProjectSettingsPanel';
 import { type ProjectMember } from '@/components/custom/project/ProjectMembersTable';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
+import { studyService } from '@/services/studyService';
+import { projectService } from '@/services/projectService';
 
-const Toast = ({ message, show, onClose }: { message: string; show: boolean; onClose: () => void }) => {
+const Toast = ({ message, show, onClose, type = 'success' }: { 
+  message: string; 
+  show: boolean; 
+  onClose: () => void;
+  type?: 'success' | 'error';
+}) => {
   if (!show) return null;
+  
+  const isError = type === 'error';
   
   return (
     <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
-      <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3">
-        <div className="w-5 h-5 bg-green-500 text-white rounded-full flex items-center justify-center text-sm">✓</div>
-        <span className="font-medium">Success</span>
+      <div className={`${isError ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800'} border px-4 py-3 rounded-lg shadow-lg flex items-center gap-3`}>
+        <div className={`w-5 h-5 ${isError ? 'bg-red-500' : 'bg-green-500'} text-white rounded-full flex items-center justify-center text-sm`}>
+          {isError ? '✕' : '✓'}
+        </div>
+        <span className="font-medium">{isError ? 'Error' : 'Success'}</span>
         <span>{message}</span>
         <button 
           onClick={onClose}
-          className="ml-2 text-green-600 hover:text-green-800"
+          className={`ml-2 ${isError ? 'text-red-800 hover:text-red-800' : 'text-green-800 hover:text-green-800'}`}
         >
           ✕
         </button>
@@ -27,65 +39,145 @@ const Toast = ({ message, show, onClose }: { message: string; show: boolean; onC
   );
 };
 
+const ErrorMessage = ({ message }: { message: string }) => (
+  <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
+    <div className="bg-red-50 border border-red-200 text-red-800 px-6 py-4 rounded-lg shadow-lg max-w-md">
+      <h3 className="font-medium mb-2">Error Loading Project</h3>
+      <p>{message}</p>
+    </div>
+  </div>
+);
+
 export function ProjectSettingsScreen() {
+  const { id: studyId } = useParams({ from: '/projects/$id/settings' });
+  const [project, setProject] = useState<ProjectData | undefined>();
+  const [error, setError] = useState<string | null>(null);
   const [showToast, setShowToast] = useState(false);
-  
-  const project: ProjectData = {
-    id: '1',
-    title: 'West African Cholera Surveillance',
-    description: 'Comprehensive genomic surveillance project tracking cholera outbreaks across West Africa.',
-    sharingPolicy: 'semi-private'
-  };
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
 
-  const members: ProjectMember[] = [
-    {
-      id: '1',
-      name: 'Max Theiler',
-      email: 'owner@nicd.ac.za',
-      role: 'Owner',
-      status: 'Active',
-    },
-    {
-      id: '2',
-      name: 'Allan MacLeod Cormack',
-      email: 'admin@nicd.ac.za',
-      role: 'Organisation Admin',
-      status: 'Active',
-    },
-  ];
+  useEffect(() => {
+    const fetchProjectData = async () => {
+      if (!studyId) {
+        setError('No study ID provided');
+        return;
+      }
 
-  const activityLog: ActivityLogEntry[] = [
-  ];
+      try {
+        setError(null);
 
-  const handleSaveProject = (data: { title: string; description: string }) => {
-  };
+        const studyResponse = await studyService.getStudy(studyId);
+        
+        const projectData: ProjectData = {
+          id: studyResponse.studyId,
+          title: studyResponse.name,
+          description: studyResponse.description,
+          pathogen: studyResponse.info?.pathogen,
+          sharingPolicy: 'private'
+        };
 
-  const handleSavePolicy = (policy: SharingPolicy) => {
-  };
+        setProject(projectData);
 
-  const handleMembersInvited = () => {
+        try {
+          const analyses = await studyService.getStudyAnalyses(studyId);
+          const activities: ActivityLogEntry[] = analyses.map((analysis, index) => ({
+            id: analysis.analysisId || `activity-${index}`,
+            timestamp: analysis.createdAt || new Date().toISOString(),
+            action: analysis.analysisState === 'PUBLISHED' ? 'Published' : 'Uploaded',
+            userName: analysis.info?.submittedBy || 'System User',
+            userEmail: 'system@nicd.ac.za',
+            projectId: studyId,
+            projectTitle: projectData.title,
+            submissionId: analysis.analysisId,
+            uploadedFiles: analysis.files?.map(f => f.fileName) || []
+          }));
+          setActivityLog(activities);
+        } catch (activityError) {
+          console.warn('Could not fetch activity log:', activityError);
+        }
+
+      } catch (error) {
+        console.error('Failed to fetch project data:', error);
+        setError('Failed to load project data. Please check if the study exists and try again.');
+      }
+    };
+
+    fetchProjectData();
+  }, [studyId]);
+
+  const displayToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToastMessage(message);
+    setToastType(type);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 5000);
   };
 
+  const handleSaveProject = async (data: { title: string; description: string }) => {
+    if (!project) return;
+
+    try {
+      await projectService.updateProject(project.id, {
+        name: data.title,
+        description: data.description,
+        organization: 'NICD South Africa'
+      });
+      
+      setProject(prev => prev ? { 
+        ...prev, 
+        title: data.title, 
+        description: data.description 
+      } : undefined);
+
+      displayToast('Project details updated successfully.');
+    } catch (error) {
+      displayToast('Failed to update project. Please try again.', 'error');
+    }
+  };
+  const handleSavePolicy = async (policy: SharingPolicy) => {
+    if (!project) return;
+
+    try {
+      await projectService.updateProject(project.id, {
+        sharingPolicy: policy
+      });
+      
+      setProject(prev => prev ? { ...prev, sharingPolicy: policy } : undefined);
+      
+      displayToast('Sharing policy updated successfully.');
+      
+    } catch (error) {
+      displayToast('Failed to update sharing policy. Please try again.', 'error');
+    }
+  };
+
+  const handleMembersInvited = () => {
+    displayToast('Invitations sent successfully.');
+  };
+
+  if (error) return <ErrorMessage message={error} />;
+  if (!project) return null; // Don't show anything while loading
+
   return (
     <div className="min-h-screen bg-neutral-50">
-      <div className="px-6 py-6">
-      <Toast 
-        message="Invitations sent successfully." 
-        show={showToast} 
-        onClose={() => setShowToast(false)} 
-      />
+      <div className="pl-0 pr-6 py-2">
+        <Toast 
+          message={toastMessage} 
+          show={showToast} 
+          type={toastType}
+          onClose={() => setShowToast(false)} 
+        />
         
-      <ProjectSettingsPanel
-        project={project}
-        members={members}
-        activityLog={activityLog}
-        onSaveProject={handleSaveProject}
-        onSavePolicy={handleSavePolicy}
-        onMembersInvited={handleMembersInvited}
-      />
+        <ProjectSettingsPanel
+          project={project}
+          members={members}
+          activityLog={activityLog}
+          onSaveProject={handleSaveProject}
+          onSavePolicy={handleSavePolicy}
+          onMembersInvited={handleMembersInvited}
+        />
+      </div>
     </div>
-  </div>
   );
 }

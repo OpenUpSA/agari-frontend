@@ -34,8 +34,12 @@ export function DialogShell({
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
-        <div className="py-2">{children}</div>
-        {footer ? <DialogFooter className="pt-10 flex flex-col sm:flex-row sm:justify-end gap-2">{footer}</DialogFooter> : null}
+        <div className="flex-1 min-h-0">{children}</div>
+        {footer ? (
+          <DialogFooter className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-6">
+            {footer}
+          </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   )
