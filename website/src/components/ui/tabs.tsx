@@ -33,14 +33,13 @@ export function Tabs({ defaultValue, value: controlled, onValueChange, children 
 
 export function TabsList({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div
-      role="tablist"
-      className={cn(
-        'inline-flex h-10 items-center justify-center rounded-md bg-gray-100 dark:bg-gray-800 p-1 text-gray-500 dark:text-gray-400',
-        className
-      )}
-    >
-      {children}
+    <div className="border-b border-gray-200 dark:border-gray-800">
+      <nav
+        role="tablist"
+        className={cn('flex  overflow-x-auto', className)}
+      >
+        {children}
+      </nav>
     </div>
   )
 }
@@ -55,10 +54,10 @@ export function TabsTrigger({ value, children }: { value: string; children: Reac
       aria-selected={selected}
       onClick={() => setValue(value)}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all',
+        'flex-shrink-0 -mb-px inline-flex items-center justify-center whitespace-nowrap border-b-3 px-3 py-3 text-sm font-medium transition-colors',
         selected
-          ? 'bg-white dark:bg-slate-900 text-gray-900 dark:text-gray-50 shadow'
-          : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-50'
+          ? 'border-green-800 text-green-800 dark:border-green-600 dark:text-green-600'
+          : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-300'
       )}
     >
       {children}

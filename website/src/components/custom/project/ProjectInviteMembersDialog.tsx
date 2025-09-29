@@ -26,10 +26,7 @@ const roleInfo: Record<InviteRole, { icon: React.FC<React.SVGProps<SVGSVGElement
   Viewer: { icon: Eye, description: "Can view and download data from this project." }
 }
 
-const mockExistingMembers = [
-  { id: '1', name: 'Aaron Klug', email: 'contributor1@lab.bio' },
-  { id: '2', name: 'Jeffrey Marks', email: 'viewer1@lab.bio'}
-]
+const mockExistingMembers: { id: string; name: string; email: string }[] = []
 
 function parseEmails(raw: string): string[] {
   return raw
@@ -239,6 +236,7 @@ export function ProjectInviteMembersDialog({
                               checked={isAdded} 
                               onCheckedChange={(checked) => handleMemberToggle(member.id, !!checked)}
                               disabled={mutation.isPending}
+                              className="data-[state=checked]:bg-green-800 data-[state=checked]:border-green-800"
                             />
                           </div>
                           <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -318,7 +316,7 @@ export function ProjectInviteMembersDialog({
             type="button" 
             onClick={onSubmit} 
             disabled={mutation.isPending || (selectedMembers.size === 0 && emailsText.trim() === '')}
-            className="bg-[var(--primary)] hover:bg-[var(--hover-primary)] text-[var(--primary-foreground)] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="bg-green-800 hover:bg-green-800/90 text-white disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {mutation.isPending ? 'Sending…' : 'Add Members'}
           </Button>

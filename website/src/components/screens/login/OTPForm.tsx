@@ -1,50 +1,76 @@
 import { useState, useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
-import axios from "axios";
 import { Text, Spinner } from "@/components/custom";
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@/components/ui/input-otp";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
+import { authService } from "@/services/authService";
+import type { KeycloakTokenResponse } from "@/services/authService";
+import { Key, ArrowLeft } from "lucide-react";
 
 interface OTPFormProps {
-  email: string;
+  username: string;
   onBack: () => void;
   onInvalidCode: (reason?: 'expired' | 'invalid') => void;
   isActive?: boolean;
 }
 
-export function OTPForm({ email, onBack, onInvalidCode, isActive }: OTPFormProps) {
+export function OTPForm({ username, onBack, onInvalidCode, isActive }: OTPFormProps) {
   const [value, setValue] = useState("");
-  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
   const otpRef = useRef<HTMLInputElement>(null);
 
   const mutation = useMutation({
-    mutationFn: (otp: string) => {
-      return axios.get(`http://localhost:3001/check-otp?otp=${otp}`);
+    mutationFn: async (loginCode: string) => {
+      return authService.login(username, loginCode);
     },
-    onSuccess: (response) => {
-      if (response.data?.success) {
-        navigate({ to: "/create-account" });
-      }
+    onSuccess: (tokenResponse: KeycloakTokenResponse) => {
+      window.location.href = '/pathogen/cholera';
     },
-    onError: (error: any) => {
-      // Handle invalid or expired code
-      if (error?.response?.status === 400 || error?.response?.status === 401) {
-        const errorMessage = error?.response?.data?.error || '';
-        const reason = errorMessage.toLowerCase().includes('expired') ? 'expired' : 'invalid';
-        onInvalidCode(reason);
-      }
+    onError: (error: Error) => {
+      console.error('Login error:', error);
+      setError("The login code you entered is incorrect.");
+      setValue("");
     },
   });
 
-  useEffect(() => {
-    if (value.length === 6) {
-      mutation.mutate(value);
+  const extractDisplayName = (userInfo: any) => {
+    const email = userInfo.email || userInfo.username || '';
+    const localPart = email.split('@')[0];
+    
+    return localPart
+      .replace(/\./g, ' ')
+      .replace(/\b\w/g, l => l.toUpperCase());
+  };
+
+  const showWelcomeToast = (name: string) => {
+    const toast = document.createElement('div');
+    toast.className = 'fixed top-4 right-4 bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 z-50';
+    toast.innerHTML = `
+      <svg class="w-5 h-5 text-green-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+      </svg>
+      <span>Welcome back, ${name}!</span>
+      <button class="ml-2 text-green-800 hover:text-green-800" onclick="this.parentElement.remove()">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg>
+      </button>
+    `;
+    
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+      if (toast.parentElement) {
+        toast.remove();
+      }
+    }, 5000);
+  };
+
+  const handleContinue = () => {
+    if (value.trim()) {
+      setError(null);
+      mutation.mutate(value.trim());
     }
-  }, [value]);
+  };
 
   // Focus when component becomes active
   useEffect(() => {
@@ -57,55 +83,75 @@ export function OTPForm({ email, onBack, onInvalidCode, isActive }: OTPFormProps
     }
   }, [isActive]);
 
-  // Handle numeric input only
-  const handleChange = (newValue: string) => {
-    // Only allow numeric characters
-    const numericValue = newValue.replace(/[^0-9]/g, '');
-    setValue(numericValue);
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleContinue();
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setValue(e.target.value);
+    if (error) {
+      setError(null);
+    }
   };
 
   return (
-    <div className="space-y-10">
-      <Text as="p" variant="small" className="text-center text-zinc-950">
-        We sent a temporary login code to {email}
-        <br />
-        <Link onClick={onBack} className="underline">Not you?</Link>
-      </Text>
-      
-      <div className="space-y-2">
-        <Text as="p" variant="body-medium" className="text-center text-zinc-950">Enter login code</Text>
-        
-        <div className="flex justify-center">
-          <InputOTP
-            ref={otpRef}
-            maxLength={6}
-            value={value}
-            onChange={handleChange}
-            disabled={mutation.isPending}
-            pattern="^[0-9]+$"
-          >
-            <InputOTPGroup>
-              <InputOTPSlot index={0} />
-              <InputOTPSlot index={1} />
-              <InputOTPSlot index={2} />
-              <InputOTPSlot index={3} />
-              <InputOTPSlot index={4} />
-              <InputOTPSlot index={5} />
-            </InputOTPGroup>
-          </InputOTP>
-        </div>
-                
-        <Text as="p" variant="small" className="text-center text-zinc-500">
-          Please enter the one-time password sent to your email.
+    <div className="space-y-6">
+      <div className="text-center mb-8">
+        <Text variant="body" className="text-gray-600">
+          We sent a temporary login code to<br />
+          <span className="font-medium text-gray-900">{username}</span>
         </Text>
+      </div>
+      
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="relative">
+          <Key className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <input
+            ref={otpRef}
+            type="password"
+            value={value}
+            onChange={handleInputChange}
+            placeholder="Login code"
+            className="flex h-10 w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-gray-500 focus-visible:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 pl-10"
+            disabled={mutation.isPending}
+            autoComplete="current-password"
+          />
+        </div>
+        
+        {error && (
+          <div className="text-sm text-red-600">
+            {error}
+          </div>
+        )}
+        
+        <Button 
+          type="submit"
+          className="w-full h-10 bg-green-800 hover:bg-green-800/90 text-gray-50 font-medium"
+          disabled={!value.trim() || mutation.isPending}
+        >
+          {mutation.isPending ? "Verifying..." : "Continue"}
+        </Button>
 
         {mutation.isPending && (
           <div className="flex justify-center mt-4">
             <Spinner size="sm" />
           </div>
         )}
-        
+      </form>
+      
+      <div className="text-center">
+        <button 
+          type="button"
+          onClick={onBack} 
+          className="text-gray-500 text-sm hover:text-gray-700 flex items-center justify-center gap-1 bg-transparent border-none cursor-pointer mx-auto"
+        >
+          <ArrowLeft className="h-3 w-3" />
+          Not you?
+        </button>
       </div>
+
+ 
     </div>
   );
 }

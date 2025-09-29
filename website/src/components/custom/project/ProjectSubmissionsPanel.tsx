@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { NewUploadDialog } from '@/components/custom/project/submissions/NewUploadDialog'
 import { Package, Plus, FileText, ChevronDown } from 'lucide-react'
 
@@ -18,10 +19,13 @@ export interface ProjectSubmissionsPanelProps {
   projectId: string
   rows?: SubmissionRow[]
   loading?: boolean
-  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi' }) => void
+  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string }) => void
   onViewData?: (submissionId: string) => void
   onDownloadDetails?: (submissionId: string) => void
   onPublishedDetails?: (submissionId: string) => void
+  onViewSubmission?: (submissionId: string) => void
+  onRefresh?: () => void
+  onAddSubmission?: (submission: SubmissionRow) => void
 }
 
 export function ProjectSubmissionsPanel({
@@ -32,15 +36,38 @@ export function ProjectSubmissionsPanel({
   onViewData,
   onDownloadDetails,
   onPublishedDetails,
+  onViewSubmission,
+  onRefresh,
+  onAddSubmission,
 }: ProjectSubmissionsPanelProps) {
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false)
   const [sortBy, setSortBy] = React.useState('Last Modified')
   const [hoveredSubmission, setHoveredSubmission] = React.useState<string | null>(null)
   const [sortDropdownOpen, setSortDropdownOpen] = React.useState(false)
 
-  const handleUploadComplete = (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi' }) => {
+  const handleUploadComplete = (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string }) => {
+    // Create a new submission entry
+    if (payload.analysisId) {
+      const fileCount = payload.files ? Array.from(payload.files).length : 0
+      const newSubmission: SubmissionRow = {
+        id: payload.analysisId,
+        name: payload.name,
+        technology: payload.technology,
+        createdAt: new Date().toISOString(),
+        modifiedBy: 'Current User', // This should ideally come from auth context
+        status: 'published', // Since the upload completed successfully
+        fileCount: fileCount,
+        totalFiles: fileCount,
+      }
+      
+      // Add the new submission to the list
+      onAddSubmission?.(newSubmission)
+    }
+    
+    // Call the original onUpload callback
     onUpload?.(payload)
     setUploadDialogOpen(false)
+    onRefresh?.()
   }
 
   const handleSortSelect = (option: string) => {
@@ -58,7 +85,8 @@ export function ProjectSubmissionsPanel({
 
   return (
     <div className="space-y-6">
-      <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-slate-900">
+      <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-slate-900 w-full"
+           style={{ marginLeft: 0, marginRight: 0 }}>
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
           <h3 className="text-2xl font-semibold leading-none tracking-tight text-gray-900 dark:text-gray-100">Submissions</h3>
           
@@ -116,7 +144,13 @@ export function ProjectSubmissionsPanel({
         {rows.length > 0 ? (
           <div className="p-6 space-y-4">
             {rows.map((submission) => (
-              <div key={submission.id} className="border border-gray-200 dark:border-gray-800 rounded-lg p-4">
+              <div 
+                key={submission.id} 
+                className="border border-gray-200 dark:border-gray-800 rounded-lg p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                onClick={() => {
+                  onViewSubmission?.(submission.id)
+                }}
+              >
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <h4 className="font-semibold text-gray-900 dark:text-gray-50 truncate mb-1">
@@ -138,7 +172,7 @@ export function ProjectSubmissionsPanel({
                         onMouseEnter={() => setHoveredSubmission(`${submission.id}-status`)}
                         onMouseLeave={() => setHoveredSubmission(null)}
                       >
-                        <StatusBadge status={submission.status} />
+                        <Badge status={submission.status} />
                         {hoveredSubmission === `${submission.id}-status` && (
                           <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
                             {submission.status === 'published' 
@@ -161,14 +195,12 @@ export function ProjectSubmissionsPanel({
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-12">
-            <div className="w-10 h-10 mb-3 text-gray-400 dark:text-gray-500">
-              <Package className="w-full h-full" />
+          <div className="p-6">
+            <div className="flex flex-col items-center justify-center h-48 border-2 border-dashed border-gray-300 rounded-lg bg-slate-50 dark:bg-slate-900/50">
+              <Package className="h-10 w-10 text-gray-400 mb-3" />
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">No submissions yet</h3>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a submission to begin uploading data to this project.</p>
             </div>
-            <h3 className="text-xl font-medium text-gray-900 dark:text-gray-100 mb-2">No submissions yet</h3>
-            <p className="text-gray-500 dark:text-gray-400 text-center max-w-md">
-              Create a submission to begin uploading data to this project.
-            </p>
           </div>
         )}
       </div>
@@ -181,32 +213,5 @@ export function ProjectSubmissionsPanel({
         submitting={loading}
       />
     </div>
-  )
-}
-
-function StatusBadge({ status }: { status: SubmissionRow['status'] }) {
-  const isDraft = status !== 'published'
-  
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-      isDraft 
-        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200'
-        : 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200'
-    }`}>
-      {isDraft ? (
-        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-          <path d="M16 22h2a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3" />
-          <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-          <circle cx="8" cy="16" r="6" />
-          <path d="M9.5 17.5 8 16.25V14" />
-        </svg>
-      ) : (
-        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-          <path d="m9 11 3 3L22 4" />
-        </svg>
-      )}
-      {isDraft ? 'Draft' : 'Published'}
-    </span>
   )
 }

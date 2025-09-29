@@ -8,11 +8,10 @@ import { SectionHeader } from '@/components/custom/SectionHeader'
 import { LabeledField } from '@/components/custom/forms/LabeledField'
 import { FormActions } from '@/components/custom/FormActions'
 import { useFormState } from '@/hooks/useFormState'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ChevronDown, Globe, Shield, ShieldHalf } from 'lucide-react'
+import { Globe, Shield, ShieldHalf } from 'lucide-react'
 import { SharingPolicySelector } from './SharingPolicySection'
 
-const pathogens = ['Cholera', 'COVID-19', 'Malaria', 'Klebsiella Pneumoniae', 'Mpox', 'Tuberculosis']
+const pathogens = ['Cholera', 'COVID-19', 'Malaria', 'Klebsiella Pneumoniae', 'Mpox']
 
 export type ProjectDetailsForm = {
   name: string
@@ -142,24 +141,24 @@ export function ProjectDetailsPanel({
                 <label className="text-sm font-medium text-gray-900 dark:text-gray-100">
                   Pathogen
                 </label>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="w-full justify-between font-normal" disabled={saving}>
-                      {form.pathogen || <span className="text-gray-500 dark:text-gray-400">Select a pathogen</span>}
-                      <ChevronDown className="h-4 w-4 opacity-50" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">
+                <Select 
+                  value={form.pathogen} 
+                  onValueChange={(value) => {
+                    onChange({ pathogen: value })
+                  }}
+                  disabled={saving}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select a pathogen" />
+                  </SelectTrigger>
+                  <SelectContent className="z-[9999]" side="bottom" align="start">
                     {pathogens.map(pathogen => (
-                      <DropdownMenuItem 
-                        key={pathogen} 
-                        onSelect={() => onChange({ pathogen })}
-                      >
+                      <SelectItem key={pathogen} value={pathogen}>
                         {pathogen}
-                      </DropdownMenuItem>
+                      </SelectItem>
                     ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">

@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { FileText, Users, History, Shield } from 'lucide-react';
 import { ProjectInviteMembersDialog } from '@/components/custom/project/ProjectInviteMembersDialog';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { SharingPolicySection } from '@/components/custom/project/SharingPolicySection';
 import { ProjectMembersSection, type ProjectMember } from '@/components/custom/project/ProjectMembersSection';
 import { ActivityLogTable } from '@/components/custom/project/ActivityLogTable';
 import { ProjectDetailsSection } from '@/components/custom/project/ProjectDetailsSection';
-import { FileText, Users, History, Shield } from 'lucide-react';
 
 export type ProjectSettingsForm = {
   allowUploads: boolean
@@ -101,6 +101,7 @@ export function ProjectSettingsPanel({
   return (
     <>
       <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
+        {/* Navigation Sidebar */}
         <nav className="md:w-56">
           <div className="sticky top-24 space-y-1">
             {settingsNav.map(item => (
@@ -117,7 +118,9 @@ export function ProjectSettingsPanel({
           </div>
         </nav>
 
+        {/* Main Content */}
         <main className="flex-1 space-y-8 min-w-0">
+          {/* Project Details Section */}
           <section id="details" className="scroll-mt-24">
             <ProjectDetailsSection 
               project={project}
@@ -125,6 +128,7 @@ export function ProjectSettingsPanel({
             />
           </section>
 
+          {/* Sharing Policy Section */}
           <section id="policy" className="scroll-mt-24">
             <SharingPolicySection
               sharingPolicy={currentSharingPolicy}
@@ -132,6 +136,7 @@ export function ProjectSettingsPanel({
             />
           </section>
           
+          {/* Members Section */}
           <section id="members" className="scroll-mt-24">
             <ProjectMembersSection 
               members={members} 
@@ -139,6 +144,7 @@ export function ProjectSettingsPanel({
             />
           </section>
           
+          {/* Activity Log Section */}
           <section id="log" className="scroll-mt-24">
             <ActivityLogTable 
               logEntries={activityLog} 

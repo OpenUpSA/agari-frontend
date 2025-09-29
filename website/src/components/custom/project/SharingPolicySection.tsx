@@ -108,9 +108,9 @@ export const SharingPolicySection: React.FC<SharingPolicySectionProps> = ({
     <>
       <Card>
         <CardHeader>
-          <div className="flex justify-between items-center">
-            <div>
-              <CardTitle className="text-2xl font-semibold leading-none tracking-tight">Sharing Policy</CardTitle>
+          <div className="flex justify-between items-start">
+            <div className="flex flex-col space-y-1.5">
+              <CardTitle>Sharing Policy</CardTitle>
               <CardDescription>Control who can access this project's data.</CardDescription>
             </div>
             <Button variant="outline" size="sm" onClick={handleOpenPolicyDialog}>
