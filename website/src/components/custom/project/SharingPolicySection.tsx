@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
-export type SharingPolicy = 'public' | 'semi-private' | 'private';
+export type SharingPolicy = 'public' | 'semi_private' | 'private';
 
 export interface SharingPolicySelectorProps {
   value: SharingPolicy;
@@ -19,7 +19,7 @@ const policyInfo = {
     title: 'Private',
     description: 'Only invited members can view metadata and download genomic sequences from this project.',
   },
-  'semi-private': {
+  'semi_private': {
     icon: ShieldHalf,
     title: 'Semi-private',
     description: 'Share only aggregated metadata to assist counties with pathogen surveillance. Only invited members can download metadata and genomic sequences from this project.',
@@ -41,7 +41,7 @@ export function SharingPolicySelector({
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       {Object.entries(policyInfo).map(([policyKey, { icon: Icon, title, description }]) => {
         const isSelected = value === policyKey;
-        const isRecommended = showRecommended && policyKey === 'semi-private';
+        const isRecommended = showRecommended && policyKey === 'semi_private';
         
         return (
           <div
@@ -75,32 +75,32 @@ export function SharingPolicySelector({
 }
 
 interface SharingPolicySectionProps {
-  sharingPolicy?: SharingPolicy;
-  onSharingPolicyChange?: (policy: SharingPolicy) => void;
+  privacy?: SharingPolicy;
+  onPrivacyChange?: (policy: SharingPolicy) => void;
 }
 
 export const SharingPolicySection: React.FC<SharingPolicySectionProps> = ({
-  sharingPolicy = 'semi-private',
-  onSharingPolicyChange
+  privacy,
+  onPrivacyChange
 }) => {
   const [isPolicyDialogOpen, setIsPolicyDialogOpen] = useState(false);
-  const [tempPolicy, setTempPolicy] = useState<SharingPolicy>(sharingPolicy);
+  const [tempPolicy, setTempPolicy] = useState<SharingPolicy>(privacy || 'semi_private');
 
-  const currentPolicyInfo = policyInfo[sharingPolicy];
+  const currentPolicyInfo = policyInfo[privacy || 'semi_private'];
   const CurrentIcon = currentPolicyInfo.icon;
 
   const handleOpenPolicyDialog = () => {
-    setTempPolicy(sharingPolicy);
+    setTempPolicy(privacy || 'semi_private');
     setIsPolicyDialogOpen(true);
   };
 
   const handleSavePolicy = () => {
-    onSharingPolicyChange?.(tempPolicy);
+    onPrivacyChange?.(tempPolicy);
     setIsPolicyDialogOpen(false);
   };
 
   const handleCancel = () => {
-    setTempPolicy(sharingPolicy);
+    setTempPolicy(privacy || 'semi_private');
     setIsPolicyDialogOpen(false);
   };
 

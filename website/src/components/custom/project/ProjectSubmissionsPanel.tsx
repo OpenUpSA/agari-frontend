@@ -10,7 +10,7 @@ export type SubmissionRow = {
   technology: string
   createdAt: string
   modifiedBy?: string
-  status: 'processing' | 'ready' | 'failed' | 'published'
+  status: 'processing' | 'ready' | 'failed' | 'published' | 'draft'
   fileCount?: number
   totalFiles?: number
 }
@@ -19,7 +19,7 @@ export interface ProjectSubmissionsPanelProps {
   projectId: string
   rows?: SubmissionRow[]
   loading?: boolean
-  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string }) => void
+  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string; studyId?: string }) => void
   onViewData?: (submissionId: string) => void
   onDownloadDetails?: (submissionId: string) => void
   onPublishedDetails?: (submissionId: string) => void
@@ -45,29 +45,33 @@ export function ProjectSubmissionsPanel({
   const [hoveredSubmission, setHoveredSubmission] = React.useState<string | null>(null)
   const [sortDropdownOpen, setSortDropdownOpen] = React.useState(false)
 
-  const handleUploadComplete = (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string }) => {
-    // Create a new submission entry
-    if (payload.analysisId) {
+  const handleUploadComplete = (payload: { 
+    name: string; 
+    notes?: string; 
+    technology: string; 
+    files?: FileList | null; 
+    genomicFormat?: 'single' | 'multi'; 
+    analysisId?: string;
+    studyId?: string;
+    error?: string;
+  }) => {
+    if (payload.analysisId && payload.studyId && !payload.error) {
       const fileCount = payload.files ? Array.from(payload.files).length : 0
       const newSubmission: SubmissionRow = {
         id: payload.analysisId,
         name: payload.name,
         technology: payload.technology,
         createdAt: new Date().toISOString(),
-        modifiedBy: 'Current User', // This should ideally come from auth context
-        status: 'published', // Since the upload completed successfully
+        modifiedBy: 'Current User',
+        status: 'draft',
         fileCount: fileCount,
         totalFiles: fileCount,
       }
-      
-      // Add the new submission to the list
       onAddSubmission?.(newSubmission)
     }
     
-    // Call the original onUpload callback
     onUpload?.(payload)
     setUploadDialogOpen(false)
-    onRefresh?.()
   }
 
   const handleSortSelect = (option: string) => {

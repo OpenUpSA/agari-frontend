@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { FileText, Users, History, Shield } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import { ProjectInviteMembersDialog } from '@/components/custom/project/ProjectInviteMembersDialog';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { SharingPolicySection } from '@/components/custom/project/SharingPolicySection';
 import { ProjectMembersSection, type ProjectMember } from '@/components/custom/project/ProjectMembersSection';
 import { ActivityLogTable } from '@/components/custom/project/ActivityLogTable';
 import { ProjectDetailsSection } from '@/components/custom/project/ProjectDetailsSection';
+import { projectService } from '@/services/projectService';
+import { toast } from 'sonner';
 
 export type ProjectSettingsForm = {
   allowUploads: boolean
@@ -18,7 +21,7 @@ export type ProjectData = {
   title: string;
   description: string;
   pathogen?: string;
-  sharingPolicy?: SharingPolicy;
+  privacy?: SharingPolicy;
 }
 
 export type ActivityLogEntry = {
@@ -43,6 +46,7 @@ export interface ProjectSettingsPanelProps {
   onSaveProject?: (data: { title: string; description: string }) => void;
   onSavePolicy?: (policy: SharingPolicy) => void;
   onMembersInvited?: () => void;
+  onDeleteProject?: () => void;
 }
 
 const settingsNav = [
@@ -58,20 +62,22 @@ export function ProjectSettingsPanel({
   activityLog = [],
   onSaveProject,
   onSavePolicy,
-  onMembersInvited
+  onMembersInvited,
+  onDeleteProject
 }: ProjectSettingsPanelProps) {
   
+  const navigate = useNavigate();
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
   const [logSearchTerm, setLogSearchTerm] = useState('');
-  const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy>(
-    project?.sharingPolicy || 'private'
+  const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy | undefined>(
+    project?.privacy ?? undefined
   );
 
   useEffect(() => {
-    if (project?.sharingPolicy) {
-      setCurrentSharingPolicy(project.sharingPolicy);
+    if (project?.privacy) {
+      setCurrentSharingPolicy(project.privacy);
     }
-  }, [project?.sharingPolicy]);
+  }, [project?.privacy]);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
@@ -96,6 +102,36 @@ export function ProjectSettingsPanel({
 
   const handleDownloadLog = () => {
     console.log('Download log requested');
+  };
+
+  const handleDeleteProject = async () => {
+    if (!project?.id) {
+      console.error('No project ID available for deletion');
+      return;
+    }
+    
+    try {
+      await projectService.deleteProject(project.id);
+      
+      toast.success(`Project "${project.title}" has been deleted.`);
+      
+      navigate({ to: '/projects' });
+      
+    } catch (error) {
+      console.error('Failed to delete project:', error);
+      
+      if (error instanceof Error) {
+        if (error.message.includes('403')) {
+          toast.error('Access denied - you may not have permission to delete this project');
+        } else if (error.message.includes('404')) {
+          console.error('Project not found - it may have already been deleted');
+          toast.success(`Project "${project.title}" has been deleted.`);
+          navigate({ to: '/projects' });
+        } else {
+          toast.error(`Failed to delete project: ${error.message}`);
+        }
+      }
+    }
   };
 
   return (
@@ -125,14 +161,15 @@ export function ProjectSettingsPanel({
             <ProjectDetailsSection 
               project={project}
               onSaveProject={onSaveProject}
+              onDeleteProject={handleDeleteProject}
             />
           </section>
 
           {/* Sharing Policy Section */}
           <section id="policy" className="scroll-mt-24">
             <SharingPolicySection
-              sharingPolicy={currentSharingPolicy}
-              onSharingPolicyChange={handleSharingPolicyChange}
+              privacy={currentSharingPolicy}
+              onPrivacyChange={handleSharingPolicyChange}
             />
           </section>
           

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { 
   ProjectSettingsPanel, 
   type ProjectData, 
@@ -7,7 +8,6 @@ import {
 } from '@/components/custom/project/ProjectSettingsPanel';
 import { type ProjectMember } from '@/components/custom/project/ProjectMembersTable';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
-import { studyService } from '@/services/studyService';
 import { projectService } from '@/services/projectService';
 
 const Toast = ({ message, show, onClose, type = 'success' }: { 
@@ -50,6 +50,7 @@ const ErrorMessage = ({ message }: { message: string }) => (
 
 export function ProjectSettingsScreen() {
   const { id: studyId } = useParams({ from: '/projects/$id/settings' });
+  const queryClient = useQueryClient();
   const [project, setProject] = useState<ProjectData | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [showToast, setShowToast] = useState(false);
@@ -68,30 +69,30 @@ export function ProjectSettingsScreen() {
       try {
         setError(null);
 
-        const studyResponse = await studyService.getStudy(studyId);
+        const studyResponse = await projectService.getProject(studyId);
         
         const projectData: ProjectData = {
-          id: studyResponse.studyId,
+          id: studyResponse.id,
           title: studyResponse.name,
           description: studyResponse.description,
           pathogen: studyResponse.info?.pathogen,
-          sharingPolicy: 'private'
+          privacy: (studyResponse.privacy || studyResponse.info?.privacy) as SharingPolicy
         };
 
         setProject(projectData);
 
         try {
-          const analyses = await studyService.getStudyAnalyses(studyId);
-          const activities: ActivityLogEntry[] = analyses.map((analysis, index) => ({
+          const analyses = await projectService.getProjectAnalyses(studyId);
+          const activities: ActivityLogEntry[] = analyses.map((analysis: any, index: number) => ({
             id: analysis.analysisId || `activity-${index}`,
             timestamp: analysis.createdAt || new Date().toISOString(),
-            action: analysis.analysisState === 'PUBLISHED' ? 'Published' : 'Uploaded',
+            action: analysis.status === 'published' ? 'Published' : 'Uploaded',
             userName: analysis.info?.submittedBy || 'System User',
             userEmail: 'system@nicd.ac.za',
             projectId: studyId,
             projectTitle: projectData.title,
             submissionId: analysis.analysisId,
-            uploadedFiles: analysis.files?.map(f => f.fileName) || []
+            uploadedFiles: analysis.files?.map((f: any) => f.fileName) || []
           }));
           setActivityLog(activities);
         } catch (activityError) {
@@ -130,20 +131,27 @@ export function ProjectSettingsScreen() {
         description: data.description 
       } : undefined);
 
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['study', project.id] });
+
       displayToast('Project details updated successfully.');
     } catch (error) {
       displayToast('Failed to update project. Please try again.', 'error');
     }
   };
+
   const handleSavePolicy = async (policy: SharingPolicy) => {
     if (!project) return;
 
     try {
       await projectService.updateProject(project.id, {
-        sharingPolicy: policy
+        privacy: policy
       });
       
-      setProject(prev => prev ? { ...prev, sharingPolicy: policy } : undefined);
+      setProject(prev => prev ? { ...prev, privacy: policy } : undefined);
+      
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['study', project.id] });
       
       displayToast('Sharing policy updated successfully.');
       
@@ -157,7 +165,7 @@ export function ProjectSettingsScreen() {
   };
 
   if (error) return <ErrorMessage message={error} />;
-  if (!project) return null; // Don't show anything while loading
+  if (!project) return null;
 
   return (
     <div className="min-h-screen bg-neutral-50">

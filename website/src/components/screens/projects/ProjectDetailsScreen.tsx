@@ -4,16 +4,16 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
-import { studyService, type StudyResponse } from '@/services/studyService'
+import { projectService, type ProjectResponse } from '@/services/projectService'
 
-function mapStudyToForm(study: StudyResponse): ProjectDetailsForm {
+function mapProjectToForm(project: ProjectResponse): ProjectDetailsForm {
   return {
-    name: study.name || '',
-    description: study.description || '',
+    name: project.name || '',
+    description: project.description || '',
     status: 'active',
-    owner: study.organization || '',
-    pathogen: study.info?.pathogen || '',
-    sharingPolicy: study.info?.sharingPolicy || 'semi-private'
+    owner: project.organization || '',
+    pathogen: project.info?.pathogen || '',
+    privacy: project.privacy as 'public' | 'semi_private' | 'private' | undefined
   }
 }
 
@@ -26,26 +26,21 @@ export function ProjectDetailsScreen({ projectId }: ProjectDetailsScreenProps) {
 
   const query = useQuery({
     queryKey: ['study', projectId],
-    queryFn: async (): Promise<StudyResponse> => {
-      return await studyService.getStudy(projectId)
+    queryFn: async (): Promise<ProjectResponse> => {
+      return await projectService.getProject(projectId)
     },
     retry: 1
   })
 
   const saveMutation = useMutation({
     mutationFn: async (form: ProjectDetailsForm) => {
-      // Note: The SONG API doesn't have an update endpoint in the REST file
-      // We'd need to ask the backend team for a PUT/PATCH endpoint
-      // For now, we'll simulate success but log that this needs implementation
-      console.log('Would update study with data:', form)
-      
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      
-      // In real implementation, this would be:
-      // return await studyService.updateStudy(projectId, form)
-      
-      return query.data // Return existing data for now
+      return await projectService.updateProject(projectId, {
+        name: form.name,
+        description: form.description,
+        pathogen: form.pathogen,
+        region: form.owner,
+        privacy: form.privacy,
+      });
     },
     onSuccess: () => {
       toast.success('Project details saved')
@@ -60,7 +55,7 @@ export function ProjectDetailsScreen({ projectId }: ProjectDetailsScreenProps) {
 
   if (query.isLoading) return <SettingsSkeleton />
 
-  const initial = query.data ? mapStudyToForm(query.data) : undefined
+  const initial = query.data ? mapProjectToForm(query.data) : undefined
 
   return (
     <div className="space-y-4">

@@ -22,6 +22,8 @@ export interface NewUploadDialogProps {
     files?: FileList | null
     genomicFormat?: 'single' | 'multi'
     analysisId?: string
+    studyId?: string
+    error?: string
   }) => void
   submitting?: boolean
 }
@@ -95,7 +97,7 @@ export function NewUploadDialog({
     setError(null)
 
     try {
-      const result = await analysisService.uploadAnalysisWithFiles({
+      const result = await analysisService.submitAnalysisMetadata({
         studyId: projectId,
         name: name.trim(),
         files,
@@ -107,7 +109,6 @@ export function NewUploadDialog({
         },
       })
 
-      // FIRST: Update the parent table with new submission
       onSubmit?.({
         name: name.trim(),
         notes: notes.trim() || undefined,
@@ -115,39 +116,25 @@ export function NewUploadDialog({
         files,
         genomicFormat: genomicFormat as 'single' | 'multi',
         analysisId: result?.analysisId,
+        studyId: result?.studyId,
       })
 
-      // SECOND: Navigate to submission details page
-      if (result?.analysisId) {
-        navigate({
-          to: '/projects/$id/submission/$submissionId',
-          params: {
-            id: projectId,
-            submissionId: result.analysisId,
-          },
-        })
-      }
-
-      // THIRD: Close dialog (shorter delay since we're navigating away)
-      setTimeout(() => {
-        reset()
-        onOpenChange(false)
-      }, 100)
+      reset()
+      onOpenChange(false)
 
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Upload failed')
+      const errorMessage = error instanceof Error ? error.message : 'Upload failed'
+      setError(errorMessage)
 
-      // Even on error, update table to show failed uploads
       onSubmit?.({
         name: name.trim(),
         notes: notes.trim() || undefined,
         technology,
         files,
         genomicFormat: genomicFormat as 'single' | 'multi',
-        analysisId: 'failed',
+        error: errorMessage,
       })
 
-      // Reset to step 2 so user can retry
       setCurrentStep(2)
       setUploading(false)
       setProgress(0)

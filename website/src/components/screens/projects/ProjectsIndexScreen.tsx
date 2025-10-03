@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Search, Plus, FolderOpen, Database } from 'lucide-react'
+import { Search, Plus, FolderOpen } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/custom/EmptyState'
@@ -8,7 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { ProjectCard } from '@/components/custom/project/ProjectCard'
-import { studyService } from '@/services/studyService'
+import { projectService } from '@/services/projectService'
 
 type Organization = {
   id: string
@@ -25,7 +25,7 @@ type Project = {
   pathogen: string
   description: string
   organization: string
-  visibility: 'Public' | 'Semi-private' | 'Private'
+  privacy: 'Public' | 'Private' | 'Semi-private'
   hasViewerBadge?: boolean
   status?: string
   owner?: string
@@ -33,7 +33,7 @@ type Project = {
 }
 
 const fetchOrganization = async (): Promise<Organization> => {
-  const userInfo = await studyService.getUserInfo();
+  const userInfo = await projectService.getUserInfo();
   
   if (!userInfo || typeof userInfo !== 'object') {
     throw new Error('Invalid user information received from server');
@@ -72,28 +72,27 @@ const fetchOrganization = async (): Promise<Organization> => {
 }
 
 const fetchProjects = async (): Promise<Project[]> => {
-  const studies = await studyService.listAllStudies();
-  
-  return studies.map((study) => ({
-    id: study.studyId,
-    name: study.name,
-    pathogen: study.info?.pathogen || 'Unknown',
-    description: study.description,
-    organization: study.organization || 'Unknown',
-    visibility: mapPrivacyToVisibility(study.info?.sharingPolicy),
-    status: study.status || 'active',
-    owner: 'system.admin@agari.tech',
-    createdAt: study.createdAt
-  }));
-}
+  const projects = await projectService.listProjects();
 
-const mapPrivacyToVisibility = (privacy: string | undefined): 'Public' | 'Semi-private' | 'Private' => {
+  return projects.map((project: any) => ({
+    id: project.id,
+    name: project.name,
+    pathogen: project.info?.pathogen || 'Unknown',
+    description: project.description,
+    organization: project.organization || 'Unknown',
+    privacy: mapPrivacy(project.privacy),
+    status: project.status || 'active',
+    owner: 'system.admin@agari.tech',
+    createdAt: project.createdAt
+  }));
+};
+
+const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-private' => {
   if (!privacy) return 'Public';
   
   switch (privacy.toLowerCase()) {
     case 'private':
       return 'Private';
-    case 'semi-private':
     case 'semi_private':
       return 'Semi-private';
     case 'public':
@@ -111,7 +110,7 @@ export function ProjectsIndexScreen() {
   const queryClient = useQueryClient()
 
   const { data: projectsData, isLoading: projectsLoading, error: projectsError } = useQuery({
-    queryKey: ['studies'],
+    queryKey: ['projects'],
     queryFn: fetchProjects,
     retry: 2,
     staleTime: 5 * 60 * 1000,
@@ -127,28 +126,30 @@ export function ProjectsIndexScreen() {
   const createProjectMutation = useMutation({
     mutationFn: async (data: ProjectDetailsForm) => {
       if (!orgData) {
-        throw new Error('Cannot create study - organization information not available');
+        throw new Error('Cannot create project - organization information not available');
       }
       
-      const result = await studyService.createStudy({
+      const result = await projectService.createProject({
         name: data.name,
         description: data.description,
         pathogen: data.pathogen,
         region: 'South Africa',
-        sharingPolicy: data.sharingPolicy
+        privacy: data.privacy
       });
 
       return {
-        id: result.studyId,
+        id: result.id,
         name: result.name,
         pathogen: result.info?.pathogen || data.pathogen,
         description: result.description,
         organization: result.organization || orgData.name,
-        visibility: data.sharingPolicy as 'Public' | 'Semi-private' | 'Private'
+        privacy: mapPrivacy(result.privacy),
+        fullProjectData: result
       };
     },
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ['studies'] })
+      queryClient.setQueryData(['project', result.id], result.fullProjectData)
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
       setIsCreateDialogOpen(false)
       
       navigate({ 
@@ -157,7 +158,7 @@ export function ProjectsIndexScreen() {
       })
     },
     onError: (error) => {
-      console.error('Failed to create study:', error)
+      console.error('Failed to create project:', error)
     },
   })
 
@@ -300,7 +301,6 @@ export function ProjectsIndexScreen() {
 
   return (
     <div className="min-h-screen">
-      {/* Header Section */}
       <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
         <div className="container mx-auto px-4 sm:px-2 lg:px-8">
           <div className="py-6 flex justify-between items-center">
@@ -342,9 +342,7 @@ export function ProjectsIndexScreen() {
         </div>
       </div>
       
-      {/* Main Content */}
       <div className="container mx-auto p-4 sm:px-2 lg:p-8">
-        {/* Search Input */}
         {displayedProjects.length > 0 && (
           <div className="mb-6 relative w-full md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 z-10 pointer-events-none" />
@@ -357,12 +355,10 @@ export function ProjectsIndexScreen() {
           </div>
         )}
 
-        {/* Projects Grid */}
         {projectsLoading ? (
           <InlineLoading>Loading projects…</InlineLoading>
         ) : (
           <div>
-            {/* Pinned Projects */}
             {pinnedProjectsList.length > 0 && (
               <>
                 {renderProjectGrid(pinnedProjectsList)}
@@ -374,7 +370,6 @@ export function ProjectsIndexScreen() {
               </>
             )}
             
-            {/* Unpinned Projects */}
             {unpinnedProjectsList.length > 0 ? (
               renderProjectGrid(unpinnedProjectsList)
             ) : pinnedProjectsList.length === 0 ? (

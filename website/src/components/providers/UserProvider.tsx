@@ -45,7 +45,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem('user')
     
     // Redirect to login page or home
-    window.location.href = '/login'
+    window.location.href = '/'
     
   }
 

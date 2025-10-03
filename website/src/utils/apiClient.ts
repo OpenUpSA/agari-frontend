@@ -167,15 +167,14 @@ export const scoreApi = {
 };
 
 export const folioApi = {
-  // Project CRUD operations
   createProject: (data: any) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
   
   listProjects: () => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects`),
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`),
   
   getProject: (projectId: string) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`),
@@ -192,24 +191,91 @@ export const folioApi = {
     }),
   
   restoreProject: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/restore`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/restore/`, {
       method: 'POST',
     }),
   
-  // Project user management
   addUserToProject: (projectId: string, data: { user_id: string; role: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
   
   listProjectUsers: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/`),
   
   removeUserFromProject: (projectId: string, userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}/`, {
       method: 'DELETE',
     }),
+
+  listPathogens: async () => {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`);
+    const data = await response.json();
+    return data;
+  },
+
+  getPathogen: async (pathogenId: string) => {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/${pathogenId}`);
+    return response.json();
+  },
+
+  createPathogen: async (data: { name: string; scientific_name?: string; description?: string }) => {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    return response.json();
+  },
+
+  createStudy: (data: any) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  listStudies: () =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/`),
+
+  submitAnalysis: (studyId: string, data: any) => {
+    return makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/submit/${studyId}/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  getStudyAnalyses: (studyId: string) => {
+    return makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis`);
+  },
+
+  getAnalysis: (studyId: string, analysisId: string) => {
+    return makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}`);
+  },
+
+  publishStudyAnalysis: (studyId: string, analysisId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/publish/${analysisId}`, {
+      method: 'POST',
+    }),
+
+  unpublishStudyAnalysis: (studyId: string, analysisId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/unpublish/${analysisId}/`, {
+      method: 'POST',
+    }),
+
+  uploadAnalysisFile: (studyId: string, analysisId: string, fileData: any) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/upload`, {
+      method: 'POST',
+      body: JSON.stringify(fileData),
+    }),
+
+  uploadAnalysisFileWithFormData: (studyId: string, analysisId: string, formData: FormData) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/upload`, {
+      method: 'POST',
+      body: formData,
+    }),
+
+  getFileUploadUrl: (studyId: string, analysisId: string, fileId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/files/${fileId}/upload-url`),
 };
 
 export const arrangerApi = {

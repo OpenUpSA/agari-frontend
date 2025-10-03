@@ -1,7 +1,7 @@
 import React from 'react';
 import { Globe, Shield, ShieldHalf } from 'lucide-react';
 
-export type SharingPolicy = 'public' | 'semi-private' | 'private';
+export type SharingPolicy = 'public' | 'semi_private' | 'private';
 
 export interface SharingPolicySelectorProps {
   value: SharingPolicy;
@@ -16,7 +16,7 @@ const policyInfo = {
     title: 'Private',
     description: 'Only invited members can view metadata and download genomic sequences from this project.',
   },
-  'semi-private': {
+  'semi_private': {
     icon: ShieldHalf,
     title: 'Semi-private',
     description: 'Share only aggregated metadata to assist counties with pathogen surveillance. Only invited members can download metadata and genomic sequences from this project.',
