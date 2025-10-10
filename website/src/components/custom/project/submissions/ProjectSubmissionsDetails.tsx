@@ -144,16 +144,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     return mapped
   }, [analyses])
 
+  const hasUploadedFastaFiles = React.useMemo(() => {
+    const hasFasta = submission?.files?.some((file: any) => {
+      const isFastaType = file.fileType === 'FASTA' || file.fileName?.toLowerCase().includes('.fasta') || file.fileName?.toLowerCase().includes('.fa')
+      return isFastaType && file.objectId
+    }) || false
+    return hasFasta
+  }, [submission?.files])
+
   const validSamples = caseRows
   const samplesWithFasta = analyses.filter((record: any) => record.validated && record.fileMd5sum)
   
-  const hasAnyFastaFiles = submission?.files?.some((file: any) => 
-    file.fileType === 'FASTA' || file.fileName?.toLowerCase().includes('.fasta') || file.fileName?.toLowerCase().includes('.fa')
-  ) || false
-  
-  const samplesMissingFasta = hasAnyFastaFiles 
-    ? analyses.filter((record: any) => record.validated && !record.fileMd5sum)
-    : []
+  const samplesMissingFasta = hasUploadedFastaFiles 
+  ? analyses.filter((record: any) => record.validated && !record.fileMd5sum)
+  : []
   
   const displayableErrors: any[] = []
   const totalRecords = analyses.length
@@ -182,7 +186,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [submission, totalRecords, validSamples.length, currentUser])
 
   const isDraft = submission?.status === 'Draft'
-  const isPublishable = validSamples.length > 0
+  const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
   const canDelete = true
 
   const defaultTab = React.useMemo(() => {
@@ -258,7 +262,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           status: analysisData.analysisState === 'PUBLISHED' ? 'Published' : 'Draft',
           uploadDate: analysisData.createdAt || new Date().toISOString(),
           studyId: studyInfo?.study_id,
-          studyName: studyInfo?.name
+          studyName: studyInfo?.name,
+          files: analysisData.files || []
         }
         
         setSubmission(enrichedSubmission)
@@ -267,7 +272,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         const fastaFile = analysisData.files?.find((f: any) => f.fileType === 'FASTA')
         
         if (analysisData.samples && Array.isArray(analysisData.samples) && analysisData.samples.length > 0) {
-          console.log('🔍 Found', analysisData.samples.length, 'samples in analysis data')
           
           const records = analysisData.samples.map((sample: any, index: number) => ({
             isolate_id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
@@ -488,6 +492,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     document.body.removeChild(link)
   }
 
+  const getPublishButtonTooltip = () => {
+    if (!hasUploadedFastaFiles) return "FASTA files must be uploaded to storage before publishing"
+    if (!validSamples.length) return "No valid samples to publish"
+    return ""
+  }
+
   return (
     <>
       <div className="py-4 space-y-6">
@@ -556,7 +566,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 </DropdownMenuContent>
               </DropdownMenu>
               {isDraft ? (
-                <Button onClick={handlePublish} disabled={!isPublishable} className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2">
+                <Button 
+                  onClick={handlePublish} 
+                  disabled={!isPublishable}
+                  title={getPublishButtonTooltip()}
+                  className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
+                >
                   <Rocket className="mr-2 h-4 w-4" />
                   Publish {validSamples.length} of {totalRecords} isolates
                 </Button>
@@ -673,6 +688,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         open={isEditDialogOpen}
         onOpenChange={setIsEditDialogOpen}
         submissionName={submission.title}
+        projectId={projectId}
+        submissionId={submissionId}
+        studyId={studyData?.study_id || ''}
+        pathogenId={project?.info?.pathogenId}
+        technology={submission.info?.technology || 'Unknown'}
+        genomicFormat={submission.info?.genomicFormat || 'multi'}
         onSubmit={handleUploadSubmit}
         submitting={false}
       />

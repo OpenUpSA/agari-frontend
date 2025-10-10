@@ -69,34 +69,56 @@ class AnalysisService {
     return errors as Array<{ field: string; message: string }>;
   }
 
+  private async getExpectedOrganismForPathogen(pathogenId?: string): Promise<string | undefined> {
+    if (!pathogenId) return undefined
+    
+    try {
+      const pathogenData = await folioApi.getPathogen(pathogenId)
+      return pathogenData?.scientific_name
+    } catch (error) {
+      console.error('Failed to fetch pathogen:', error)
+      return undefined
+    }
+  }
+
+  private getSchemaForPathogen(pathogenId?: string): { name: string; version: number } {
+    const schemaMap: Record<string, string> = {
+      '1ca70feb-dbba-41bd-8cb4-6e52df18884e': 'mpox_schema',              // Mpox
+      '700590da-cebd-4f5b-89c2-ccf98ca60610': 'cholera_schema_v1',        // Cholera
+      'a7f89054-cbbb-4ab7-9476-696d25471fe0': 'klebsiella_schema',        // Klebsiella
+      'b1c447b8-b314-4994-9636-9345cf3e4aa8': 'sequencingRead',           // COVID-19 (no specific schema yet)
+      'd52a23e4-a58e-4928-8390-2b1f44e69fd4': 'sequencingRead',           // Malaria (no specific schema yet)
+    }
+    
+    return {
+      name: pathogenId ? (schemaMap[pathogenId] || 'sequencingRead') : 'sequencingRead',
+      version: 1
+    }
+  }
+
   async listAnalyses(studyId: string) {
     try {
-      const response = await songApi.getAnalyses(studyId);
+      const response = await songApi.getAnalyses(studyId, 'analysisStates=PUBLISHED,UNPUBLISHED');
+      
       if (response.ok) {
         const data = await response.json();
-        const analyses = Array.isArray(data) ? data : data.analyses || [];
-      
-        if (analyses.length === 0) {
-          try {
-            const folioResponse = await folioApi.getStudyAnalyses(studyId);
-            if (folioResponse.ok) {
-              const folioData = await folioResponse.json();
-              const folioAnalyses = Array.isArray(folioData) ? folioData : folioData.analyses || [];
-              return folioAnalyses;
-            }
-          } catch (folioError) {
-          }
-        }
-        
-        return analyses;
+        return Array.isArray(data) ? data : data.analyses || [];
       }
       
-      const folioResponse = await folioApi.getStudyAnalyses(studyId);
-      const folioData = await folioResponse.json();
-      const analyses = Array.isArray(folioData) ? folioData : folioData.analyses || [];
-      return analyses;
+      try {
+        const folioResponse = await folioApi.getStudyAnalyses(studyId);
+        if (folioResponse.ok) {
+          const folioData = await folioResponse.json();
+          return Array.isArray(folioData) ? folioData : folioData.analyses || [];
+        }
+      } catch (folioError) {
+        console.error('Folio fallback failed:', folioError);
+      }
+      
+      return [];
     } catch (error) {
-      throw error;
+      console.error('Failed to list analyses:', error);
+      return [];
     }
   }
 
@@ -245,84 +267,90 @@ class AnalysisService {
 
     onProgress?.(15, 'Calculating checksums...');
 
-const filesPayload: AnalysisFile[] = [];
-let metadataRecords: Record<string, any>[] = [];
+    const filesPayload: AnalysisFile[] = [];
+    let metadataRecords: Record<string, any>[] = [];
 
-for (let i = 0; i < data.files.length; i++) {
-  const file = data.files[i];
-  const hash = await this.calculateMD5(file);
-  
-  if (file.name.toLowerCase().endsWith('.tsv')) {
-    try {
-      metadataRecords = await this.parseTSVFile(file);
-      console.log('Parsed TSV metadata:', metadataRecords);
-    } catch (error) {
-      console.error('Failed to parse TSV:', error);
-      throw new Error(`Failed to parse TSV file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    for (let i = 0; i < data.files.length; i++) {
+      const file = data.files[i];
+      const hash = await this.calculateMD5(file);
+      
+      if (file.name.toLowerCase().endsWith('.tsv')) {
+        try {
+          metadataRecords = await this.parseTSVFile(file);
+        } catch (error) {
+          console.error('Failed to parse TSV:', error);
+          throw new Error(`Failed to parse TSV file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        }
+      }
+      
+      filesPayload.push({
+        fileName: file.name,
+        fileType: this.determineFileType(file.name),
+        fileSize: file.size,
+        fileAccess: 'open',
+        dataType: 'Sequencing Reads',
+        fileMd5sum: hash,
+      });
     }
-  }
-  
-  filesPayload.push({
-    fileName: file.name,
-    fileType: this.determineFileType(file.name),
-    fileSize: file.size,
-    fileAccess: 'open',
-    dataType: 'Sequencing Reads',
-    fileMd5sum: hash,
-  });
-}
 
-if (filesPayload.some(f => f.fileType === 'TSV') && metadataRecords.length === 0) {
-  throw new Error('TSV file was uploaded but contained no data rows');
-}
+    if (filesPayload.some(f => f.fileType === 'TSV') && metadataRecords.length === 0) {
+      throw new Error('TSV file was uploaded but contained no data rows');
+    }
 
-onProgress?.(40, 'Submitting metadata...');
+    onProgress?.(40, 'Submitting metadata...');
 
-const analysisPayload: any = {
-  studyId: data.studyId,
-  analysisType: { name: 'sequencingRead', version: 1 },
-  samples: [],
-  files: filesPayload,
-  experiment: { libraryStrategy: 'WGS', pairedEnd: false, aligned: false },
-  info: { submittedBy: data.name || 'web-upload', technology: data.technology, genomicFormat: data.genomicFormat },
-};
+    const schemaInfo = this.getSchemaForPathogen(project.info?.pathogenId);
 
-if (metadataRecords.length > 0) {
-  
-  const safeFields = [
-    'specimen_collector_sample_id', 'sample_collected_by', 'purpose_of_sampling',
-    'geo_loc_name_country', 'geo_loc_name_state_province_territory', 'sample_collection_date',
-    'organism', 'isolate_id', 'host_scientific_name', 'host_disease', 'sequenced_by',
-    'purpose_of_sequencing', 'sequencing_instrument', 'host_age', 'lineage_name',
-    'biospecimen', 'subject_sex'
-  ];
-  
-  analysisPayload.samples = metadataRecords.map((tsvData, index) => {
-    const sample: any = {
-      submitterSampleId: tsvData.isolate_id || tsvData.specimen_collector_sample_id || `sample_${index + 1}`,
-      sampleType: 'DNA'
+    if (!schemaInfo.name) {
+      throw new Error(`Failed to determine schema for pathogen ID: ${project.info?.pathogenId}. Schema name is required.`);
+    }
+
+    const analysisPayload: any = {
+      studyId: data.studyId,
+      analysisType: {
+        name: schemaInfo.name,
+        version: schemaInfo.version
+      },
+      samples: [],
+      files: filesPayload,
+      experiment: { libraryStrategy: 'WGS', pairedEnd: false, aligned: false },
+      info: { 
+        submittedBy: data.name || 'web-upload', 
+        technology: data.technology, 
+        genomicFormat: data.genomicFormat,
+        pathogenId: project.info?.pathogenId,
+        expectedOrganism: await this.getExpectedOrganismForPathogen(project.info?.pathogenId)
+      },
     };
 
-    safeFields.forEach(field => {
-      if (tsvData[field] !== undefined && tsvData[field] !== '') {
-        sample[field] = tsvData[field];
-      }
-    });
+    if (metadataRecords.length > 0) {
+      analysisPayload.samples = metadataRecords.map((tsvData, index) => {
+        const sample: any = {
+          submitterSampleId: tsvData.isolate_id || tsvData.specimen_collector_sample_id || `sample_${index + 1}`,
+          sampleType: 'DNA'
+        };
     
-    return sample;
-  });
-  
-  const firstRecord = metadataRecords[0];
-  safeFields.forEach(field => {
-    if (firstRecord[field] !== undefined && firstRecord[field] !== '') {
-      analysisPayload[field] = firstRecord[field];
+        Object.keys(tsvData).forEach(field => {
+          if (tsvData[field] !== undefined && tsvData[field] !== '') {
+            sample[field] = tsvData[field];
+          }
+        });
+        
+        return sample;
+      });
+      
+      const excludedFields = ['analysisType', 'studyId', 'files', 'experiment', 'info', 'samples'];
+      const firstRecord = metadataRecords[0];
+      Object.keys(firstRecord).forEach(field => {
+        if (!excludedFields.includes(field) && firstRecord[field] !== undefined && firstRecord[field] !== '') {
+          analysisPayload[field] = firstRecord[field];
+        }
+      });
+    } else {
+      console.warn('⚠️ No metadata records found! samples array will be empty');
     }
-  });
-  
-}
 
-    const submissionResponse = await songApi.submitAnalysis(data.studyId, analysisPayload);
-    
+    const submissionResponse = await folioApi.submitAnalysis(data.studyId, analysisPayload);
     if (submissionResponse.status === 409) {
       throw new Error(`This file has already been uploaded to this project. Duplicate files are not allowed.`);
     }

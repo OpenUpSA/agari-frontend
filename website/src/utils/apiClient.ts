@@ -78,8 +78,8 @@ export const songApi = {
       body: JSON.stringify(data),
     }),
   
-  getAnalyses: (studyId: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis`),
+  getAnalyses: (studyId: string, queryParams?: string) => 
+    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis${queryParams ? `?${queryParams}` : ''}`),
   
   getAnalysis: (studyId: string, analysisId: string) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/${analysisId}`),

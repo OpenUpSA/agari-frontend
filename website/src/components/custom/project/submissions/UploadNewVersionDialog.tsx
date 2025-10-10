@@ -1,15 +1,28 @@
 import * as React from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { DialogShell } from '@/components/custom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import { Spinner } from '@/components/custom/Spinner'
 import { FileText, Upload, Download, X, Ban } from 'lucide-react'
+import { analysisService, ValidationError } from '@/services/analysisService'
 
 export interface UploadNewVersionDialogProps {
   open: boolean
   onOpenChange: (v: boolean) => void
   submissionName: string
+  projectId: string
+  submissionId: string
+  studyId: string
+  pathogenId?: string
+  technology?: string
+  genomicFormat?: 'single' | 'multi'
   onSubmit?: (payload: {
     files?: FileList | null
+    analysisId?: string
+    studyId?: string
+    error?: string
   }) => void
   submitting?: boolean
 }
@@ -18,72 +31,144 @@ export function UploadNewVersionDialog({
   open,
   onOpenChange,
   submissionName,
+  projectId,
+  submissionId,
+  studyId,
+  pathogenId,
+  technology = 'Unknown',
+  genomicFormat = 'multi',
   onSubmit,
   submitting = false,
 }: UploadNewVersionDialogProps) {
+  const navigate = useNavigate()
   const [currentStep, setCurrentStep] = React.useState<'upload' | 'uploading'>('upload')
   const [files, setFiles] = React.useState<FileList | null>(null)
   const [progress, setProgress] = React.useState(0)
+  const [progressStep, setProgressStep] = React.useState('')
   const [isHoveringName, setIsHoveringName] = React.useState(false)
+  const [uploading, setUploading] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+
+  const hasFiles = React.useMemo(() => {
+    return files && files.length > 0
+  }, [files])
 
   const reset = () => {
     setCurrentStep('upload')
     setFiles(null)
     setProgress(0)
+    setProgressStep('')
+    setUploading(false)
+    setError(null)
   }
 
   const handleCancel = () => {
-    if (currentStep === 'uploading') return
+    if (uploading) return
     reset()
     onOpenChange(false)
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (!files || files.length === 0) {
+      return
+    }
+
     setCurrentStep('uploading')
-
+    setUploading(true)
     setProgress(0)
-    const interval = setInterval(() => {
-      setProgress(prev => {
-        const newProgress = prev + 10
-        if (newProgress >= 100) {
-          clearInterval(interval)
-          
-          onSubmit?.({ 
-            files
-          })
+    setError(null)
 
-          setTimeout(() => {
-            reset()
-            onOpenChange(false)
-          }, 500)
-          
-          return 100
-        }
-        return newProgress
+    try {
+      // Create a new submission with updated name
+      const timestamp = new Date().toLocaleString('en-US', { 
+        month: 'short', 
+        day: 'numeric', 
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
       })
-    }, 200)
+      const newName = `${submissionName} (Updated ${timestamp})`
+
+      const result = await analysisService.submitAnalysisMetadata({
+        studyId: projectId,
+        name: newName,
+        files,
+        technology: technology || 'Unknown',
+        genomicFormat: genomicFormat || 'multi',
+        onProgress: (progressValue: number, step: string) => {
+          setProgress(progressValue)
+          setProgressStep(step)
+        },
+      })
+
+      if (result.analysisId && result.studyId) {
+        onSubmit?.({
+          files,
+          analysisId: result.analysisId,
+          studyId: result.studyId,
+        })
+        
+        navigate({
+          to: '/projects/$id/submission/$submissionId',
+          params: {
+            id: projectId,
+            submissionId: result.analysisId
+          },
+          search: {
+            studyId: result.studyId
+          }
+        })
+        
+        onOpenChange(false)
+        reset()
+        return
+      }
+      
+      onOpenChange(false)
+      reset()
+      navigate({
+        to: '/projects/$id/submissions',
+        params: { id: projectId }
+      })
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Upload failed'
+      console.error('Upload error:', error)
+      
+      setError(errorMessage)
+      
+      onSubmit?.({
+        files,
+        error: errorMessage,
+      })
+      
+      setCurrentStep('upload')
+      setUploading(false)
+      setProgress(0)
+      setProgressStep('')
+    }
   }
 
   return (
     <DialogShell
       open={open}
       onOpenChange={(v) => currentStep !== 'uploading' && onOpenChange(v)}
-      title={currentStep === 'uploading' ? 'Uploading New Version' : 'Upload New Version'}
+      title={currentStep === 'uploading' ? 'Adding Files' : 'Add Files to Submission'}
       busy={submitting}
       maxWidthClassName="sm:max-w-3xl"
       footer={
         currentStep === 'uploading' ? null : (
           <>
-            <Button variant="outline" onClick={handleCancel} disabled={submitting}>
+            <Button variant="outline" onClick={handleCancel} disabled={submitting || uploading}>
               Cancel
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={!files || files.length === 0 || submitting}
+              disabled={!files || files.length === 0 || submitting || uploading}
               className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
             >
               <Upload className="h-4 w-4" />
-              {submitting ? 'Uploading…' : 'Save Changes'}
+              {submitting || uploading ? 'Uploading…' : 'Add Files'}
             </Button>
           </>
         )
@@ -93,6 +178,14 @@ export function UploadNewVersionDialog({
         <div className="space-y-6 pb-6">
           {currentStep !== 'uploading' && (
             <div className="py-4 space-y-6">
+              {error && (
+                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-4">
+                  <h4 className="text-sm font-semibold text-red-800 dark:text-red-400 mb-2">
+                    Error
+                  </h4>
+                  <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                </div>
+              )}
               <div className="space-y-6 pt-6">
                 <div className="space-y-2">
                   <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
@@ -306,28 +399,15 @@ export function UploadNewVersionDialog({
           )}
 
           {currentStep === 'uploading' && (
-            <div className="px-6 py-8">
-              {/* Spinner */}
-              <div className="flex justify-center mb-6">
-                <div className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-gray-900 dark:border-t-gray-100 rounded-full animate-spin"></div>
-              </div>
-
-              {/* Progress Text */}
-              <div className="text-center mb-6">
-                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">
-                  Uploading new version...
-                </h3>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Please wait while your files are being processed.
-                </p>
-              </div>
-
-              {/* Progress Bar */}
-              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                <div 
-                  className="bg-green-600 h-2 rounded-full transition-all duration-300 ease-out"
-                  style={{ width: `${progress}%` }}
-                ></div>
+            <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-center py-12">
+              <Spinner className="h-12 w-12 mb-6" color="secondary" />
+              <h3 className="text-xl font-semibold mb-3">Adding files to submission...</h3>
+              <p className="text-gray-500 dark:text-gray-400 mb-8">
+                Please wait while your files are being uploaded.
+              </p>
+              <div className="w-full max-w-sm space-y-2">
+                <Progress value={progress} className="h-2" />
+                <p className="text-xs text-gray-500 dark:text-gray-400">{progressStep}</p>
               </div>
             </div>
           )}

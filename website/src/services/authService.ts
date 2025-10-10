@@ -26,12 +26,19 @@ class AuthService {
     clientSecret: 'VDyLEjGR3xDQvoQlrHq5AB6OwbW0Refc',
   };
   
-private getRedirectUri(): string {
-  if (typeof window === 'undefined') {
-    return 'http://localhost:3000/';
+  /**
+   * Get the redirect URI based on the current environment
+   * Must match exactly what's configured in Keycloak (no trailing slash)
+   */
+  private getRedirectUri(): string {
+    if (typeof window === 'undefined') {
+      return 'http://localhost:3000';
+    }
+    
+    // - http://localhost:3000
+    // - https://agari.openup.org.za
+    return window.location.origin;
   }
-  return window.location.origin + '/';
-}
 
   // ---------- Safe storage helpers ----------
   private safeGetItem(key: string): string | null {
@@ -188,7 +195,6 @@ private getRedirectUri(): string {
         throw new Error(error.error_description || 'Authentication failed');
       }
       
-      // Store token
       this.setToken(data);
 
       return data;
@@ -201,7 +207,32 @@ private getRedirectUri(): string {
   }
 
   async logout(): Promise<void> {
-    // Simple client-side logout - clear local tokens
+    const refreshToken = this.safeGetItem(this.refreshTokenKey);
+    
+    if (refreshToken) {
+      try {
+        const logoutUrl = 'https://keycloak-ilifu.openup.org.za/realms/agari/protocol/openid-connect/logout';
+        
+        const formData = new URLSearchParams({
+          client_id: this.keycloakConfig.clientId,
+          client_secret: this.keycloakConfig.clientSecret,
+          refresh_token: refreshToken
+        });
+
+        await fetch(logoutUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: formData
+        });
+        
+      } catch (error) {
+        console.warn('Keycloak logout failed, clearing local tokens anyway:', error);
+      }
+    }
+    
+    // Always clear local tokens
     this.clearToken();
   }
 

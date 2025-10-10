@@ -455,10 +455,13 @@ class ProjectService {
   }): Promise<any> {
     try {
       const proposedStudyId = this.generateStudyId(projectId);
+
+      const project = await this.getProject(projectId);
       
       const response = await folioApi.createStudy({
         studyId: proposedStudyId,
         projectId: projectId,
+        pathogenId: project.info?.pathogenId,
         name: studyData.name,
         description: studyData.description,
         study_type: 'genomics'

@@ -33,8 +33,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     queryKey: ['project', projectId, 'analyses'],
     queryFn: async (): Promise<SubmissionRow[]> => {
       try {
-        const currentData = qc.getQueryData(['project', projectId, 'analyses']) as SubmissionRow[] || []
-        
         const studies = await projectService.listStudiesForProject(projectId)
 
         const allAnalyses: any[] = []
@@ -69,32 +67,11 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
           }
         }) as SubmissionRow[]
         
-        const persistentSubmissions = JSON.parse(sessionStorage.getItem(`persistent_${projectId}`) || '{}')
-        const persistentSubmissionsList = Object.values(persistentSubmissions) as SubmissionRow[]
+        return fetchedSubmissions;
         
-        const optimisticSubmissions = currentData.filter(current => 
-          !fetchedSubmissions.some(fetched => fetched.id === current.id)
-        )
-        
-  
-        const allSources = [...persistentSubmissionsList, ...optimisticSubmissions, ...fetchedSubmissions]
-        const uniqueSubmissions = allSources.reduce((acc, current) => {
-          const existingIndex = acc.findIndex(item => item.id === current.id)
-          if (existingIndex >= 0) {
-            if (fetchedSubmissions.some(f => f.id === current.id)) {
-              acc[existingIndex] = current
-            }
-          } else {
-            acc.push(current)
-          }
-          return acc
-        }, [] as SubmissionRow[])
-        
-        return uniqueSubmissions
       } catch (error) {
         console.error('[Submissions] Failed to fetch analyses:', error)
-        const currentData = qc.getQueryData(['project', projectId, 'analyses']) as SubmissionRow[] || []
-        return currentData
+        return []
       }
     },
     staleTime: 30000,
