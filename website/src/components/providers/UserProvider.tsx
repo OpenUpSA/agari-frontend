@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import React, { createContext, useContext, useMemo, useState, useCallback, type ReactNode } from 'react'
+import { authService } from '@/services/authService'
 
 type Role = 'Owner' | 'Admin' | 'Member' | 'Viewer'
 type RoleType = 'all_projects' | 'project'
@@ -14,7 +15,7 @@ export interface User {
 interface UserContextValue {
   currentUser: User | null
   isAuthenticated: boolean
-  logout: () => void
+  logout: () => Promise<void>
 }
 
 const UserContext = createContext<UserContextValue | null>(null)
@@ -30,24 +31,17 @@ export function UserProvider({ children }: { children: ReactNode }) {
   
   const [isAuthenticated, setIsAuthenticated] = useState(true)
 
-  const logout = () => {
-    setUser(null)
-    setIsAuthenticated(false)
-    
-    // Clear any stored authentication tokens
-    localStorage.removeItem('authToken')
-    localStorage.removeItem('refreshToken')
-    sessionStorage.removeItem('authToken')
-    sessionStorage.removeItem('refreshToken')
-    
-    // Clear any other auth-related data
+  const logout = useCallback(async () => {
+    try {
+      await authService.logout()
+    } catch (error) {
+    }
     localStorage.removeItem('user')
     sessionStorage.removeItem('user')
     
     // Redirect to login page or home
-    window.location.href = '/login'
-    
-  }
+    window.location.href = '/'
+  }, [])
 
   const value = useMemo(
     () => ({
@@ -55,7 +49,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       isAuthenticated,
       logout,
     }),
-    [user, isAuthenticated],
+    [user, isAuthenticated, logout],
   )
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>

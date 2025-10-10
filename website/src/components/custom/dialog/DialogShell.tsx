@@ -32,7 +32,7 @@ export function DialogShell({
       <DialogContent className={cn(maxWidthClassName, className)} showCloseButton={showCloseButton}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
+          <DialogDescription>{description || ""}</DialogDescription>
         </DialogHeader>
         <div className="flex-1 min-h-0">{children}</div>
         {footer ? (

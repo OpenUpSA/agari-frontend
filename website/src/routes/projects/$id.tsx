@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { ProjectTabs } from '@/components/custom/project/ProjectTabs'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
-import { studyService, type StudyResponse } from '@/services/studyService'
+import { projectService, type ProjectResponse } from '@/services/projectService'
 
 function ProjectLayout() {
   const { id } = useParams({ from: '/projects/$id' })
@@ -14,8 +14,8 @@ function ProjectLayout() {
 
   const query = useQuery({
     queryKey: ['study', id],
-    queryFn: async (): Promise<StudyResponse> => {
-      return await studyService.getStudy(id)
+    queryFn: async (): Promise<ProjectResponse> => {
+      return await projectService.getProject(id)
     },
     retry: 1
   })
@@ -35,14 +35,27 @@ function ProjectLayout() {
       <div className="min-h-screen bg-neutral-50">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="text-center py-12">
-            <p className="text-red-500">Error loading project. Please try again.</p>
+            <p className="text-red-500">Unable to load project</p>
+            <p className="text-gray-500 mt-2">This project may not exist or you don't have permission to view it.</p>
           </div>
         </div>
       </div>
     )
   }
 
-  const project = query.data!
+  if (!query.data) {
+    return (
+      <div className="min-h-screen bg-neutral-50">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="text-center py-12">
+            <p className="text-gray-500">No project data available.</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const project = query.data
 
   return (
     <div className="min-h-screen bg-neutral-50">

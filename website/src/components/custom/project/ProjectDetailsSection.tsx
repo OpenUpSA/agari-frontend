@@ -24,6 +24,7 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   onDeleteProject
 }) => {
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
+  const [viewInDialog, setViewInDialog] = useState<'edit' | 'delete'>('edit');
   const [tempTitle, setTempTitle] = useState(project?.title || '');
   const [tempDescription, setTempDescription] = useState(project?.description || '');
 
@@ -37,6 +38,7 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   const handleOpenDetailsDialog = () => {
     setTempTitle(project?.title || '');
     setTempDescription(project?.description || '');
+    setViewInDialog('edit');
     setIsDetailsDialogOpen(true);
   };
 
@@ -52,6 +54,10 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   };
 
   const handleDelete = () => {
+    setViewInDialog('delete');
+  };
+
+  const handleDeleteProject = () => {
     onDeleteProject?.();
     setIsDetailsDialogOpen(false);
   };
@@ -96,6 +102,8 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
 
       <Dialog open={isDetailsDialogOpen} onOpenChange={setIsDetailsDialogOpen}>
         <DialogContent className="sm:max-w-lg">
+          {viewInDialog === 'edit' ? (
+            <>
           <DialogHeader>
             <DialogTitle>Edit Project Details</DialogTitle>
             <DialogDescription>
@@ -148,6 +156,25 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
               </Button>
             </div>
           </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle className="text-lg font-semibold leading-none tracking-tight">Delete "{project?.title}"?</DialogTitle>
+              <DialogDescription className="text-sm text-gray-500 dark:text-gray-400">
+                This will permanently delete the project, including all its submissions and member access settings. This action cannot be reversed.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => setViewInDialog('edit')}>
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" onClick={handleDeleteProject}>
+                Confirm Delete
+              </Button>
+            </DialogFooter>
+          </>
+        )}
         </DialogContent>
       </Dialog>
     </>

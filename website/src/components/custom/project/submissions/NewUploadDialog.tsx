@@ -8,13 +8,16 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/custom/Spinner'
 import { FileText, Upload, Download, X, Files, File } from 'lucide-react'
-import { analysisService } from '@/services/analysisService'
 import { authService } from '@/services/authService'
+import { folioApi } from '@/utils/apiClient'
+import { useQuery } from '@tanstack/react-query'
+import { analysisService, ValidationError } from '@/services/analysisService'
 
 export interface NewUploadDialogProps {
   open: boolean
   onOpenChange: (v: boolean) => void
   projectId: string
+  pathogenId?: string
   onSubmit?: (payload: {
     name: string
     notes?: string
@@ -22,6 +25,8 @@ export interface NewUploadDialogProps {
     files?: FileList | null
     genomicFormat?: 'single' | 'multi'
     analysisId?: string
+    studyId?: string
+    error?: string
   }) => void
   submitting?: boolean
 }
@@ -47,6 +52,7 @@ export function NewUploadDialog({
   open,
   onOpenChange,
   projectId,
+  pathogenId,
   onSubmit,
   submitting = false,
 }: NewUploadDialogProps) {
@@ -61,7 +67,36 @@ export function NewUploadDialog({
   const [progressStep, setProgressStep] = React.useState('')
   const [uploading, setUploading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  
+  const { data: pathogens } = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: () => folioApi.listPathogens(),
+    enabled: open && !!pathogenId,
+  })
+  
+  const pathogenName = pathogens?.find((p: any) => p.id === pathogenId)?.name
+  
+  const getTemplateForPathogen = (name: string | undefined) => {
+    if (!name) return null
+    
+    const filename = name.toLowerCase().replace(/\s+/g, '_')
+    
+    return {
+      url: `/templates/${filename}_metadata_template.tsv`,
+      filename: `${filename}_metadata_template.tsv`
+    }
+  }
+  
+  const template = getTemplateForPathogen(pathogenName)
+  
+  const templateUrl = template?.url
+  const templateFilename = template?.filename
 
+  const hasTsvFile = React.useMemo(() => {
+    if (!files) return false
+    return Array.from(files).some(file => file.name.toLowerCase().endsWith('.tsv'))
+  }, [files])
+  
   const reset = () => {
     setCurrentStep(1)
     setGenomicFormat('')
@@ -85,17 +120,16 @@ export function NewUploadDialog({
   const handleBack = () => setCurrentStep(1)
 
   const handleSubmit = async () => {
-    if (!name.trim() || !genomicFormat || !files || files.length === 0) {
+    if (!name.trim() || !genomicFormat || !files || files.length === 0 || !hasTsvFile) {
       return
     }
 
     setCurrentStep('uploading')
     setUploading(true)
     setProgress(0)
-    setError(null)
-
+  
     try {
-      const result = await analysisService.uploadAnalysisWithFiles({
+      const result = await analysisService.submitAnalysisMetadata({
         studyId: projectId,
         name: name.trim(),
         files,
@@ -106,48 +140,72 @@ export function NewUploadDialog({
           setProgressStep(step)
         },
       })
-
-      // FIRST: Update the parent table with new submission
-      onSubmit?.({
-        name: name.trim(),
-        notes: notes.trim() || undefined,
-        technology,
-        files,
-        genomicFormat: genomicFormat as 'single' | 'multi',
-        analysisId: result?.analysisId,
-      })
-
-      // SECOND: Navigate to submission details page
-      if (result?.analysisId) {
+  
+      if (result.analysisId && result.studyId) {
+        onSubmit?.({
+          name: name.trim(),
+          notes: notes.trim() || undefined,
+          technology,
+          files,
+          genomicFormat: genomicFormat as 'single' | 'multi',
+          analysisId: result.analysisId,
+          studyId: result.studyId,
+        })
+        
         navigate({
           to: '/projects/$id/submission/$submissionId',
           params: {
             id: projectId,
-            submissionId: result.analysisId,
+            submissionId: result.analysisId
           },
+          search: {
+            studyId: result.studyId
+          }
+        })
+        
+        onOpenChange(false)
+        reset()
+        return
+      }
+      
+      onOpenChange(false)
+      reset()
+      navigate({
+        to: '/projects/$id/submissions',
+        params: { id: projectId }
+      })
+  
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        console.error('Validation errors:', error.fieldErrors)
+        
+        onSubmit?.({
+          name: name.trim(),
+          notes: notes.trim() || undefined,
+          technology,
+          files,
+          genomicFormat: genomicFormat as 'single' | 'multi',
+        })
+      } else {
+        const errorMessage = error instanceof Error ? error.message : 'Upload failed'
+        console.error('Upload error:', error)
+        
+        if (errorMessage.toLowerCase().includes('duplicate')) {
+          setError(errorMessage)
+        } else {
+          setError(errorMessage)
+        }
+        
+        onSubmit?.({
+          name: name.trim(),
+          notes: notes.trim() || undefined,
+          technology,
+          files,
+          genomicFormat: genomicFormat as 'single' | 'multi',
+          error: errorMessage,
         })
       }
-
-      // THIRD: Close dialog (shorter delay since we're navigating away)
-      setTimeout(() => {
-        reset()
-        onOpenChange(false)
-      }, 100)
-
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Upload failed')
-
-      // Even on error, update table to show failed uploads
-      onSubmit?.({
-        name: name.trim(),
-        notes: notes.trim() || undefined,
-        technology,
-        files,
-        genomicFormat: genomicFormat as 'single' | 'multi',
-        analysisId: 'failed',
-      })
-
-      // Reset to step 2 so user can retry
+    
       setCurrentStep(2)
       setUploading(false)
       setProgress(0)
@@ -187,7 +245,7 @@ export function NewUploadDialog({
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={!name.trim() || !files || files.length === 0 || submitting || uploading}
+                  disabled={!name.trim() || !files || files.length === 0 || !hasTsvFile || submitting || uploading}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
@@ -248,15 +306,16 @@ export function NewUploadDialog({
                   </div>
                 </div>
               )}
-
               {currentStep === 2 && (
                 <div className="space-y-6 pt-6">
-                  {error && (
-                    <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-3">
-                      <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-                    </div>
-                  )}
-
+                {error && (
+                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-4">
+                  <h4 className="text-sm font-semibold text-red-800 dark:text-red-400 mb-2">
+                    Error
+                  </h4>
+                  <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                </div>
+              )}
                   <div className="space-y-2">
                     <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70" htmlFor="submission-title">
                       Title
@@ -280,8 +339,8 @@ export function NewUploadDialog({
                       </p>
                     </div>
                     <a
-                      href="#"
-                      download="AGARI_Metadata_Template.xlsx"
+                      href={templateUrl}
+                      download={templateFilename}
                       className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:border-gray-800 dark:bg-slate-900 dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-50 h-9 rounded-md px-3"
                     >
                       <Download className="mr-2 h-4 w-4" />
@@ -362,7 +421,7 @@ export function NewUploadDialog({
                           Drag & drop files or click to browse
                         </p>
                         <p className="text-xs mt-1">
-                          Upload one or more FASTA files plus optional TSV metadata file.
+                          Supports .tsv for metadata and .fasta/.fa for sequences.
                         </p>
                       </div>
                     </div>

@@ -75,32 +75,32 @@ export function SharingPolicySelector({
 }
 
 interface SharingPolicySectionProps {
-  sharingPolicy?: SharingPolicy;
-  onSharingPolicyChange?: (policy: SharingPolicy) => void;
+  privacy?: SharingPolicy;
+  onPrivacyChange?: (policy: SharingPolicy) => void;
 }
 
 export const SharingPolicySection: React.FC<SharingPolicySectionProps> = ({
-  sharingPolicy = 'semi-private',
-  onSharingPolicyChange
+  privacy,
+  onPrivacyChange
 }) => {
   const [isPolicyDialogOpen, setIsPolicyDialogOpen] = useState(false);
-  const [tempPolicy, setTempPolicy] = useState<SharingPolicy>(sharingPolicy);
+  const [tempPolicy, setTempPolicy] = useState<SharingPolicy>(privacy || 'semi-private');
 
-  const currentPolicyInfo = policyInfo[sharingPolicy];
+  const currentPolicyInfo = policyInfo[privacy || 'semi-private'];
   const CurrentIcon = currentPolicyInfo.icon;
 
   const handleOpenPolicyDialog = () => {
-    setTempPolicy(sharingPolicy);
+    setTempPolicy(privacy || 'semi-private');
     setIsPolicyDialogOpen(true);
   };
 
   const handleSavePolicy = () => {
-    onSharingPolicyChange?.(tempPolicy);
+    onPrivacyChange?.(tempPolicy);
     setIsPolicyDialogOpen(false);
   };
 
   const handleCancel = () => {
-    setTempPolicy(sharingPolicy);
+    setTempPolicy(privacy || 'semi-private');
     setIsPolicyDialogOpen(false);
   };
 

@@ -4,14 +4,17 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
-import { SectionHeader } from '@/components/custom/SectionHeader'
-import { LabeledField } from '@/components/custom/forms/LabeledField'
-import { FormActions } from '@/components/custom/FormActions'
 import { useFormState } from '@/hooks/useFormState'
-import { Globe, Shield, ShieldHalf } from 'lucide-react'
 import { SharingPolicySelector } from './SharingPolicySection'
+import { useQuery } from '@tanstack/react-query'
+import { folioApi } from '@/utils/apiClient'
 
-const pathogens = ['Cholera', 'COVID-19', 'Malaria', 'Klebsiella Pneumoniae', 'Mpox']
+interface Pathogen {
+  id: string
+  name: string
+  scientific_name?: string
+  description?: string
+}
 
 export type ProjectDetailsForm = {
   name: string
@@ -19,7 +22,7 @@ export type ProjectDetailsForm = {
   status: 'draft' | 'active' | 'archived'
   owner: string
   pathogen: string
-  sharingPolicy: 'public' | 'semi-private' | 'private'
+  privacy: 'public' | 'semi-private' | 'private' | undefined
 }
 
 export interface ProjectDetailsPanelProps {
@@ -37,7 +40,7 @@ const defaultForm: ProjectDetailsForm = {
   status: 'draft',
   owner: '',
   pathogen: '',
-  sharingPolicy: 'semi-private',
+  privacy: 'semi-private',
 }
 
 const ProgressBar: React.FC<{ currentStep: number }> = ({ currentStep }) => {
@@ -63,6 +66,13 @@ export function ProjectDetailsPanel({
     { resyncOnInitialChange: true }
   )
 
+  const { data: pathogens = [], isLoading: pathogensLoading } = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: () => folioApi.listPathogens(),
+  })
+  
+  
+
   const handleCancel = () => {
     if (saving) return
     reset()
@@ -75,6 +85,7 @@ export function ProjectDetailsPanel({
   const handleCreateProject = () => onSave(form)
 
   const isStep1Valid = form.name.trim() !== '' && form.pathogen !== ''
+  const isStep2Valid = true
 
   return (
     <DialogShell
@@ -106,7 +117,7 @@ export function ProjectDetailsPanel({
           ) : (
             <Button
               onClick={handleCreateProject}
-              disabled={saving}
+              disabled={saving || !isStep2Valid}
               className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white"
             >
               {saving ? 'Creating…' : 'Create Project'}
@@ -146,17 +157,23 @@ export function ProjectDetailsPanel({
                   onValueChange={(value) => {
                     onChange({ pathogen: value })
                   }}
-                  disabled={saving}
+                  disabled={saving || pathogensLoading}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select a pathogen" />
+                    <SelectValue placeholder={pathogensLoading ? "Loading pathogens..." : "Select a pathogen"} />
                   </SelectTrigger>
                   <SelectContent className="z-[9999]" side="bottom" align="start">
-                    {pathogens.map(pathogen => (
-                      <SelectItem key={pathogen} value={pathogen}>
-                        {pathogen}
-                      </SelectItem>
-                    ))}
+                    {pathogensLoading ? (
+                      <SelectItem value="loading" disabled>Loading...</SelectItem>
+                    ) : pathogens.length === 0 ? (
+                      <SelectItem value="empty" disabled>No pathogens available</SelectItem>
+                    ) : (
+                      pathogens.map((pathogen: Pathogen) => (
+                        <SelectItem key={pathogen.id} value={pathogen.id}>
+                          {pathogen.name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -185,8 +202,8 @@ export function ProjectDetailsPanel({
             </div>
             
             <SharingPolicySelector
-              value={form.sharingPolicy}
-              onChange={(policy) => onChange({ sharingPolicy: policy })}
+              value={form.privacy ?? 'semi-private'}
+              onChange={(policy) => onChange({ privacy: policy })}
               disabled={saving}
               showRecommended={true}
             />

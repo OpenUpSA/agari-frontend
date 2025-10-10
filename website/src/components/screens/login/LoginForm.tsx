@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Mail } from "lucide-react";
+import { authService } from "@/services/authService";
 
 interface LoginFormProps {
   onSuccess: (username: string) => void;
@@ -9,11 +11,54 @@ interface LoginFormProps {
 
 export function LoginForm({ onSuccess }: LoginFormProps) {
   const [username, setUsername] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'magic_link_url' && e.newValue) {
+        const url = e.newValue;
+        localStorage.removeItem('magic_link_url');
+        localStorage.removeItem('magic_link_waiting');
+
+        window.location.href = url;
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  const mutation = useMutation({
+    mutationFn: async (email: string) => {
+      localStorage.setItem('magic_link_waiting', 'true');
+      localStorage.setItem('magic_link_waiting_timestamp', Date.now().toString());
+      
+      setError(null);
+      onSuccess(email);
+      
+      try {
+        const result = await authService.requestMagicLink(email, true);
+        return email;
+      } catch (error) {
+
+        console.error('Magic link request error:', error);
+        localStorage.removeItem('magic_link_waiting');
+        throw error;
+      }
+    },
+    onSuccess: (email: string) => {
+    },
+    onError: (error: Error) => {
+      console.error('Magic link request error:', error);
+      localStorage.removeItem('magic_link_waiting');
+    },
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (username.trim()) {
-      onSuccess(username.trim());
+      setError(null);
+      mutation.mutate(username.trim());
     }
   };
 
@@ -29,22 +74,30 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
             placeholder="Email"
             className="pl-10 h-12 bg-gray-50 border-gray-200"
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              if (error) setError(null);
+            }}
             autoComplete="email"
             autoFocus
+            disabled={mutation.isPending}
           />
         </div>
+
+        {error && (
+          <div className="text-sm text-red-600">
+            {error}
+          </div>
+        )}
 
         <Button 
           type="submit"
           className="w-full h-10 bg-green-800 hover:bg-green-800/90 text-gray-50 font-medium"
-          disabled={!isValid}
+          disabled={!isValid || mutation.isPending}
         >
-          Continue
+          {mutation.isPending ? "Sending link..." : "Continue"}
         </Button>
       </form>
-
-
     </div>
   );
 }

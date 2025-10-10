@@ -8,7 +8,7 @@ type Project = {
   pathogen: string
   description: string
   organization: string
-  visibility: 'Public' | 'Semi-private' | 'Private'
+  privacy: 'Public' | 'Semi-private' | 'Private'
   hasViewerBadge?: boolean
   status?: string
   owner?: string
@@ -22,8 +22,8 @@ interface ProjectCardProps {
 }
 
 export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onTogglePin }) => {
-  const getVisibilityIcon = (visibility: string) => {
-    switch (visibility) {
+  const getPrivacyIcon = (privacy: string) => {
+    switch (privacy) {
       case 'Public':
         return <Globe className="h-3.5 w-3.5" />
       case 'Private':
@@ -35,8 +35,8 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onT
     }
   }
 
-  const getVisibilityColors = (visibility: string) => {
-    switch (visibility) {
+  const getPrivacyColors = (privacy: string) => {
+    switch (privacy) {
       case 'Public':
         return 'text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50'
       case 'Private':
@@ -103,9 +103,9 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onT
             </span>
           </div>
           
-          <div className={`text-xs font-medium px-2 py-1 rounded-lg inline-flex items-center gap-1.5 ${getVisibilityColors(project.visibility)}`}>
-            {getVisibilityIcon(project.visibility)}
-            <span className="hidden sm:inline">{project.visibility}</span>
+          <div className={`text-xs font-medium px-2 py-1 rounded-lg inline-flex items-center gap-1.5 ${getPrivacyColors(project.privacy)}`}>
+            {getPrivacyIcon(project.privacy)}
+            <span className="hidden sm:inline">{project.privacy}</span>
           </div>
         </div>
       </div>

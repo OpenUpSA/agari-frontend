@@ -5,8 +5,8 @@ import { ProjectSubmissionsPanel, type SubmissionRow } from '@/components/custom
 import { ViewSubmissionDataDialog } from '@/components/custom/project/submissions/ViewSubmissionDataDialog'
 import { DownloadDetailsDialog } from '@/components/custom/project/submissions/DownloadDetailsDialog'
 import { PublishedDetailsDialog } from '@/components/custom/project/submissions/PublishedDetailsDialog'
-import { studyService } from '@/services/studyService'
-import { analysisService } from '@/services/analysisService'
+import { projectService } from '@/services/projectService'
+import { useUser } from '@/components/providers/UserProvider'
 
 export interface ProjectSubmissionsScreenProps {
   projectId: string
@@ -15,14 +15,13 @@ export interface ProjectSubmissionsScreenProps {
 export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreenProps) {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const { currentUser } = useUser()
   
-  // State for dialogs
   const [viewOpen, setViewOpen] = React.useState(false)
   const [downloadOpen, setDownloadOpen] = React.useState(false)
   const [publishedOpen, setPublishedOpen] = React.useState(false)
   const [selected, setSelected] = React.useState<string | null>(null)
   
-  // Data for dialogs
   const [viewLoading, setViewLoading] = React.useState(false)
   const [viewData, setViewData] = React.useState<any | null>(null)
   const [downloadLoading, setDownloadLoading] = React.useState(false)
@@ -30,86 +29,112 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   const [publishedLoading, setPublishedLoading] = React.useState(false)
   const [publishedData, setPublishedData] = React.useState<any | null>(null)
 
-  // Fetch submissions
   const submissionsQuery = useQuery({
-    queryKey: ['study', projectId, 'analyses'],
+    queryKey: ['project', projectId, 'analyses'],
     queryFn: async (): Promise<SubmissionRow[]> => {
       try {
-        const analyses = await studyService.getStudyAnalyses(projectId)
+        const studies = await projectService.listStudiesForProject(projectId)
+
+        const allAnalyses: any[] = []
+        for (const study of studies) {
+          try {
+            const analyses = await projectService.getStudyAnalyses(study.study_id)
+            if (analyses && analyses.length > 0) {
+              allAnalyses.push(...analyses.map((a: any) => ({
+                ...a,
+                _studyId: study.study_id
+              })))
+            }
+          } catch (error: any) {
+            if (error?.response?.status === 404) {
+            } else {
+              console.warn('[Submissions] Error fetching analyses for study', study.study_id, ':', error)
+            }
+          }
+        }
         
-        return analyses.map((analysis: any) => ({
-          id: analysis.analysisId || analysis.id || 'unknown',
-          name: analysis.info?.submissionName || analysis.analysisType?.name || 'Untitled Submission',
-          technology: analysis.info?.technology || 'Unknown',
-          createdAt: analysis.createdAt || new Date().toISOString(),
-          modifiedBy: analysis.info?.submittedBy || 'Unknown',
-          status: analysis.analysisState?.toLowerCase() || 'processing',
-          fileCount: analysis.files?.length || 0,
-          totalFiles: analysis.files?.length || 0
-        })) as SubmissionRow[]
+        const fetchedSubmissions = allAnalyses.map((analysis: any) => {
+          const status = analysis.analysisState === 'PUBLISHED' ? 'published' : 'draft'
+          return {
+            id: analysis.analysisId,
+            name: analysis.info?.submittedBy || analysis.analysisType?.name || 'Untitled Submission',
+            technology: analysis.info?.technology || 'Unknown',
+            createdAt: analysis.createdAt || new Date().toISOString(),
+            modifiedBy: currentUser?.name || 'Unknown',
+            status: status as 'published' | 'processing' | 'draft',
+            fileCount: analysis.files?.length || 0,
+            totalFiles: analysis.files?.length || 0,
+          }
+        }) as SubmissionRow[]
+        
+        return fetchedSubmissions;
+        
       } catch (error) {
-        console.error('Failed to fetch analyses:', error)
+        console.error('[Submissions] Failed to fetch analyses:', error)
         return []
       }
     },
-    retry: 1
-  })
-
-  const uploadMutation = useMutation({
-    mutationFn: async (payload: { 
-      name: string; 
-      notes?: string; 
-      technology: string; 
-      files?: FileList | null;
-      genomicFormat?: 'single' | 'multi';
-    }) => {
-      if (!payload.files || payload.files.length === 0) {
-        throw new Error('No files selected for upload')
-      }
-      return await analysisService.uploadAnalysisWithFiles({
-        studyId: projectId,
-        name: payload.name,
-        files: payload.files,
-        technology: payload.technology,
-        genomicFormat: payload.genomicFormat || 'single',
-        onProgress: (progress, step) => {
-          console.log(`Upload progress: ${progress}% - ${step}`)
-        }
-      })
-    },
-    onSuccess: (result) => {
-      console.log('Analysis upload completed:', result)
-      qc.invalidateQueries({ queryKey: ['study', projectId, 'analyses'] })
-    },
-    onError: (error) => {
-      console.error('Analysis upload failed:', error)
-    }
+    staleTime: 30000,
+    retry: 2,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true
   })
   
   const refreshSubmissions = React.useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['study', projectId, 'analyses'] })
+    qc.invalidateQueries({ queryKey: ['project', projectId, 'analyses'] })
   }, [qc, projectId])
 
-  // Handler to add new submission to the cache immediately
   const handleAddSubmission = React.useCallback((newSubmission: SubmissionRow) => {
-    qc.setQueryData(['study', projectId, 'analyses'], (oldData: SubmissionRow[] | undefined) => {
+    qc.setQueryData(['project', projectId, 'analyses'], (oldData: SubmissionRow[] | undefined) => {
       const currentData = oldData || []
-      // Add the new submission at the beginning of the list
-      return [newSubmission, ...currentData]
+      const existingIndex = currentData.findIndex(s => s.id === newSubmission.id)
+      if (existingIndex >= 0) {
+        const updatedData = [...currentData]
+        updatedData[existingIndex] = newSubmission
+        return updatedData
+      } else {
+        return [newSubmission, ...currentData]
+      }
     })
+
+    const persistentSubmissions = JSON.parse(sessionStorage.getItem(`persistent_${projectId}`) || '{}')
+    persistentSubmissions[newSubmission.id] = newSubmission
+    sessionStorage.setItem(`persistent_${projectId}`, JSON.stringify(persistentSubmissions))
   }, [qc, projectId])
   
-  // Handlers
   const handleUpload = (payload: { 
-    name: string; 
-    notes?: string; 
-    technology: string; 
-    files?: FileList | null;
-    genomicFormat?: 'single' | 'multi';
-    analysisId?: string;
+    name: string
+    notes?: string
+    technology: string
+    files?: FileList | null
+    genomicFormat?: 'single' | 'multi'
+    analysisId?: string
+    studyId?: string
+    error?: string
   }) => {
-    // The upload is handled by the ProjectSubmissionsPanel now
-    // This is just for backward compatibility
+    
+    if (payload.analysisId && !payload.error) {
+      const persistentSubmission: SubmissionRow = {
+        id: payload.analysisId,
+        name: payload.name,
+        technology: payload.technology,
+        createdAt: new Date().toISOString(),
+        modifiedBy: currentUser?.name || 'Unknown',
+        status: 'draft',
+        fileCount: payload.files?.length || 0,
+        totalFiles: payload.files?.length || 0,
+      }
+      
+      handleAddSubmission(persistentSubmission)
+      
+      navigate({
+        to: '/projects/$id/submission/$submissionId',
+        params: { id: projectId, submissionId: payload.analysisId! },
+        search: payload.studyId ? { studyId: payload.studyId } : undefined
+      })
+    } else if (payload.error) {
+      console.error('Upload error:', payload.error)
+    }
   }
   
   const handleViewSubmission = (submissionId: string) => {
@@ -127,8 +152,20 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     setViewLoading(true)
     setViewOpen(true)
     try {
-      const analysis = await studyService.getAnalysis(projectId, sid)
-      setViewData(analysis)
+      const studies = await projectService.listStudiesForProject(projectId)
+      let analysisData = null
+      
+      for (const study of studies) {
+        try {
+          const analyses = await projectService.getStudyAnalyses(study.study_id)
+          analysisData = analyses.find((a: any) => a.analysisId === sid)
+          if (analysisData) break
+        } catch (error) {
+          continue
+        }
+      }
+      
+      setViewData(analysisData)
     } catch (error) {
       console.error('Failed to fetch analysis data:', error)
       setViewData(null)
@@ -142,8 +179,19 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     setDownloadLoading(true)
     setDownloadOpen(true)
     try {
-      // Use real SONG API to get download details
-      const downloadDetails = await studyService.getAnalysisFiles(projectId, sid)
+      const studies = await projectService.listStudiesForProject(projectId)
+      let downloadDetails = null
+      
+      for (const study of studies) {
+        try {
+          const analyses = await projectService.getStudyAnalyses(study.study_id)
+          downloadDetails = analyses.find((a: any) => a.analysisId === sid)
+          if (downloadDetails) break
+        } catch (error) {
+          continue
+        }
+      }
+      
       setDownloadData(downloadDetails)
     } catch (error) {
       console.error('Failed to fetch download details:', error)
@@ -158,8 +206,19 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     setPublishedLoading(true)
     setPublishedOpen(true)
     try {
-      // Use real SONG API to get published file details
-      const publishedDetails = await studyService.getPublishedAnalysis(projectId, sid)
+      const studies = await projectService.listStudiesForProject(projectId)
+      let publishedDetails = null
+      
+      for (const study of studies) {
+        try {
+          const analyses = await projectService.getStudyAnalyses(study.study_id)
+          publishedDetails = analyses.find((a: any) => a.analysisId === sid)
+          if (publishedDetails) break
+        } catch (error) {
+          continue
+        }
+      }
+      
       setPublishedData(publishedDetails)
     } catch (error) {
       console.error('Failed to fetch published details:', error)
@@ -177,14 +236,13 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
       <ProjectSubmissionsPanel
         projectId={projectId}
         rows={rows}
-        loading={submissionsQuery.isLoading || uploadMutation.isPending}
+        loading={false}
         onUpload={handleUpload}
         onViewData={(sid) => fetchViewData(sid)}
         onDownloadDetails={(sid) => fetchDownloadDetails(sid)}
         onPublishedDetails={(sid) => fetchPublishedDetails(sid)}
         onViewSubmission={handleViewSubmission}
         onRefresh={refreshSubmissions}
-        onAddSubmission={handleAddSubmission}
       />
       
       <ViewSubmissionDataDialog

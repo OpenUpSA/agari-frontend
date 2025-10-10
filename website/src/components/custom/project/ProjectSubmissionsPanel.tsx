@@ -10,26 +10,27 @@ export type SubmissionRow = {
   technology: string
   createdAt: string
   modifiedBy?: string
-  status: 'processing' | 'ready' | 'failed' | 'published'
+  status: 'processing' | 'ready' | 'failed' | 'published' | 'draft'
   fileCount?: number
   totalFiles?: number
 }
 
 export interface ProjectSubmissionsPanelProps {
   projectId: string
+  pathogenId?: string
   rows?: SubmissionRow[]
   loading?: boolean
-  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string }) => void
+  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string; studyId?: string }) => void
   onViewData?: (submissionId: string) => void
   onDownloadDetails?: (submissionId: string) => void
   onPublishedDetails?: (submissionId: string) => void
   onViewSubmission?: (submissionId: string) => void
   onRefresh?: () => void
-  onAddSubmission?: (submission: SubmissionRow) => void
 }
 
 export function ProjectSubmissionsPanel({
   projectId,
+  pathogenId,
   rows = [],
   loading = false,
   onUpload,
@@ -38,36 +39,30 @@ export function ProjectSubmissionsPanel({
   onPublishedDetails,
   onViewSubmission,
   onRefresh,
-  onAddSubmission,
 }: ProjectSubmissionsPanelProps) {
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false)
   const [sortBy, setSortBy] = React.useState('Last Modified')
   const [hoveredSubmission, setHoveredSubmission] = React.useState<string | null>(null)
   const [sortDropdownOpen, setSortDropdownOpen] = React.useState(false)
 
-  const handleUploadComplete = (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string }) => {
-    // Create a new submission entry
-    if (payload.analysisId) {
-      const fileCount = payload.files ? Array.from(payload.files).length : 0
-      const newSubmission: SubmissionRow = {
-        id: payload.analysisId,
-        name: payload.name,
-        technology: payload.technology,
-        createdAt: new Date().toISOString(),
-        modifiedBy: 'Current User', // This should ideally come from auth context
-        status: 'published', // Since the upload completed successfully
-        fileCount: fileCount,
-        totalFiles: fileCount,
-      }
-      
-      // Add the new submission to the list
-      onAddSubmission?.(newSubmission)
-    }
-    
-    // Call the original onUpload callback
+  const handleUploadComplete = (payload: { 
+    name: string; 
+    notes?: string; 
+    technology: string; 
+    files?: FileList | null; 
+    genomicFormat?: 'single' | 'multi'; 
+    analysisId?: string;
+    studyId?: string;
+    error?: string;
+  }) => {
+    // Call the upload callback
     onUpload?.(payload)
+    
     setUploadDialogOpen(false)
-    onRefresh?.()
+    
+    if (payload.analysisId && !payload.error) {
+      onRefresh?.()
+    }
   }
 
   const handleSortSelect = (option: string) => {
@@ -82,6 +77,25 @@ export function ProjectSubmissionsPanel({
       return () => document.removeEventListener('click', handleClickOutside)
     }
   }, [sortDropdownOpen])
+
+  const sortedRows = React.useMemo(() => {
+    if (!rows.length) return rows
+
+    const sorted = [...rows].sort((a, b) => {
+      const dateA = new Date(a.createdAt).getTime()
+      const dateB = new Date(b.createdAt).getTime()
+
+      if (sortBy === 'Last Modified') {
+        return dateB - dateA
+      } else if (sortBy === 'Date Created') {
+        return dateA - dateB
+      }
+      
+      return 0
+    })
+
+    return sorted
+  }, [rows, sortBy])
 
   return (
     <div className="space-y-6">
@@ -141,9 +155,9 @@ export function ProjectSubmissionsPanel({
           </div>
         </div>
 
-        {rows.length > 0 ? (
+        {sortedRows.length > 0 ? (
           <div className="p-6 space-y-4">
-            {rows.map((submission) => (
+            {sortedRows.map((submission) => (
               <div 
                 key={submission.id} 
                 className="border border-gray-200 dark:border-gray-800 rounded-lg p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
@@ -177,7 +191,7 @@ export function ProjectSubmissionsPanel({
                           <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
                             {submission.status === 'published' 
                               ? `${submission.fileCount || 0} published` 
-                              : '0 eligible for publishing'
+                              : `${submission.fileCount || 0} eligible for publishing`
                             }
                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-3 border-r-3 border-t-3 border-transparent border-t-gray-900"></div>
                           </div>
@@ -209,6 +223,7 @@ export function ProjectSubmissionsPanel({
         open={uploadDialogOpen}
         onOpenChange={setUploadDialogOpen}
         projectId={projectId}
+        pathogenId={pathogenId}
         onSubmit={handleUploadComplete}
         submitting={loading}
       />

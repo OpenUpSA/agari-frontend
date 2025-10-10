@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Plus, MoreHorizontal, Crown, Shield, Pencil } from 'lucide-react';
+import { Plus, MoreHorizontal, Pencil } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
 
 export type ProjectMember = {
@@ -62,10 +62,28 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
 
   const getRoleIcon = (role: string) => {
     switch (role) {
-      case 'Owner':
-        return <Crown className="h-4 w-4 text-gray-400" />;
-      case 'Organisation Admin':
-        return <Shield className="h-4 w-4 text-gray-400" />;
+      case 'Admin':
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+            <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+          </svg>
+        );
+      case 'Contributor':
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+            <path d="m12 19 7-7 3 3-7 7-3-3z"></path>
+            <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+            <path d="m2 2 7.586 7.586"></path>
+            <circle cx="11" cy="11" r="2"></circle>
+          </svg>
+        );
+      case 'Viewer':
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        );
       default:
         return <div className="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600"></div>;
     }

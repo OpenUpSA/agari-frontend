@@ -9,7 +9,7 @@ const badgeVariants = {
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: keyof typeof badgeVariants
-  status?: 'processing' | 'ready' | 'failed' | 'published'
+  status?: 'processing' | 'ready' | 'failed' | 'published' | 'draft'
 }
 
 function Badge({ className, variant, status, children, ...props }: BadgeProps) {
