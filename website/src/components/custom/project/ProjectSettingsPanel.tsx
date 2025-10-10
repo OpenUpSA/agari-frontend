@@ -72,12 +72,25 @@ export function ProjectSettingsPanel({
   const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy | undefined>(
     project?.privacy ?? undefined
   );
+  const [localMembers, setLocalMembers] = useState<ProjectMember[]>(() => {
+    const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
+    const pendingInvitations = localStorage.getItem(pendingKey);
+    const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
+    return [...members, ...pending];
+  });
 
   useEffect(() => {
     if (project?.privacy) {
       setCurrentSharingPolicy(project.privacy);
     }
   }, [project?.privacy]);
+
+  useEffect(() => {
+    const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
+    const pendingInvitations = localStorage.getItem(pendingKey);
+    const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
+    setLocalMembers([...members, ...pending]);
+  }, [members, project?.id]);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
@@ -90,9 +103,23 @@ export function ProjectSettingsPanel({
     }
   };
 
-  const handleMembersInvited = () => {
+  const handleMembersInvited = (invitedData: { emails: string[]; role: string }) => {
+    const newMembers: ProjectMember[] = invitedData.emails.map((email, index) => ({
+      id: `pending-${Date.now()}-${index}`,
+      name: email.split('@')[0],
+      email: email,
+      role: invitedData.role as ProjectMember['role'],
+      status: 'Pending'
+    }));
+    
+    const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
+    const existingPending = localStorage.getItem(pendingKey);
+    const currentPending = existingPending ? JSON.parse(existingPending) : [];
+    const updatedPending = [...currentPending, ...newMembers];
+    localStorage.setItem(pendingKey, JSON.stringify(updatedPending));
+    
+    setLocalMembers(prev => [...prev, ...newMembers]);
     onMembersInvited?.();
-    setIsInviteDialogOpen(false);
   };
 
   const handleSharingPolicyChange = (policy: SharingPolicy) => {
@@ -113,7 +140,19 @@ export function ProjectSettingsPanel({
     try {
       await projectService.deleteProject(project.id);
       
-      toast.success(`Project "${project.title}" has been deleted.`);
+      toast(
+        <div className="flex items-start">
+          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <path d="m9 11 3 3L22 4"></path>
+            </svg>
+          </div>
+          <div className="ml-3 flex-1">
+            <p className="text-sm font-semibold">Project "{project.title}" has been deleted.</p>
+          </div>
+        </div>
+      );
       
       navigate({ to: '/projects' });
       
@@ -125,7 +164,19 @@ export function ProjectSettingsPanel({
           toast.error('Access denied - you may not have permission to delete this project');
         } else if (error.message.includes('404')) {
           console.error('Project not found - it may have already been deleted');
-          toast.success(`Project "${project.title}" has been deleted.`);
+          toast(
+            <div className="flex items-start">
+              <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <path d="m9 11 3 3L22 4"></path>
+                </svg>
+              </div>
+              <div className="ml-3 flex-1">
+                <p className="text-sm font-semibold">Project "{project.title}" has been deleted.</p>
+              </div>
+            </div>
+          );
           navigate({ to: '/projects' });
         } else {
           toast.error(`Failed to delete project: ${error.message}`);
@@ -176,7 +227,7 @@ export function ProjectSettingsPanel({
           {/* Members Section */}
           <section id="members" className="scroll-mt-24">
             <ProjectMembersSection 
-              members={members} 
+              members={localMembers} 
               onInviteMembers={() => setIsInviteDialogOpen(true)} 
             />
           </section>
@@ -198,8 +249,8 @@ export function ProjectSettingsPanel({
         onOpenChange={setIsInviteDialogOpen}
         projectId={project?.id || '1'}
         defaultRole="Viewer"
-        onSuccess={() => {
-          handleMembersInvited();
+        onSuccess={(invitedEmails, selectedRole) => {
+          handleMembersInvited({ emails: invitedEmails, role: selectedRole });
         }}
       />
     </>

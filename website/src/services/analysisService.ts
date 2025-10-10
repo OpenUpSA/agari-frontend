@@ -22,6 +22,20 @@ interface FolioFileUploadResponse {
   objectId?: string;
 }
 
+export class ValidationError extends Error {
+  public fieldErrors: Array<{ field: string; message: string }>;
+  public errorId: string;
+  public httpStatusCode: number;
+  
+  constructor(message: string, errorId: string, httpStatusCode: number, fieldErrors: Array<{ field: string; message: string }>) {
+    super(message);
+    this.name = 'ValidationError';
+    this.errorId = errorId;
+    this.httpStatusCode = httpStatusCode;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
 class AnalysisService {
   private determineFileType(fileName: string): string {
     const name = fileName.toLowerCase();
@@ -32,17 +46,55 @@ class AnalysisService {
     return 'TXT';
   }
 
+  private parseSONGValidationErrors(errorResponse: any): Array<{ field: string; message: string }> {
+    if (!errorResponse.message) return [];
+    
+    const parts = errorResponse.message.split(' - ');
+    if (parts.length < 2) return [];
+    
+    const validationPart = parts[1];
+    
+    const errors = validationPart.split(',#/').map((err: string, index: number) => {
+      const fullError = index === 0 ? err : '#/' + err;
+      
+      const colonIndex = fullError.indexOf(': ');
+      if (colonIndex === -1) return null;
+      
+      const field = fullError.substring(0, colonIndex).replace('#/', '').trim();
+      const message = fullError.substring(colonIndex + 2).trim();
+      
+      return { field, message };
+    }).filter(Boolean);
+    
+    return errors as Array<{ field: string; message: string }>;
+  }
+
   async listAnalyses(studyId: string) {
     try {
       const response = await songApi.getAnalyses(studyId);
       if (response.ok) {
         const data = await response.json();
-        return Array.isArray(data) ? data : data.analyses || [];
+        const analyses = Array.isArray(data) ? data : data.analyses || [];
+      
+        if (analyses.length === 0) {
+          try {
+            const folioResponse = await folioApi.getStudyAnalyses(studyId);
+            if (folioResponse.ok) {
+              const folioData = await folioResponse.json();
+              const folioAnalyses = Array.isArray(folioData) ? folioData : folioData.analyses || [];
+              return folioAnalyses;
+            }
+          } catch (folioError) {
+          }
+        }
+        
+        return analyses;
       }
       
       const folioResponse = await folioApi.getStudyAnalyses(studyId);
       const folioData = await folioResponse.json();
-      return Array.isArray(folioData) ? folioData : folioData.analyses || [];
+      const analyses = Array.isArray(folioData) ? folioData : folioData.analyses || [];
+      return analyses;
     } catch (error) {
       throw error;
     }
@@ -51,8 +103,13 @@ class AnalysisService {
   async getAnalysis(studyId: string, analysisId: string) {
     try {
       const response = await songApi.getAnalysis(studyId, analysisId);
-      if (response.ok) return await response.json();
-      if (response.status === 404) return null;
+      if (response.ok) {
+        const analysis = await response.json();
+        return analysis;
+      }
+      if (response.status === 404) {
+        return null;
+      }
     } catch (error) {
     }
     
@@ -112,19 +169,64 @@ class AnalysisService {
     });
   }
 
+  private async parseTSVFile(file: File): Promise<Record<string, any>[]> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const text = event.target?.result as string;
+          const lines = text.trim().split('\n');
+          
+          if (lines.length < 2) {
+            reject(new Error('TSV file must have at least a header row and one data row'));
+            return;
+          }
+          
+          const headers = lines[0].split('\t').map(h => h.trim());
+          
+          const records = [];
+          for (let i = 1; i < lines.length; i++) {
+            const values = lines[i].split('\t');
+            const record: Record<string, any> = {};
+            
+            headers.forEach((header, index) => {
+              const value = values[index]?.trim();
+              if (value && !isNaN(Number(value)) && header.toLowerCase().includes('age')) {
+                record[header] = Number(value);
+              } else {
+                record[header] = value || '';
+              }
+            });
+            
+            records.push(record);
+          }
+          
+          resolve(records);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = () => reject(new Error('Failed to read TSV file'));
+      reader.readAsText(file);
+    });
+  }
+
   async submitAnalysisMetadata(data: {
     studyId: string;
     name: string;
     files: FileList;
     technology: string;
     genomicFormat: 'single' | 'multi';
+    skipPublish?: boolean;
     onProgress?: (progress: number, step: string) => void;
   }) {
     const { onProgress } = data;
     onProgress?.(5, 'Finding or creating study...');
-
+    
     const projectId = data.studyId;
     const { projectService } = await import('@/services/projectService');
+    
+    const project = await projectService.getProject(projectId);
     
     const studies = await projectService.listStudiesForProject(projectId);
     
@@ -143,32 +245,83 @@ class AnalysisService {
 
     onProgress?.(15, 'Calculating checksums...');
 
-    const filesPayload: AnalysisFile[] = [];
-    for (let i = 0; i < data.files.length; i++) {
-      const file = data.files[i];
-      const hash = await this.calculateMD5(file);
-      filesPayload.push({
-        fileName: file.name,
-        fileType: this.determineFileType(file.name),
-        fileSize: file.size,
-        fileAccess: 'open',
-        dataType: 'Sequencing Reads',
-        fileMd5sum: hash,
-      });
+const filesPayload: AnalysisFile[] = [];
+let metadataRecords: Record<string, any>[] = [];
+
+for (let i = 0; i < data.files.length; i++) {
+  const file = data.files[i];
+  const hash = await this.calculateMD5(file);
+  
+  if (file.name.toLowerCase().endsWith('.tsv')) {
+    try {
+      metadataRecords = await this.parseTSVFile(file);
+      console.log('Parsed TSV metadata:', metadataRecords);
+    } catch (error) {
+      console.error('Failed to parse TSV:', error);
+      throw new Error(`Failed to parse TSV file: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
+  }
+  
+  filesPayload.push({
+    fileName: file.name,
+    fileType: this.determineFileType(file.name),
+    fileSize: file.size,
+    fileAccess: 'open',
+    dataType: 'Sequencing Reads',
+    fileMd5sum: hash,
+  });
+}
 
-    onProgress?.(40, 'Submitting metadata...');
+if (filesPayload.some(f => f.fileType === 'TSV') && metadataRecords.length === 0) {
+  throw new Error('TSV file was uploaded but contained no data rows');
+}
 
-    const analysisPayload = {
-      studyId: data.studyId,
-      analysisType: { name: 'sequencingRead', version: 1 },
-      samples: [],
-      files: filesPayload,
-      experiment: { libraryStrategy: 'WGS', pairedEnd: false, aligned: false },
-      info: { submittedBy: data.name || 'web-upload', technology: data.technology, genomicFormat: data.genomicFormat },
+onProgress?.(40, 'Submitting metadata...');
+
+const analysisPayload: any = {
+  studyId: data.studyId,
+  analysisType: { name: 'sequencingRead', version: 1 },
+  samples: [],
+  files: filesPayload,
+  experiment: { libraryStrategy: 'WGS', pairedEnd: false, aligned: false },
+  info: { submittedBy: data.name || 'web-upload', technology: data.technology, genomicFormat: data.genomicFormat },
+};
+
+if (metadataRecords.length > 0) {
+  
+  const safeFields = [
+    'specimen_collector_sample_id', 'sample_collected_by', 'purpose_of_sampling',
+    'geo_loc_name_country', 'geo_loc_name_state_province_territory', 'sample_collection_date',
+    'organism', 'isolate_id', 'host_scientific_name', 'host_disease', 'sequenced_by',
+    'purpose_of_sequencing', 'sequencing_instrument', 'host_age', 'lineage_name',
+    'biospecimen', 'subject_sex'
+  ];
+  
+  analysisPayload.samples = metadataRecords.map((tsvData, index) => {
+    const sample: any = {
+      submitterSampleId: tsvData.isolate_id || tsvData.specimen_collector_sample_id || `sample_${index + 1}`,
+      sampleType: 'DNA'
     };
 
-    const submissionResponse = await folioApi.submitAnalysis(data.studyId, analysisPayload);
+    safeFields.forEach(field => {
+      if (tsvData[field] !== undefined && tsvData[field] !== '') {
+        sample[field] = tsvData[field];
+      }
+    });
+    
+    return sample;
+  });
+  
+  const firstRecord = metadataRecords[0];
+  safeFields.forEach(field => {
+    if (firstRecord[field] !== undefined && firstRecord[field] !== '') {
+      analysisPayload[field] = firstRecord[field];
+    }
+  });
+  
+}
+
+    const submissionResponse = await songApi.submitAnalysis(data.studyId, analysisPayload);
     
     if (submissionResponse.status === 409) {
       throw new Error(`This file has already been uploaded to this project. Duplicate files are not allowed.`);
@@ -176,6 +329,33 @@ class AnalysisService {
     
     if (!submissionResponse.ok) {
       const errorText = await submissionResponse.text();
+      
+      try {
+        const errorJson = JSON.parse(errorText);
+        if (errorJson.errorId === 'schema.violation') {
+          const fieldErrors = this.parseSONGValidationErrors(errorJson);
+        
+          const errorSummary = fieldErrors.length > 0 
+            ? `Validation failed for ${fieldErrors.length} field${fieldErrors.length > 1 ? 's' : ''}`
+            : 'Schema validation failed';
+          
+          throw new ValidationError(
+            errorSummary,
+            errorJson.errorId,
+            errorJson.httpStatusCode,
+            fieldErrors
+          );
+        }
+        
+        if (errorJson.message) {
+          throw new Error(errorJson.message);
+        }
+      } catch (error) {
+        if (error instanceof ValidationError) {
+          throw error;
+        }
+      }
+      
       throw new Error(`Analysis submission failed: ${submissionResponse.status} - ${errorText}`);
     }
     
@@ -238,13 +418,6 @@ class AnalysisService {
         const errorText = await uploadResponse.text();
         throw new Error(`File upload failed for ${file.name}: ${uploadResponse.status} - ${errorText}`);
       }
-    }
-
-    onProgress?.(95, 'Publishing analysis...');
-
-    try {
-      await this.publishAnalysis(data.studyId, submissionResult.analysisId);
-    } catch (publishError) {
     }
 
     onProgress?.(100, 'Upload complete!');

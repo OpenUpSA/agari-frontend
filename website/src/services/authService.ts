@@ -20,12 +20,18 @@ class AuthService {
   private refreshTokenKey = 'agari_refresh_token';
   private tokenExpiryKey = 'agari_token_expiry';
   
-  // Keycloak configuration - hardcoded values
   private keycloakConfig = {
     baseUrl: 'https://keycloak-ilifu.openup.org.za/realms/agari/protocol/openid-connect',
     clientId: 'dms',
-    clientSecret: 'VDyLEjGR3xDQvoQlrHq5AB6OwbW0Refc'
+    clientSecret: 'VDyLEjGR3xDQvoQlrHq5AB6OwbW0Refc',
   };
+  
+private getRedirectUri(): string {
+  if (typeof window === 'undefined') {
+    return 'http://localhost:3000/';
+  }
+  return window.location.origin + '/';
+}
 
   // ---------- Safe storage helpers ----------
   private safeGetItem(key: string): string | null {
@@ -55,7 +61,104 @@ class AuthService {
     }
   }
 
-  // ---------- Main auth methods ----------
+  // ---------- Magic Link Methods ----------
+  
+  /**
+   * Request a magic link to be sent to the user's email
+   * Calls Keycloak directly - requires CORS to be enabled
+   * @param email
+   * @param sendEmail 
+   */
+  async requestMagicLink(email: string, sendEmail: boolean = true): Promise<any> {
+    const tokenResponse = await fetch(`${this.keycloakConfig.baseUrl}/token`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json'
+      },
+      body: new URLSearchParams({
+        client_id: this.keycloakConfig.clientId,
+        client_secret: this.keycloakConfig.clientSecret,
+        grant_type: 'client_credentials'
+      })
+    });
+
+    if (!tokenResponse.ok) {
+      throw new Error('Failed to get admin token');
+    }
+
+    const { access_token } = await tokenResponse.json();
+
+    const magicLinkUrl = 'https://keycloak-ilifu.openup.org.za/realms/agari/magic-link';
+    const response = await fetch(magicLinkUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${access_token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        email,
+        client_id: this.keycloakConfig.clientId,
+        redirect_uri: this.getRedirectUri(),
+        expiration_seconds: 3600,
+        force_create: true,
+        send_email: sendEmail
+      })
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error_description || 'Failed to generate magic link');
+    }
+
+    return await response.json();
+  }
+  
+  /**
+   * Exchange authorization code from magic link for tokens
+   * @param code - Authorization code from magic link callback
+   */
+  async exchangeCodeForToken(code: string): Promise<KeycloakTokenResponse> {
+    const url = `${this.keycloakConfig.baseUrl}/token`;
+    
+    const formData = new URLSearchParams({
+      client_id: this.keycloakConfig.clientId,
+      client_secret: this.keycloakConfig.clientSecret,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: this.getRedirectUri()
+    });
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Accept': 'application/json'
+        },
+        body: formData
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const error = data as KeycloakErrorResponse;
+        throw new Error(error.error_description || 'Token exchange failed');
+      }
+      
+      this.setToken(data);
+
+      return data;
+    } catch (error) {
+      if (error instanceof Error) {
+        throw error;
+      }
+      throw new Error('Network error during token exchange');
+    }
+  }
+
+  // ---------- Password-based login (legacy, keep for backwards compatibility) ----------
   async login(username: string, password: string): Promise<KeycloakTokenResponse> {
     const url = `${this.keycloakConfig.baseUrl}/token`;
     
@@ -115,15 +218,19 @@ class AuthService {
   // ---------- Helper methods ----------
   private setToken(tokenResponse: KeycloakTokenResponse): void {
     this.safeSetItem(this.tokenKey, tokenResponse.access_token);
+    this.safeSetItem(this.refreshTokenKey, tokenResponse.refresh_token);
+    
+    const expiryTime = Date.now() + (tokenResponse.expires_in * 1000);
+    this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
   }
 
   private clearToken(): void {
     this.safeRemoveItem(this.tokenKey);
+    this.safeRemoveItem(this.refreshTokenKey);
+    this.safeRemoveItem(this.tokenExpiryKey);
   }
 
   // ---------- Utility methods ----------
-  // Future: User info will come from magic link authentication
-  // No token validation needed - handled by Keycloak backend
   debugToken(): void {
     const token = this.getToken();
     if (token) {

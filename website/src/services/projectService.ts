@@ -353,6 +353,83 @@ class ProjectService {
     }
   }
 
+  async createProjectInvitation(projectId: string, invitation: {
+    email: string;
+    role: string;
+  }): Promise<any> {
+    try {
+      const response = await folioApi.createProjectInvitation(projectId, {
+        email: invitation.email,
+        role: invitation.role,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to create invitation: ${response.status} ${errorText}`);
+      }
+      
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async listProjectInvitations(projectId: string): Promise<any[]> {
+    try {
+      const response = await folioApi.listProjectInvitations(projectId);
+      
+      if (!response.ok) {
+        if (response.status === 404) {
+          return [];
+        }
+        const errorText = await response.text();
+        throw new Error(`Failed to list project invitations: ${response.status} ${errorText}`);
+      }
+      
+      const data = await response.json();
+      return Array.isArray(data) ? data : data.invitations || [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  async getProjectMembersWithInvitations(projectId: string): Promise<{
+    members: any[];
+    invitations: any[];
+  }> {
+    try {
+      const [members, invitations] = await Promise.all([
+        this.listProjectUsers(projectId),
+        this.listProjectInvitations(projectId)
+      ]);
+
+      return {
+        members: members || [],
+        invitations: invitations || []
+      };
+    } catch (error) {
+      return {
+        members: [],
+        invitations: []
+      };
+    }
+  }
+
+  async cancelProjectInvitation(projectId: string, invitationId: string): Promise<void> {
+    try {
+      const response = await folioApi.cancelProjectInvitation(projectId, invitationId);
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to cancel invitation: ${response.status} ${errorText}`);
+      }
+    } catch (error) {
+      throw error;
+    }
+  }
+
   async getUserInfo(): Promise<any> {
     const userInfo = {
       username: 'current-user',
@@ -453,17 +530,7 @@ class ProjectService {
 
   async getProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
     try {
-      const response = await folioApi.getAnalysis(studyId, analysisId);
-      
-      if (!response.ok) {
-        if (response.status === 404) {
-          return null;
-        }
-        throw new Error(`Failed to fetch analysis: ${response.status}`);
-      }
-      
-      const analysisData = await response.json();
-      return analysisData;
+      return await analysisService.getAnalysis(studyId, analysisId);
     } catch (error) {
       throw error;
     }

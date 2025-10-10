@@ -245,9 +245,6 @@ export function DataGrid<T>({
             {selectedIds.length} selected.
           </div>
         ) : (
-          <div className="flex-1" />
-        )}
-        <div className="flex items-center space-x-6 lg:space-x-8">
           <div className="flex items-center space-x-2">
             <p className="text-sm font-medium">Rows per page</p>
             <Select
@@ -266,6 +263,28 @@ export function DataGrid<T>({
               </SelectContent>
             </Select>
           </div>
+        )}
+        <div className="flex items-center space-x-6 lg:space-x-8">
+          {showRowSelection && (
+            <div className="flex items-center space-x-2">
+              <p className="text-sm font-medium">Rows per page</p>
+              <Select
+                value={`${grid.pagination.pageSize}`}
+                onValueChange={(v) => grid.setPagination((p) => ({ ...p, pageSize: Number(v), pageIndex: 0 }))}
+              >
+                <SelectTrigger className="h-8 w-[70px]">
+                  <SelectValue placeholder={`${grid.pagination.pageSize}`} />
+                </SelectTrigger>
+                <SelectContent side="top">
+                  {[10, 25, 50].map((sz) => (
+                    <SelectItem key={sz} value={`${sz}`}>
+                      {sz}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="flex w-[120px] items-center justify-center text-sm font-medium">
             Page {grid.pagination.pageIndex + 1} of {grid.pageCount}
           </div>

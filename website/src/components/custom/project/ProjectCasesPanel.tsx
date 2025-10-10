@@ -8,6 +8,50 @@ import { GridToolbar } from '@/components/custom/grid/GridToolbar'
 import { countryNames } from '@/data/countryCodes'
 import { toast } from 'sonner'
 
+function generateTSV(rows: CaseRow[]): string {
+  if (rows.length === 0) return ''
+  
+  const headers = ['Isolate ID', 'Study ID', 'Collection Date', 'Country', 'Lineage Name', 'Subject Age']
+  
+  const tsvContent = [
+    headers.join('\t'),
+    ...rows.map(row => [
+      row.isolateId,
+      row.studyId,
+      row.collectionDate,
+      countryNames[row.country] || row.country,
+      row.lineageName,
+      row.subjectAge
+    ].join('\t'))
+  ].join('\n')
+  
+  return tsvContent
+}
+
+function downloadTSV(content: string, filename: string): void {
+  const blob = new Blob([content], { type: 'text/tab-separated-values;charset=utf-8;' })
+  const link = document.createElement('a')
+  
+  if (link.download !== undefined) {
+    const url = URL.createObjectURL(blob)
+    link.setAttribute('href', url)
+    link.setAttribute('download', filename)
+    link.style.visibility = 'hidden'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+}
+
+function getTodaysDate(): string {
+  const today = new Date()
+  const year = today.getFullYear()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 export type CaseRow = {
   id: string
   isolateId: string
@@ -22,6 +66,8 @@ export interface ProjectCasesPanelProps {
   projectId: string
   rows?: CaseRow[]
   loading?: boolean
+  showDownload?: boolean
+  showRowSelection?: boolean
 }
 
 const caseColumns = (): ColumnDef<CaseRow>[] => [
@@ -76,7 +122,7 @@ const caseColumns = (): ColumnDef<CaseRow>[] => [
   c.text<CaseRow>('subjectAge', 'Subject Age', { renderCell: (row) => <span className="text-sm">{row.subjectAge}</span> }),
 ]
 
-export function ProjectCasesPanel({ rows = [], loading = false }: ProjectCasesPanelProps) {
+export function ProjectCasesPanel({ rows = [], loading = false, showDownload = true, showRowSelection = true }: ProjectCasesPanelProps) {
   const columns = React.useMemo(() => caseColumns(), [])
 
   const normalizedRows = React.useMemo(() => {
@@ -88,8 +134,28 @@ export function ProjectCasesPanel({ rows = [], loading = false }: ProjectCasesPa
 
   const filterSpecs = React.useMemo(
     () => [
-      f.text<CaseRow>('isolateId'),
-      f.text<CaseRow>('studyId'),
+      { 
+        ...f.text<CaseRow>('isolateId'), 
+        getValue: (r: CaseRow) => r.isolateId, 
+        gateByColumnVisibility: false,
+        predicate: (row: CaseRow, value: string) => {
+          if (!value) return true
+          const cell = row.isolateId
+          if (cell == null) return false
+          return String(cell).toLowerCase().includes(value.toLowerCase())
+        }
+      },
+      { 
+        ...f.text<CaseRow>('studyId'), 
+        getValue: (r: CaseRow) => r.studyId, 
+        gateByColumnVisibility: false,
+        predicate: (row: CaseRow, value: string) => {
+          if (!value) return true
+          const cell = row.studyId
+          if (cell == null) return false
+          return String(cell).toLowerCase().includes(value.toLowerCase())
+        }
+      },
       f.dateRange<CaseRow>('collectionDate'),
       {
         id: 'country',
@@ -130,20 +196,18 @@ export function ProjectCasesPanel({ rows = [], loading = false }: ProjectCasesPa
           return { min: Math.min(...ages), max: Math.max(...ages) }
         },
         predicate: (row: CaseRow, value: [number, number]) => {
-          const [min, max] = value ?? []
+          const [min, max] = value ?? [0, 0]
           const cell = typeof row.subjectAge === 'string' ? parseFloat(row.subjectAge) : row.subjectAge
           if (cell == null || isNaN(cell)) return false
+          
+          if (min === 0 && max === 0) return true
+          
           return cell >= min && cell <= max
         },
       },
     ],
     []
   )
-
-  const registry = useFilterRegistry<CaseRow>(normalizedRows, filterSpecs)
-  const [visibility, setVisibility] = React.useState<Record<string, boolean>>({})
-
-  const filtered = React.useMemo(() => registry.getFilteredRows(normalizedRows, visibility), [registry, normalizedRows, visibility])
 
   const defaultVisibility = React.useMemo(() => {
     const rec: Record<string, boolean> = {}
@@ -152,6 +216,11 @@ export function ProjectCasesPanel({ rows = [], loading = false }: ProjectCasesPa
     })
     return rec
   }, [columns])
+
+  const [visibility, setVisibility] = React.useState<Record<string, boolean>>(defaultVisibility)
+
+  const registry = useFilterRegistry<CaseRow>(normalizedRows, filterSpecs)
+  const filtered = React.useMemo(() => registry.getFilteredRows(normalizedRows, visibility), [registry, normalizedRows, visibility])
 
   React.useEffect(() => {
     setVisibility(defaultVisibility)
@@ -172,28 +241,40 @@ export function ProjectCasesPanel({ rows = [], loading = false }: ProjectCasesPa
           columns={columns}
           getRowId={(r) => r.id}
           options={{ initialSort: { columnId: 'collectionDate', direction: 'desc' }, initialPageSize: 10 }}
-          showRowSelection={true}
-          showDownload={true}
+          showRowSelection={showRowSelection}
+          showDownload={showDownload}
           resetSignal={registry.signature}
           columnVisibility={visibility}
           setColumnVisibility={setVisibility}
           defaultColumnVisibility={defaultVisibility}
-          onDownloadSelected={(selectedRows) => {
-            toast(
-              <div className="flex items-start">
-                <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                    <path d="m9 11 3 3L22 4"></path>
-                  </svg>
+          onDownloadSelected={showRowSelection ? (selectedRows) => {
+            try {
+              const tsvContent = generateTSV(selectedRows)
+              
+              const todaysDate = getTodaysDate()
+              const filename = `agari_data_export_${todaysDate}.tsv`
+
+              downloadTSV(tsvContent, filename)
+              
+              toast(
+                <div className="flex items-start">
+                  <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                      <path d="m9 11 3 3L22 4"></path>
+                    </svg>
+                  </div>
+                  <div className="ml-3 flex-1">
+                    <p className="text-sm font-semibold">Download Started</p>
+                    <p className="mt-1 text-sm opacity-90">Downloaded {selectedRows.length} isolates as {filename}</p>
+                  </div>
                 </div>
-                <div className="ml-3 flex-1">
-                  <p className="text-sm font-semibold">Download Started</p>
-                  <p className="mt-1 text-sm opacity-90">Your download has started and will appear in your browser.</p>
-                </div>
-              </div>
-            )
-          }}
+              )
+            } catch (error) {
+              console.error('Download failed:', error)
+              toast.error('Failed to download isolates. Please try again.')
+            }
+          } : undefined}
         />
       )}
     </div>

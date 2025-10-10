@@ -55,24 +55,42 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
           }
         }
         
-        const fetchedSubmissions = allAnalyses.map((analysis: any) => ({
-          id: analysis.analysisId,
-          name: analysis.info?.submittedBy || analysis.analysisType?.name || 'Untitled Submission',
-          technology: analysis.info?.technology || 'Unknown',
-          createdAt: analysis.createdAt || new Date().toISOString(),
-          modifiedBy: currentUser?.name || 'Unknown',
-          status: (analysis.status === 'published' ? 'published' : 'draft') as 'published' | 'processing' | 'draft',
-          fileCount: analysis.files?.length || 0,
-          totalFiles: analysis.files?.length || 0,
-        })) as SubmissionRow[]
+        const fetchedSubmissions = allAnalyses.map((analysis: any) => {
+          const status = analysis.analysisState === 'PUBLISHED' ? 'published' : 'draft'
+          return {
+            id: analysis.analysisId,
+            name: analysis.info?.submittedBy || analysis.analysisType?.name || 'Untitled Submission',
+            technology: analysis.info?.technology || 'Unknown',
+            createdAt: analysis.createdAt || new Date().toISOString(),
+            modifiedBy: currentUser?.name || 'Unknown',
+            status: status as 'published' | 'processing' | 'draft',
+            fileCount: analysis.files?.length || 0,
+            totalFiles: analysis.files?.length || 0,
+          }
+        }) as SubmissionRow[]
+        
+        const persistentSubmissions = JSON.parse(sessionStorage.getItem(`persistent_${projectId}`) || '{}')
+        const persistentSubmissionsList = Object.values(persistentSubmissions) as SubmissionRow[]
         
         const optimisticSubmissions = currentData.filter(current => 
           !fetchedSubmissions.some(fetched => fetched.id === current.id)
         )
         
-        const mergedSubmissions = [...optimisticSubmissions, ...fetchedSubmissions]
+  
+        const allSources = [...persistentSubmissionsList, ...optimisticSubmissions, ...fetchedSubmissions]
+        const uniqueSubmissions = allSources.reduce((acc, current) => {
+          const existingIndex = acc.findIndex(item => item.id === current.id)
+          if (existingIndex >= 0) {
+            if (fetchedSubmissions.some(f => f.id === current.id)) {
+              acc[existingIndex] = current
+            }
+          } else {
+            acc.push(current)
+          }
+          return acc
+        }, [] as SubmissionRow[])
         
-        return mergedSubmissions
+        return uniqueSubmissions
       } catch (error) {
         console.error('[Submissions] Failed to fetch analyses:', error)
         const currentData = qc.getQueryData(['project', projectId, 'analyses']) as SubmissionRow[] || []
@@ -80,7 +98,9 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
       }
     },
     staleTime: 30000,
-    retry: 2
+    retry: 2,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true
   })
   
   const refreshSubmissions = React.useCallback(() => {
@@ -99,12 +119,10 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         return [newSubmission, ...currentData]
       }
     })
-    setTimeout(() => {
-      qc.invalidateQueries({ 
-        queryKey: ['project', projectId, 'analyses'],
-        refetchType: 'none'
-      })
-    }, 5000)
+
+    const persistentSubmissions = JSON.parse(sessionStorage.getItem(`persistent_${projectId}`) || '{}')
+    persistentSubmissions[newSubmission.id] = newSubmission
+    sessionStorage.setItem(`persistent_${projectId}`, JSON.stringify(persistentSubmissions))
   }, [qc, projectId])
   
   const handleUpload = (payload: { 
@@ -119,24 +137,26 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   }) => {
     
     if (payload.analysisId && !payload.error) {
-      const fileCount = payload.files ? Array.from(payload.files).length : 0
-      handleAddSubmission({
+      const persistentSubmission: SubmissionRow = {
         id: payload.analysisId,
         name: payload.name,
         technology: payload.technology,
         createdAt: new Date().toISOString(),
-        modifiedBy: currentUser?.name || 'Current User',
+        modifiedBy: currentUser?.name || 'Unknown',
         status: 'draft',
-        fileCount: fileCount,
-        totalFiles: fileCount,
-      })
-
+        fileCount: payload.files?.length || 0,
+        totalFiles: payload.files?.length || 0,
+      }
+      
+      handleAddSubmission(persistentSubmission)
+      
       navigate({
         to: '/projects/$id/submission/$submissionId',
-        params: { id: projectId, submissionId: payload.analysisId },
+        params: { id: projectId, submissionId: payload.analysisId! },
         search: payload.studyId ? { studyId: payload.studyId } : undefined
       })
     } else if (payload.error) {
+      console.error('Upload error:', payload.error)
     }
   }
   
@@ -246,7 +266,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         onPublishedDetails={(sid) => fetchPublishedDetails(sid)}
         onViewSubmission={handleViewSubmission}
         onRefresh={refreshSubmissions}
-        onAddSubmission={handleAddSubmission}
       />
       
       <ViewSubmissionDataDialog

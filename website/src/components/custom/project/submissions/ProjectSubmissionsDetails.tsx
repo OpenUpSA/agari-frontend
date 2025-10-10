@@ -1,8 +1,7 @@
 import * as React from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { ChevronRight, FileText, Calendar, User, Upload, AlertCircle, CheckCircle, XCircle, ChevronDown, FileClock, Pencil, Trash2, Download, Rocket, Undo2 } from 'lucide-react'
+import { ChevronRight, FileText, Calendar, Upload, CheckCircle, ChevronDown, FileClock, Trash2, Download, Rocket, Undo2, RefreshCw } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -12,7 +11,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { UploadNewVersionDialog } from './UploadNewVersionDialog'
 import { DeleteSubmissionDialog } from './DeleteSubmissionDialog'
 import { projectService } from '@/services/projectService'
+import { arrangerService } from '@/services/arrangerService'
 import { useUser } from '@/components/providers/UserProvider'
+import { ProjectCasesPanel, type CaseRow } from '@/components/custom/project/ProjectCasesPanel'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 interface SubmissionDetailPageProps {
   projectId: string
@@ -80,23 +83,6 @@ const EditTitleDialog: React.FC<{
   )
 }
 
-const PathogenSamplesTab: React.FC<{ data: any[] }> = ({ data }) => (
-  <div className="space-y-4">
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>File Name</TableHead>
-          <TableHead>File Size</TableHead>
-          <TableHead>File Type</TableHead>
-          <TableHead>Status</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-      </TableBody>
-    </Table>
-  </div>
-)
-
 const ActivityLog: React.FC<{ logEntries: LogEntry[] }> = ({ logEntries }) => (
   <div className="space-y-4">
     {logEntries.map((entry) => (
@@ -127,6 +113,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const navigate = useNavigate()
   const searchParams = useSearch({ from: '/projects/$id/submission/$submissionId' }) as any
   const { currentUser } = useUser()
+  const queryClient = useQueryClient()
+  
   const [loading, setLoading] = React.useState(true)
   const [submission, setSubmission] = React.useState<any>(null)
   const [project, setProject] = React.useState<any>(null)
@@ -138,15 +126,35 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
-  const [isUploading, setIsUploading] = React.useState(false)
+  const [isReindexing, setIsReindexing] = React.useState(false)
 
-  const validSamples = analyses.filter((f: any) => 
-    f.fileAccess === 'open' && 
-    f.fileMd5sum && 
-    f.isolateId && 
-    f.validated === true
-  )
-  const samplesMissingFasta = analyses.filter((f: any) => !f.fileMd5sum || f.fileAccess !== 'open')
+  const caseRows: CaseRow[] = React.useMemo(() => {
+    const filtered = analyses.filter(record => record.validated)
+    
+    const mapped = filtered.map(record => ({
+      id: record.isolate_id || Math.random().toString(),
+      isolateId: record.isolate_id || '-',
+      studyId: record.study_id || '-',
+      collectionDate: record.sample_collection_date || '',
+      country: (record.geo_loc_name_country || '').replace(/_/g, ' '),
+      lineageName: record.lineage_name || '-',
+      subjectAge: record.host_age || 0,
+    }))
+    
+    return mapped
+  }, [analyses])
+
+  const validSamples = caseRows
+  const samplesWithFasta = analyses.filter((record: any) => record.validated && record.fileMd5sum)
+  
+  const hasAnyFastaFiles = submission?.files?.some((file: any) => 
+    file.fileType === 'FASTA' || file.fileName?.toLowerCase().includes('.fasta') || file.fileName?.toLowerCase().includes('.fa')
+  ) || false
+  
+  const samplesMissingFasta = hasAnyFastaFiles 
+    ? analyses.filter((record: any) => record.validated && !record.fileMd5sum)
+    : []
+  
   const displayableErrors: any[] = []
   const totalRecords = analyses.length
 
@@ -224,16 +232,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
         if (!analysisData) {
           const studies = await projectService.listStudiesForProject(projectId)
-          
+
           for (const study of studies) {
             try {
-              const studyAnalyses = await projectService.getStudyAnalyses(study.study_id)
-              const foundAnalysis = studyAnalyses.find((a: any) => 
-                a.analysisId === submissionId || a.id === submissionId
-              )
-              
-              if (foundAnalysis) {
-                analysisData = foundAnalysis
+              const directAnalysisResponse = await projectService.getProjectAnalysis(study.study_id, submissionId)
+              if (directAnalysisResponse) {
+                analysisData = directAnalysisResponse
                 studyInfo = study
                 break
               }
@@ -251,7 +255,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           ...analysisData,
           id: submissionId,
           title: analysisData.info?.submittedBy || analysisData.analysisType?.name || 'Untitled Submission',
-          status: analysisData.status === 'published' ? 'Published' : 'Draft',
+          status: analysisData.analysisState === 'PUBLISHED' ? 'Published' : 'Draft',
           uploadDate: analysisData.createdAt || new Date().toISOString(),
           studyId: studyInfo?.study_id,
           studyName: studyInfo?.name
@@ -259,7 +263,50 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
         setSubmission(enrichedSubmission)
         setStudyData(studyInfo)
-        setAnalyses(analysisData.files || [])
+        
+        const fastaFile = analysisData.files?.find((f: any) => f.fileType === 'FASTA')
+        
+        if (analysisData.samples && Array.isArray(analysisData.samples) && analysisData.samples.length > 0) {
+          console.log('🔍 Found', analysisData.samples.length, 'samples in analysis data')
+          
+          const records = analysisData.samples.map((sample: any, index: number) => ({
+            isolate_id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
+            study_id: analysisData.study_id || sample.study_id,
+            specimen_collector_sample_id: sample.specimen_collector_sample_id,
+            geo_loc_name_country: sample.geo_loc_name_country,
+            biospecimen: sample.biospecimen,
+            subject_sex: sample.subject_sex,
+            host_disease: sample.host_disease,
+            host_age: sample.host_age,
+            sample_collection_date: sample.sample_collection_date,
+            lineage_name: sample.lineage_name,
+            fasta_file: fastaFile,
+            validated: true,
+            fileAccess: 'open',
+            fileMd5sum: fastaFile?.fileMd5sum
+          }))
+          
+          setAnalyses(records)
+        } else {
+          const metadataRecord = {
+            isolate_id: analysisData.isolate_id,
+            study_id: analysisData.study_id,
+            specimen_collector_sample_id: analysisData.specimen_collector_sample_id,
+            geo_loc_name_country: analysisData.geo_loc_name_country,
+            biospecimen: analysisData.biospecimen,
+            subject_sex: analysisData.subject_sex,
+            host_disease: analysisData.host_disease,
+            host_age: analysisData.host_age,
+            sample_collection_date: analysisData.sample_collection_date,
+            lineage_name: analysisData.lineage_name,
+            fasta_file: fastaFile,
+            validated: true,
+            fileAccess: 'open',
+            fileMd5sum: fastaFile?.fileMd5sum
+          }
+          
+          setAnalyses([metadataRecord])
+        }
         
         return true
         
@@ -282,7 +329,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
 
     tryFetchWithRetry()
-  }, [projectId, submissionId])
+  }, [projectId, submissionId, searchParams])
 
   if (loading) {
     return <div className="container mx-auto p-8">Loading...</div>
@@ -294,19 +341,99 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const handlePublish = async () => {
     if (!studyData?.study_id) return
+    
     try {
       await projectService.publishProjectAnalysis(studyData.study_id, submissionId)
-      window.location.reload()
+      
+      setSubmission((prev: any) => ({
+        ...prev,
+        status: 'Published',
+        analysisState: 'PUBLISHED'
+      }))
+      
+      toast(
+        <div className="flex items-start">
+          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <path d="m9 11 3 3L22 4"></path>
+            </svg>
+          </div>
+          <div className="ml-3 flex-1">
+            <p className="text-sm font-semibold">Published</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{validSamples.length} of {totalRecords} isolates in '{submission.title}' have been published.</p>
+          </div>
+        </div>
+      )
+      
+      setTimeout(async () => {
+        queryClient.removeQueries({ 
+          queryKey: ['project', projectId, 'cases']
+        })
+        
+        await queryClient.refetchQueries({ 
+          queryKey: ['project', projectId, 'analyses'],
+          type: 'all'
+        })
+        await queryClient.refetchQueries({ 
+          queryKey: ['project', projectId, 'cases'],
+          type: 'all'
+        })
+      }, 1000)
     } catch (error) {
+      console.error('Publish error:', error)
+      toast.error('Failed to publish', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      })
     }
   }
-
+  
   const handleUnpublish = async () => {
     if (!studyData?.study_id) return
+    
     try {
       await projectService.unpublishProjectAnalysis(studyData.study_id, submissionId)
-      window.location.reload()
+      
+      setSubmission((prev: any) => ({
+        ...prev,
+        status: 'Draft',
+        analysisState: 'UNPUBLISHED'
+      }))
+      
+      toast(
+        <div className="flex items-start">
+          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <path d="m9 11 3 3L22 4"></path>
+            </svg>
+          </div>
+          <div className="ml-3 flex-1">
+            <p className="text-sm font-semibold">Unpublished</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">Submission '{submission.title}' has been returned to draft status.</p>
+          </div>
+        </div>
+      )
+      
+      setTimeout(async () => {
+        queryClient.removeQueries({ 
+          queryKey: ['project', projectId, 'cases']
+        })
+        
+        await queryClient.refetchQueries({ 
+          queryKey: ['project', projectId, 'analyses'],
+          type: 'all'
+        })
+        await queryClient.refetchQueries({ 
+          queryKey: ['project', projectId, 'cases'],
+          type: 'all'
+        })
+      }, 1000)
     } catch (error) {
+      console.error('Unpublish error:', error)
+      toast.error('Failed to unpublish', {
+        description: error instanceof Error ? error.message : 'Unknown error occurred'
+      })
     }
   }
 
@@ -319,7 +446,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }, 2000)
   }
 
-  const handleUploadSubmit = (payload: { files?: FileList | null }) => {
+  const handleUploadSubmit = () => {
     setIsEditDialogOpen(false)
     handleDataUpdate()
   }
@@ -363,7 +490,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   return (
     <>
-      <div className="container mx-auto py-4 px-4 sm:px-4 lg:px-6 space-y-6">
+      <div className="py-4 space-y-6">
         <div>
           {/* Breadcrumb */}
           <nav className="flex items-center space-x-2 text-sm text-gray-500 mb-4">
@@ -449,22 +576,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               <div className="border-b border-gray-200 dark:border-gray-800">
                 <div className="px-6">
                   <TabsList className="h-auto border-b-0 bg-transparent p-0">
-                    <TabsTrigger 
-                      value="valid"
-                      className="-mb-px inline-flex items-center justify-center whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-green-800 data-[state=active]:text-green-800 dark:data-[state=active]:border-green-600 dark:data-[state=active]:text-green-600 data-[state=inactive]:border-transparent data-[state=inactive]:text-gray-500 data-[state=inactive]:hover:border-gray-300 data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:text-gray-400 dark:data-[state=inactive]:hover:border-gray-500 dark:data-[state=inactive]:hover:text-gray-300"
-                    >
+                    <TabsTrigger value="valid">
                       {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
                     </TabsTrigger>
-                    <TabsTrigger 
-                      value="missingFasta"
-                      className="-mb-px inline-flex items-center justify-center whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-green-800 data-[state=active]:text-green-800 dark:data-[state=active]:border-green-600 dark:data-[state=active]:text-green-600 data-[state=inactive]:border-transparent data-[state=inactive]:text-gray-500 data-[state=inactive]:hover:border-gray-300 data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:text-gray-400 dark:data-[state=inactive]:hover:border-gray-500 dark:data-[state=inactive]:hover:text-gray-300"
-                    >
+                    <TabsTrigger value="missingFasta">
                       Missing sequence data ({samplesMissingFasta.length})
                     </TabsTrigger>
-                    <TabsTrigger 
-                      value="errors"
-                      className="-mb-px inline-flex items-center justify-center whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-green-800 data-[state=active]:text-green-800 dark:data-[state=active]:border-green-600 dark:data-[state=active]:text-green-600 data-[state=inactive]:border-transparent data-[state=inactive]:text-gray-500 data-[state=inactive]:hover:border-gray-300 data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:text-gray-400 dark:data-[state=inactive]:hover:border-gray-500 dark:data-[state=inactive]:hover:text-gray-300"
-                    >
+                    <TabsTrigger value="errors">
                       Errors ({displayableErrors.length})
                     </TabsTrigger>
                   </TabsList>
@@ -473,9 +591,19 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               
               <div className="p-6">
                 <TabsContent value="valid" className="mt-0">
-                  <div className="text-center text-gray-500 dark:text-gray-400 py-8">
-                    No isolates are eligible for publishing.
-                  </div>
+                  {validSamples.length > 0 ? (
+                    <ProjectCasesPanel 
+                      projectId={projectId} 
+                      rows={caseRows} 
+                      loading={false}
+                      showDownload={false}
+                      showRowSelection={false}
+                    />
+                  ) : (
+                    <div className="text-center text-gray-500 dark:text-gray-400 py-8">
+                      No isolates are eligible for publishing.
+                    </div>
+                  )}
                 </TabsContent>
                 
                 <TabsContent value="missingFasta" className="mt-0">
@@ -546,7 +674,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         onOpenChange={setIsEditDialogOpen}
         submissionName={submission.title}
         onSubmit={handleUploadSubmit}
-        submitting={isUploading}
+        submitting={false}
       />
 
       <DeleteSubmissionDialog

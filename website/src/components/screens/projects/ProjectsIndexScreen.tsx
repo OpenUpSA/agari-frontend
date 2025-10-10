@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/custom/EmptyState'
 import { InlineLoading } from '@/components/custom/empty/InlineLoading'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { ProjectCard } from '@/components/custom/project/ProjectCard'
 import { projectService } from '@/services/projectService'
+import { toast } from 'sonner'
 
 type Organization = {
   id: string
@@ -93,7 +94,7 @@ const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-p
   switch (privacy.toLowerCase()) {
     case 'private':
       return 'Private';
-    case 'semi_private':
+    case 'semi-private':
       return 'Semi-private';
     case 'public':
     default:
@@ -108,6 +109,40 @@ export function ProjectsIndexScreen() {
   const [searchQuery, setSearchQuery] = useState('')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
+
+  const extractDisplayName = (email: string) => {
+    const localPart = email.split('@')[0];
+    return localPart
+      .replace(/\./g, ' ')
+      .replace(/\b\w/g, (l: string) => l.toUpperCase());
+  };
+
+  useEffect(() => {
+    const isFreshLogin = localStorage.getItem('agari_fresh_login');
+    const loginEmail = localStorage.getItem('agari_login_email');
+    
+    if (isFreshLogin === 'true' && loginEmail) {
+      setTimeout(() => {
+        const displayName = extractDisplayName(loginEmail);
+        toast(
+          <div className="flex items-start">
+            <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <path d="m9 11 3 3L22 4"></path>
+              </svg>
+            </div>
+            <div className="ml-3 flex-1">
+              <p className="text-sm font-semibold">Welcome back, {displayName}!</p>
+            </div>
+          </div>
+        );
+        
+        localStorage.removeItem('agari_fresh_login');
+        localStorage.removeItem('agari_login_email');
+      }, 500);
+    }
+  }, []);
 
   const { data: projectsData, isLoading: projectsLoading, error: projectsError } = useQuery({
     queryKey: ['projects'],

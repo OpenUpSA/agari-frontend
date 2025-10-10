@@ -9,35 +9,8 @@ import {
 import { type ProjectMember } from '@/components/custom/project/ProjectMembersTable';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { projectService } from '@/services/projectService';
+import { toast } from 'sonner';
 
-const Toast = ({ message, show, onClose, type = 'success' }: { 
-  message: string; 
-  show: boolean; 
-  onClose: () => void;
-  type?: 'success' | 'error';
-}) => {
-  if (!show) return null;
-  
-  const isError = type === 'error';
-  
-  return (
-    <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
-      <div className={`${isError ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800'} border px-4 py-3 rounded-lg shadow-lg flex items-center gap-3`}>
-        <div className={`w-5 h-5 ${isError ? 'bg-red-500' : 'bg-green-500'} text-white rounded-full flex items-center justify-center text-sm`}>
-          {isError ? '✕' : '✓'}
-        </div>
-        <span className="font-medium">{isError ? 'Error' : 'Success'}</span>
-        <span>{message}</span>
-        <button 
-          onClick={onClose}
-          className={`ml-2 ${isError ? 'text-red-800 hover:text-red-800' : 'text-green-800 hover:text-green-800'}`}
-        >
-          ✕
-        </button>
-      </div>
-    </div>
-  );
-};
 
 const ErrorMessage = ({ message }: { message: string }) => (
   <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
@@ -53,9 +26,6 @@ export function ProjectSettingsScreen() {
   const queryClient = useQueryClient();
   const [project, setProject] = useState<ProjectData | undefined>();
   const [error, setError] = useState<string | null>(null);
-  const [showToast, setShowToast] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
 
@@ -109,10 +79,23 @@ export function ProjectSettingsScreen() {
   }, [studyId]);
 
   const displayToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToastMessage(message);
-    setToastType(type);
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 5000);
+    if (type === 'success') {
+      toast(
+        <div className="flex items-start">
+          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <path d="m9 11 3 3L22 4"></path>
+            </svg>
+          </div>
+          <div className="ml-3 flex-1">
+            <p className="text-sm font-semibold">{message}</p>
+          </div>
+        </div>
+      );
+    } else {
+      toast.error(message);
+    }
   };
 
   const handleSaveProject = async (data: { title: string; description: string }) => {
@@ -161,7 +144,6 @@ export function ProjectSettingsScreen() {
   };
 
   const handleMembersInvited = () => {
-    displayToast('Invitations sent successfully.');
   };
 
   if (error) return <ErrorMessage message={error} />;
@@ -169,14 +151,7 @@ export function ProjectSettingsScreen() {
 
   return (
     <div className="min-h-screen bg-neutral-50">
-      <div className="pl-0 pr-6 py-2">
-        <Toast 
-          message={toastMessage} 
-          show={showToast} 
-          type={toastType}
-          onClose={() => setShowToast(false)} 
-        />
-        
+      <div className="pl-0 pr-6 py-2">        
         <ProjectSettingsPanel
           project={project}
           members={members}

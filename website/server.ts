@@ -55,7 +55,8 @@ export async function createServer(
     try {
       const url = request.url
 
-      if (path.extname(url) !== '') {
+      const urlWithoutQuery = url.split('?')[0]
+      if (path.extname(urlWithoutQuery) !== '') {
         console.warn(`${url} is not valid router path`)
         reply.code(404)
         return `${url} is not valid router path`

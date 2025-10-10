@@ -30,7 +30,6 @@ import { Route as ProjectsIdSettingsRouteImport } from './routes/projects/$id/se
 import { Route as ProjectsIdLogRouteImport } from './routes/projects/$id/log'
 import { Route as ProjectsIdIsolatesRouteImport } from './routes/projects/$id/isolates'
 import { Route as ProjectsIdDetailsRouteImport } from './routes/projects/$id/details'
-import { Route as ProjectsIdLayoutRouteImport } from './routes/projects/$id/_layout'
 import { Route as ProjectsIdSubmissionSubmissionIdRouteImport } from './routes/projects/$id/submission.$submissionId'
 
 const SettingsRouteImport = createFileRoute('/settings')()
@@ -134,10 +133,6 @@ const ProjectsIdDetailsRoute = ProjectsIdDetailsRouteImport.update({
   path: '/details',
   getParentRoute: () => ProjectsIdRoute,
 } as any)
-const ProjectsIdLayoutRoute = ProjectsIdLayoutRouteImport.update({
-  id: '/_layout',
-  getParentRoute: () => ProjectsIdRoute,
-} as any)
 const ProjectsIdSubmissionSubmissionIdRoute =
   ProjectsIdSubmissionSubmissionIdRouteImport.update({
     id: '/submission/$submissionId',
@@ -151,7 +146,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
-  '/projects/$id': typeof ProjectsIdLayoutRoute
+  '/projects/$id': typeof ProjectsIdRouteWithChildren
   '/settings': typeof SettingsLayoutRoute
   '/settings/members': typeof SettingsMembersRoute
   '/settings/organization': typeof SettingsOrganizationRoute
@@ -179,12 +174,12 @@ export interface FileRoutesByTo {
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
   '/projects': typeof ProjectsIndexRoute
-  '/projects/$id': typeof ProjectsIdIndexRoute
   '/projects/$id/details': typeof ProjectsIdDetailsRoute
   '/projects/$id/isolates': typeof ProjectsIdIsolatesRoute
   '/projects/$id/log': typeof ProjectsIdLogRoute
   '/projects/$id/settings': typeof ProjectsIdSettingsRoute
   '/projects/$id/submissions': typeof ProjectsIdSubmissionsRoute
+  '/projects/$id': typeof ProjectsIdIndexRoute
   '/projects/$id/submission/$submissionId': typeof ProjectsIdSubmissionSubmissionIdRoute
 }
 export interface FileRoutesById {
@@ -203,7 +198,6 @@ export interface FileRoutesById {
   '/create-account/': typeof CreateAccountIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/projects/$id/_layout': typeof ProjectsIdLayoutRoute
   '/projects/$id/details': typeof ProjectsIdDetailsRoute
   '/projects/$id/isolates': typeof ProjectsIdIsolatesRoute
   '/projects/$id/log': typeof ProjectsIdLogRoute
@@ -248,12 +242,12 @@ export interface FileRouteTypes {
     | '/settings/policy'
     | '/create-account'
     | '/projects'
-    | '/projects/$id'
     | '/projects/$id/details'
     | '/projects/$id/isolates'
     | '/projects/$id/log'
     | '/projects/$id/settings'
     | '/projects/$id/submissions'
+    | '/projects/$id'
     | '/projects/$id/submission/$submissionId'
   id:
     | '__root__'
@@ -271,7 +265,6 @@ export interface FileRouteTypes {
     | '/create-account/'
     | '/projects/'
     | '/settings/'
-    | '/projects/$id/_layout'
     | '/projects/$id/details'
     | '/projects/$id/isolates'
     | '/projects/$id/log'
@@ -435,13 +428,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsIdDetailsRouteImport
       parentRoute: typeof ProjectsIdRoute
     }
-    '/projects/$id/_layout': {
-      id: '/projects/$id/_layout'
-      path: ''
-      fullPath: '/projects/$id'
-      preLoaderRoute: typeof ProjectsIdLayoutRouteImport
-      parentRoute: typeof ProjectsIdRoute
-    }
     '/projects/$id/submission/$submissionId': {
       id: '/projects/$id/submission/$submissionId'
       path: '/submission/$submissionId'
@@ -453,7 +439,6 @@ declare module '@tanstack/react-router' {
 }
 
 interface ProjectsIdRouteChildren {
-  ProjectsIdLayoutRoute: typeof ProjectsIdLayoutRoute
   ProjectsIdDetailsRoute: typeof ProjectsIdDetailsRoute
   ProjectsIdIsolatesRoute: typeof ProjectsIdIsolatesRoute
   ProjectsIdLogRoute: typeof ProjectsIdLogRoute
@@ -464,7 +449,6 @@ interface ProjectsIdRouteChildren {
 }
 
 const ProjectsIdRouteChildren: ProjectsIdRouteChildren = {
-  ProjectsIdLayoutRoute: ProjectsIdLayoutRoute,
   ProjectsIdDetailsRoute: ProjectsIdDetailsRoute,
   ProjectsIdIsolatesRoute: ProjectsIdIsolatesRoute,
   ProjectsIdLogRoute: ProjectsIdLogRoute,

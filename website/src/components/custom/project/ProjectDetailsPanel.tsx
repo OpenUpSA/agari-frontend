@@ -22,7 +22,7 @@ export type ProjectDetailsForm = {
   status: 'draft' | 'active' | 'archived'
   owner: string
   pathogen: string
-  privacy: 'public' | 'semi_private' | 'private' | undefined
+  privacy: 'public' | 'semi-private' | 'private' | undefined
 }
 
 export interface ProjectDetailsPanelProps {
@@ -40,7 +40,7 @@ const defaultForm: ProjectDetailsForm = {
   status: 'draft',
   owner: '',
   pathogen: '',
-  privacy: 'semi_private',
+  privacy: 'semi-private',
 }
 
 const ProgressBar: React.FC<{ currentStep: number }> = ({ currentStep }) => {
@@ -202,7 +202,7 @@ export function ProjectDetailsPanel({
             </div>
             
             <SharingPolicySelector
-              value={form.privacy ?? 'semi_private'}
+              value={form.privacy ?? 'semi-private'}
               onChange={(policy) => onChange({ privacy: policy })}
               disabled={saving}
               showRecommended={true}

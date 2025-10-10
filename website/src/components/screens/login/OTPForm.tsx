@@ -19,15 +19,30 @@ export function OTPForm({ username, onBack, onInvalidCode, isActive }: OTPFormPr
   const otpRef = useRef<HTMLInputElement>(null);
 
   const mutation = useMutation({
-    mutationFn: async (loginCode: string) => {
-      return authService.login(username, loginCode);
+    mutationFn: async (inputValue: string) => {
+      try {
+        return await authService.exchangeCodeForToken(inputValue);
+      } catch (codeError) {
+        console.log('Authorization code failed, trying as password...', codeError);
+        try {
+          return await authService.login(username, inputValue);
+        } catch (passwordError) {
+          throw codeError;
+        }
+      }
     },
     onSuccess: (tokenResponse: KeycloakTokenResponse) => {
-      window.location.href = '/pathogen/cholera';
+      localStorage.setItem('agari_fresh_login', 'true');
+      localStorage.setItem('agari_login_email', username);
+      
+      window.location.href = '/projects';
     },
     onError: (error: Error) => {
-      console.error('Login error:', error);
-      setError("The login code you entered is incorrect.");
+      console.error('Authentication error:', error);
+      
+      const isExpired = error.message.toLowerCase().includes('expired');
+      onInvalidCode(isExpired ? 'expired' : 'invalid');
+      setError("The login code or password you entered is incorrect.");
       setValue("");
     },
   });
@@ -38,7 +53,7 @@ export function OTPForm({ username, onBack, onInvalidCode, isActive }: OTPFormPr
     
     return localPart
       .replace(/\./g, ' ')
-      .replace(/\b\w/g, l => l.toUpperCase());
+      .replace(/\b\w/g, (l: string) => l.toUpperCase());
   };
 
   const showWelcomeToast = (name: string) => {

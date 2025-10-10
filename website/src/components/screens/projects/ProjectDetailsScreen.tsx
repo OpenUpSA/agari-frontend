@@ -13,7 +13,7 @@ function mapProjectToForm(project: ProjectResponse): ProjectDetailsForm {
     status: 'active',
     owner: project.organization || '',
     pathogen: project.info?.pathogen || '',
-    privacy: project.privacy as 'public' | 'semi_private' | 'private' | undefined
+    privacy: project.privacy as 'public' | 'semi-private' | 'private' | undefined
   }
 }
 

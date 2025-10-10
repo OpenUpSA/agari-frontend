@@ -95,9 +95,9 @@ export const songApi = {
       method: 'PUT',
     }),
   
-  unpublishAnalysis: (studyId: string, analysisId: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/unpublish/${analysisId}`, {
-      method: 'PUT',
+  unpublishStudyAnalysis: (studyId: string, analysisId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/unpublish/${analysisId}/`, {
+      method: 'POST',
     }),
 };
 

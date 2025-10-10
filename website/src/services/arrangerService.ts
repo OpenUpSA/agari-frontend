@@ -3,12 +3,12 @@ import type { CaseRow } from '@/components/custom/project/ProjectCasesPanel';
 
 const FIELD_MAPPING = {
   id: 'id',
-  isolateId: 'analysis.sample_collection.isolate',
+  isolateId: 'analysis.isolate_id',
   studyId: 'study_id', 
-  collectionDate: 'analysis.sample_collection.sample_collection_date',
-  country: 'analysis.sample_collection.geo_loc_country',
-  lineageName: 'analysis.lineage_analysis.lineage_name',
-  subjectAge: '',
+  collectionDate: 'analysis.sample_collection_date',
+  country: 'analysis.geo_loc_name_country',
+  lineageName: 'analysis.lineage_name',
+  subjectAge: 'analysis.host_age',
 };
 
 interface ArrangerQueryOptions {
@@ -16,6 +16,7 @@ interface ArrangerQueryOptions {
   page?: number;
   pageSize?: number;
   studyId?: string;
+  analysisId?: string;
 }
 
 interface ArrangerResponse {
@@ -63,13 +64,13 @@ class ArrangerService {
           c !== 'analysis.experiment.purpose_of_sequencing'
         );
 
-      const requiredFields = Object.values(FIELD_MAPPING);
+      const requiredFields = Object.values(FIELD_MAPPING).filter(f => f !== '');
       const allFields = [...new Set([...columns, ...requiredFields])];
       
       return allFields;
     } catch (error) {
       console.error('Failed to fetch Arranger columns:', error);
-      return Object.values(FIELD_MAPPING);
+      return Object.values(FIELD_MAPPING).filter(f => f !== '');
     }
   }
 
@@ -78,38 +79,45 @@ class ArrangerService {
       sqon = null,
       page = 1,
       pageSize = 20,
-      studyId
+      studyId,
+      analysisId
     } = options;
 
     try {
       const columns = await this.getColumns();
       const selections = columns.map(col => this.pathToSelection(col)).join('\n');
 
-      let studyFilter = sqon;
-      if (studyId && !sqon) {
+      const filters: any[] = [];
+      
+      if (studyId) {
+        filters.push({
+          op: 'in',
+          content: {
+            field: 'study_id',
+            value: [studyId]
+          }
+        });
+      }
+      
+      if (analysisId) {
+        filters.push({
+          op: 'in',
+          content: {
+            field: 'analysis.analysis_id',
+            value: [analysisId]
+          }
+        });
+      }
+      
+      if (sqon) {
+        filters.push(sqon);
+      }
+      
+      let studyFilter = null;
+      if (filters.length > 0) {
         studyFilter = {
           op: 'and',
-          content: [{
-            op: 'in',
-            content: {
-              field: 'study_id',
-              value: [studyId]
-            }
-          }]
-        };
-      } else if (studyId && sqon) {
-        studyFilter = {
-          op: 'and',
-          content: [
-            sqon,
-            {
-              op: 'in',
-              content: {
-                field: 'study_id',
-                value: [studyId]
-              }
-            }
-          ]
+          content: filters
         };
       }
 
@@ -127,15 +135,14 @@ class ArrangerService {
                   analysis {
                     analysis_id
                     analysis_type
-                    lineage_analysis {
-                      lineage_name
-                    }
-                    sample_collection {
-                      isolate
-                      sample_collection_date
-                      geo_loc_country
-                      fasta_header_name
-                    }
+                    isolate_id
+                    sample_collection_date
+                    geo_loc_name_country
+                    lineage_name
+                    host_age
+                    host_disease
+                    subject_sex
+                    biospecimen
                   }
                 }
               }
@@ -158,17 +165,15 @@ class ArrangerService {
         const node = edge.node;
 
         const analysis = node.analysis || {};
-        const lineageAnalysis = analysis.lineage_analysis || {};
-        const sampleCollection = analysis.sample_collection || {};
         
         return {
-          id: node.id || `${node.study_id}-${sampleCollection.isolate}-${Date.now()}`,
-          isolateId: sampleCollection.isolate || 'Unknown',
+          id: node.id || `${node.study_id}-${analysis.isolate_id}-${Date.now()}`,
+          isolateId: analysis.isolate_id || 'Unknown',
           studyId: node.study_id || studyId || 'Unknown',
-          collectionDate: sampleCollection.sample_collection_date || '',
-          country: sampleCollection.geo_loc_country || 'Unknown',
-          lineageName: lineageAnalysis.lineage_name || 'Unknown',
-          subjectAge: 0,
+          collectionDate: analysis.sample_collection_date || '',
+          country: analysis.geo_loc_name_country || 'Unknown',
+          lineageName: analysis.lineage_name || 'Unknown',
+          subjectAge: analysis.host_age || 0,
         } as CaseRow;
       });
 
@@ -206,7 +211,7 @@ class ArrangerService {
       content.push({
         op: 'in',
         content: {
-          field: 'analysis.sample_collection.geo_loc_country',
+          field: 'analysis.geo_loc_name_country',
           value: filters.countries
         }
       });
@@ -216,7 +221,7 @@ class ArrangerService {
       content.push({
         op: 'in',
         content: {
-          field: 'analysis.lineage_analysis.lineage_name',
+          field: 'analysis.lineage_name',
           value: filters.lineages
         }
       });
@@ -226,7 +231,7 @@ class ArrangerService {
       content.push({
         op: 'between',
         content: {
-          field: 'analysis.sample_collection.sample_collection_date',
+          field: 'analysis.sample_collection_date',
           value: [filters.dateRange.start, filters.dateRange.end]
         }
       });
