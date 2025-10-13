@@ -124,9 +124,9 @@ export function ProjectsIndexScreen() {
     const isFreshLogin = localStorage.getItem('agari_fresh_login');
     const loginEmail = localStorage.getItem('agari_login_email');
     
-    if (isFreshLogin === 'true' && loginEmail && onboardingStore.profile) {
+    if (isFreshLogin === 'true' && loginEmail && onboardingStore?.profile && onboardingStore?.profile?.firstName) {
+      
       setTimeout(() => {
-        console.log("OWOWOW", onboardingStore.profile, onboardingStore.isReady, onboardingStore.isResolvingEmail, onboardingStore.resolvedEmail)
         const displayName = onboardingStore?.profile?.firstName || extractDisplayName(loginEmail);
         toast(
           <div className="flex items-start">
