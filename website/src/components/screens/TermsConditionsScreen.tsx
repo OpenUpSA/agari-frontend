@@ -50,7 +50,14 @@ export function TermsConditionsScreen() {
       console.log('completing terms')
       await setCompletedAsync(true)
       console.log('navigating')
-      navigate({ to: "/projects", reloadDocument: true })
+      let target = '/projects'
+      const invitedProjectId = localStorage.getItem('agari_invited_project_id')
+      if (invitedProjectId) {
+        localStorage.removeItem('agari_invited_project_id')
+        localStorage.removeItem('agari_invited_project_role')
+        target = `/projects/${invitedProjectId}/settings`
+      }
+      navigate({ to: target, reloadDocument: true })
     } finally {
       setSaving(false)
     }

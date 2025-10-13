@@ -1,11 +1,12 @@
 import axios from 'axios';
 import { authService } from '@/services/authService';
+import { serviceUrls } from '@/constants/serviceUrls';
 
 export const API_ENDPOINTS = {
-  SONG: 'https://song-ilifu.openup.org.za',
-  SCORE: 'https://score-ilifu.openup.org.za',
-  FOLIO: 'https://folio-ilifu.openup.org.za',
-  KEYCLOAK: 'https://keycloak-ilifu.openup.org.za',
+  SONG: serviceUrls.song,
+  SCORE: serviceUrls.score,
+  FOLIO: serviceUrls.folio,
+  KEYCLOAK: serviceUrls.keycloak,
   ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
 } as const;
 
@@ -170,7 +171,11 @@ export const folioApi = {
   assignUserRole: (data: { user_id: string; realmRoles?: string[]; attributes?: Record<string, string[]> }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`, {
       method: 'PUT',
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        user_id: data.user_id,
+        realmRoles: data.realmRoles,
+        attributes: data.attributes
+      }),
     }),
 
   createProject: (data: any) => 

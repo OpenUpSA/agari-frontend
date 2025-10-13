@@ -1,31 +1,45 @@
-import { useEffect, useState } from "react"
-import { authService } from "@/services/authService"
-import { Spinner } from "@/components/custom"
+import { useEffect, useState, useRef } from "react";
+import { authService } from "@/services/authService";
+import { Spinner } from "@/components/custom";
 import { getOnboardingSnapshot } from "@/hooks/useOnboardingStore"
-
 
 export function MagicLinkCallback() {
   const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('idle')
-  const [errorMessage, setErrorMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState<string>('')
+  const hasExchangedCode = useRef(false);
+
   const loggingMessage = 'Logging you in...'
   const [infoMessage, setInfoMessage] = useState(loggingMessage)
 
   useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    
+    if (code)
+      setStatus('processing')
+    
+    if (hasExchangedCode.current) 
+      return
+    
+    if (code) {
+      const codeKey = `auth_code_used_${code}`;
+      if (sessionStorage.getItem(codeKey)) 
+        return
+    }
+    
+    hasExchangedCode.current = true
+    
     const handleCallback = async () => {
-      const urlParams = new URLSearchParams(window.location.search)
-      const code = urlParams.get('code')
       if (!code) {
         setStatus('idle')
         return
       }
-      setInfoMessage(loggingMessage)
+
+      // setInfoMessage(loggingMessage)
       setStatus('processing')
-      if (window.self !== window.top) {
-        try {
-          window.top!.location.href = window.location.href
-          return
-        } catch (e) { }
-      }
+
+      const codeKey = `auth_code_used_${code}`;
+      sessionStorage.setItem(codeKey, 'true');
       try {
         let resolvedEmail = ''
         const tokenResponse = await authService.exchangeCodeForToken(code)
@@ -38,10 +52,25 @@ export function MagicLinkCallback() {
           resolvedEmail = localStorage.getItem('agari_login_email') || 'User'
           localStorage.setItem('agari_login_email', resolvedEmail)
         }
+
         window.history.replaceState({}, document.title, window.location.pathname)
         localStorage.setItem('agari_fresh_login', 'true')
+        
+        const invitedProjectId = localStorage.getItem('agari_invited_project_id')
+
         const onboarding = getOnboardingSnapshot(resolvedEmail)
-        const target = onboarding.progress.completed ? '/projects' : onboarding.progress.termsStarted ? '/create-account/terms' : '/create-account'
+        let target = ''
+        if (onboarding.progress.completed) {
+          if (invitedProjectId) {
+            localStorage.removeItem('agari_invited_project_id')
+            localStorage.removeItem('agari_invited_project_role')
+            target = `/projects/${invitedProjectId}/settings`
+          } else {
+            target = '/projects'
+          }
+        } else {
+          target = onboarding.progress.termsStarted ? '/create-account/terms' : '/create-account'
+        } 
         window.location.href = target
       } catch (error) {
         console.error('Magic link callback error:', error)

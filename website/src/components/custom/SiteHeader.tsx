@@ -35,8 +35,6 @@ export function SiteHeader() {
     setIsProjectsRoute(pathname === '/projects')
   }, [pathname])
 
-  console.log(isPathogenRoute, isProjectsRoute)
-  
   const canSeeSettings = currentUser.role === 'Owner' || (currentUser.role === 'Admin' && currentUser.roleType === 'all_projects')
 
   React.useEffect(() => {
