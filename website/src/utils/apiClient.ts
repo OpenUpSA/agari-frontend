@@ -294,6 +294,11 @@ cancelProjectInvitation: (projectId: string, invitationId: string) =>
       body: formData,
     }),
 
+  getUserInfo: () =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/whoami`, {
+      method: 'GET',
+    }),
+
   getFileUploadUrl: (studyId: string, analysisId: string, fileId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/files/${fileId}/upload-url`),
 };

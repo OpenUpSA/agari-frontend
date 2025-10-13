@@ -1,111 +1,63 @@
-import { useEffect, useState } from "react";
-import { authService } from "@/services/authService";
-import { Spinner } from "@/components/custom";
+import { useEffect, useState } from "react"
+import { authService } from "@/services/authService"
+import { Spinner } from "@/components/custom"
+import { getOnboardingSnapshot } from "@/hooks/useOnboardingStore"
 
 
 export function MagicLinkCallback() {
-  const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('idle');
-  const [errorMessage, setErrorMessage] = useState<string>('');
+  const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('idle')
+  const [errorMessage, setErrorMessage] = useState('')
+  const loggingMessage = 'Logging you in...'
+  const [infoMessage, setInfoMessage] = useState(loggingMessage)
 
   useEffect(() => {
     const handleCallback = async () => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const code = urlParams.get('code');
-      
-      if (code) {
-        const isAlreadyNewTab = window.opener !== null;
-        
-        if (!isAlreadyNewTab) {
-          const newTab = window.open(window.location.href, '_blank');
-          
-          if (newTab) {
-            document.body.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5;">
-                <div style="text-align: center;">
-                  <div class="spinner" style="width: 48px; height: 48px; border: 4px solid #ccc; border-top-color: #2e7d32; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-                  <p style="font-family: sans-serif; color: #666; font-size: 16px;">Logging you in...</p>
-                </div>
-              </div>
-              <style>
-                @keyframes spin { 
-                  to { transform: rotate(360deg); } 
-                }
-              </style>
-            `;
-            return;
-          } else {
-            document.body.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5;">
-                <div style="text-align: center;">
-                  <div class="spinner" style="width: 48px; height: 48px; border: 4px solid #ccc; border-top-color: #1976d2; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-                  <p style="font-family: sans-serif; color: #666; font-size: 16px;">Logging you in...</p>
-                </div>
-              </div>
-              <style>
-                @keyframes spin { 
-                  to { transform: rotate(360deg); } 
-                }
-              </style>
-            `;
-            return;
-          }
-        }
-        
-        sessionStorage.removeItem('magic_link_new_tab_opened');
+      const urlParams = new URLSearchParams(window.location.search)
+      const code = urlParams.get('code')
+      if (!code) {
+        setStatus('idle')
+        return
       }
-
+      setInfoMessage(loggingMessage)
+      setStatus('processing')
       if (window.self !== window.top) {
         try {
-          window.top!.location.href = window.location.href;
-          return;
-        } catch (e) {
-          window.open(window.location.href, '_blank');
-          return;
-        }
+          window.top!.location.href = window.location.href
+          return
+        } catch (e) { }
       }
-      
-      if (!code) {
-        setStatus('idle');
-        return;
-      }
-
-      setStatus('processing');
-
       try {
-        const tokenResponse = await authService.exchangeCodeForToken(code);
-        
+        let resolvedEmail = ''
+        const tokenResponse = await authService.exchangeCodeForToken(code)
         try {
-          const payload = JSON.parse(atob(tokenResponse.access_token.split('.')[1]));
-          const userEmail = payload.email || payload.preferred_username || 'User';
-          localStorage.setItem('agari_login_email', userEmail);
+          const payload = JSON.parse(atob(tokenResponse.access_token.split('.')[1]))
+          resolvedEmail = payload.email || payload.preferred_username || 'User'
+          localStorage.setItem('agari_login_email', resolvedEmail)
         } catch (decodeError) {
-          console.warn('Could not decode token for email:', decodeError);
-          const savedEmail = localStorage.getItem('agari_login_email') || 'User';
-          localStorage.setItem('agari_login_email', savedEmail);
+          console.warn('Could not decode token for email:', decodeError)
+          resolvedEmail = localStorage.getItem('agari_login_email') || 'User'
+          localStorage.setItem('agari_login_email', resolvedEmail)
         }
-        
-        window.history.replaceState({}, document.title, window.location.pathname);
-        
-        localStorage.setItem('agari_fresh_login', 'true');
-        
-        window.location.href = '/projects';
-        
+        window.history.replaceState({}, document.title, window.location.pathname)
+        localStorage.setItem('agari_fresh_login', 'true')
+        const onboarding = getOnboardingSnapshot(resolvedEmail)
+        const target = onboarding.progress.completed ? '/projects' : onboarding.progress.termsStarted ? '/create-account/terms' : '/create-account'
+        window.location.href = target
       } catch (error) {
-        console.error('Magic link callback error:', error);
-        setStatus('error');
+        console.error('Magic link callback error:', error)
+        setStatus('error')
         setErrorMessage(
           error instanceof Error 
             ? error.message 
             : 'Authentication failed. Please try logging in again.'
-        );
+        )
       }
-    };
-
-    handleCallback();
-  }, []);
+    }
+    handleCallback()
+  }, [])
 
   if (status === 'idle') {
-    return null;
+    return null
   }
 
   if (status === 'error') {
@@ -136,8 +88,8 @@ export function MagicLinkCallback() {
             </p>
             <button
               onClick={() => {
-                window.history.replaceState({}, document.title, window.location.pathname);
-                window.location.reload();
+                window.history.replaceState({}, document.title, window.location.pathname)
+                window.location.reload()
               }}
               className="w-full bg-green-800 hover:bg-green-800/90 text-white font-medium py-2 px-4 rounded-md"
             >
@@ -146,14 +98,15 @@ export function MagicLinkCallback() {
           </div>
         </div>
       </div>
-    );
+    )
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50">
-      <div className="bg-white rounded-lg shadow-lg p-8 text-center">
+      <div className="bg-white rounded-lg shadow-lg p-8 text-center space-y-4">
         <Spinner size="lg" />
+        <p className="text-sm text-gray-600">{infoMessage}</p>
       </div>
     </div>
-  );
+  )
 }

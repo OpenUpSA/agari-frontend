@@ -1,18 +1,17 @@
-import { useState, type ReactNode } from "react";
-import { useMutation } from "@tanstack/react-query";
-import axios from "axios";
-import { useNavigate } from "@tanstack/react-router";
-import { Logo, AuthLayout, Text, Spinner, AuthHeader } from "@/components/custom";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { useEffect, useState, type ReactNode } from "react"
+import { useNavigate } from "@tanstack/react-router"
+import { AuthLayout, Text, Spinner, AuthHeader } from "@/components/custom"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { useOnboardingStore } from "@/hooks/useOnboardingStore"
 
 function Separator() {
-  return <div className="h-px bg-zinc-200 w-full" />;
+  return <div className="h-px bg-zinc-200 w-full" />
 }
 
 interface TermsSectionProps {
-  title: string;
-  content: string | ReactNode;
+  title: string
+  content: string | ReactNode
 }
 
 function TermsSection({ title, content }: TermsSectionProps) {
@@ -21,31 +20,41 @@ function TermsSection({ title, content }: TermsSectionProps) {
       <Text as="h3" size="lg" weight="semibold" leading="7">{title}</Text>
       <Text as="p" variant="body" size="sm" leading={"5"} className="text-zinc-950">{content}</Text>
     </div>
-  );
+  )
 }
 
 export function TermsConditionsScreen() {
-  const navigate = useNavigate();
-  const [acceptGovernance, setAcceptGovernance] = useState(false);
-  const [acceptTerms, setAcceptTerms] = useState(false);
+  const navigate = useNavigate()
+  const { terms, setTerms, setTermsAsync, setCompletedAsync, setTermsStarted } = useOnboardingStore()
+  const [acceptGovernance, setAcceptGovernance] = useState(terms.acceptGovernance)
+  const [acceptTerms, setAcceptTerms] = useState(terms.acceptTerms)
+  const [saving, setSaving] = useState(false)
 
-  const mutation = useMutation({
-    mutationFn: () => {
-      return axios.post("http://localhost:3001/accept-terms", {
-        acceptGovernance,
-        acceptTerms
-      });
-    },
-    onSuccess: () => {
-      navigate({ to: "/welcome" });
-    },
-  });
+  useEffect(() => {
+    setAcceptGovernance(terms.acceptGovernance)
+    setAcceptTerms(terms.acceptTerms)
+  }, [terms])
 
-  const handleAccept = () => {
-    if (acceptGovernance && acceptTerms) {
-      mutation.mutate();
+  useEffect(() => {
+    setTermsStarted(true)
+  }, [setTermsStarted])
+
+  const ready = acceptGovernance && acceptTerms
+
+  const handleAccept = async () => {
+    if (!ready || saving) return
+    setSaving(true)
+    try {
+      console.log('accepting terms')
+      await setTermsAsync({ acceptGovernance: true, acceptTerms: true })
+      console.log('completing terms')
+      await setCompletedAsync(true)
+      console.log('navigating')
+      navigate({ to: "/projects", reloadDocument: true })
+    } finally {
+      setSaving(false)
     }
-  };
+  }
 
   return (
     <AuthLayout maxWidth="max-w-[448px]">
@@ -92,8 +101,12 @@ export function TermsConditionsScreen() {
             <Checkbox
               id="governance"
               checked={acceptGovernance}
-              onCheckedChange={(checked) => setAcceptGovernance(checked as boolean)}
-              disabled={mutation.isPending}
+              onCheckedChange={checked => {
+                const next = Boolean(checked)
+                setAcceptGovernance(next)
+                setTerms({ acceptGovernance: next })
+              }}
+              disabled={saving}
             />
             <Text 
               as="label" 
@@ -108,8 +121,12 @@ export function TermsConditionsScreen() {
             <Checkbox
               id="terms"
               checked={acceptTerms}
-              onCheckedChange={(checked) => setAcceptTerms(checked as boolean)}
-              disabled={mutation.isPending}
+              onCheckedChange={checked => {
+                const next = Boolean(checked)
+                setAcceptTerms(next)
+                setTerms({ acceptTerms: next })
+              }}
+              disabled={saving}
             />
             <Text 
               as="label" 
@@ -122,19 +139,13 @@ export function TermsConditionsScreen() {
           </div>
         </div>
 
-        {mutation.error && (
-          <Text variant="small" className="text-red-500">
-            {(mutation.error as any)?.response?.data?.error || "An error occurred. Please try again."}
-          </Text>
-        )}
-
         <div className="px-6 -mx-6">
           <Button 
             className="w-full bg-[#348f41] hover:bg-[#2a7334] text-white disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={!acceptGovernance || !acceptTerms || mutation.isPending}
+            disabled={!ready || saving}
             onClick={handleAccept}
           >
-            {mutation.isPending ? (
+            {saving ? (
               <div className="flex items-center justify-center gap-2">
                 <Spinner size="sm" color="white" />
                 <span>Accepting terms...</span>
@@ -146,5 +157,5 @@ export function TermsConditionsScreen() {
         </div>
       </div>
     </AuthLayout>
-  );
+  )
 }
