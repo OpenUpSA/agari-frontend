@@ -67,6 +67,7 @@ export function NewUploadDialog({
   const [progressStep, setProgressStep] = React.useState('')
   const [uploading, setUploading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [validationErrors, setValidationErrors] = React.useState<Array<{ field: string; message: string }>>([])
   
   const { data: pathogens } = useQuery({
     queryKey: ['pathogens'],
@@ -108,6 +109,7 @@ export function NewUploadDialog({
     setProgressStep('')
     setUploading(false)
     setError(null)
+    setValidationErrors([])
   }
 
   const handleCancel = () => {
@@ -178,23 +180,11 @@ export function NewUploadDialog({
     } catch (error) {
       if (error instanceof ValidationError) {
         console.error('Validation errors:', error.fieldErrors)
-        
-        onSubmit?.({
-          name: name.trim(),
-          notes: notes.trim() || undefined,
-          technology,
-          files,
-          genomicFormat: genomicFormat as 'single' | 'multi',
-        })
+        setValidationErrors(error.fieldErrors)
       } else {
         const errorMessage = error instanceof Error ? error.message : 'Upload failed'
         console.error('Upload error:', error)
-        
-        if (errorMessage.toLowerCase().includes('duplicate')) {
-          setError(errorMessage)
-        } else {
-          setError(errorMessage)
-        }
+        setError(errorMessage)
         
         onSubmit?.({
           name: name.trim(),
@@ -257,14 +247,46 @@ export function NewUploadDialog({
         )
       }
     >
-      <div className="flex-1 overflow-y-auto -mx-6 px-6">
+      <div className="overflow-y-auto -mx-6 px-6" style={{ maxHeight: 'calc(85vh - 200px)' }}>
         <div className="space-y-6 pb-6">
           {currentStep !== 'uploading' && (
             <div className="py-4">
               <ProgressBar currentStep={currentStep} />
             </div>
           )}
-          <div className={currentStep === 'uploading' ? 'py-4' : 'space-y-6'}>
+          
+          {currentStep === 2 && validationErrors.length > 0 && (
+            <div className="pb-4">
+              <div className="bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md p-4">
+                <div className="flex items-start justify-between mb-2">
+                  <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                    Validation Errors ({validationErrors.length})
+                  </h4>
+                  <button
+                    onClick={() => setValidationErrors([])}
+                    className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+                  Please fix the following issues in your TSV file:
+                </p>
+                <div className="space-y-1">
+                  {validationErrors.map((error, index) => (
+                    <div key={index} className="text-xs text-gray-900 dark:text-gray-100 flex items-start gap-2">
+                      <span className="font-mono bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded whitespace-nowrap">
+                        {error.field}
+                      </span>
+                      <span>{error.message}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          
+            <div className={currentStep === 'uploading' ? 'py-4' : 'space-y-6'}>
 
             {currentStep === 1 && (
                 <div className="space-y-6 pt-6">
