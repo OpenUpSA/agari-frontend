@@ -31,7 +31,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
   })
 
   const [isAuthenticated, setIsAuthenticated] = useState(true)
-  const { profile } = useOnboardingStore()
+  const { profile, isReady } = useOnboardingStore()
   const { firstName, surname, email: profileEmail } = profile
   const onboardingName = [firstName, surname].filter(Boolean).join(' ').trim()
   const onboardingEmail = profileEmail?.trim() || ''
@@ -53,8 +53,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
       currentUser: user
         ? {
             ...user,
-            name: onboardingName || user.name,
-            email: onboardingEmail || user.email,
+            name: isReady ? onboardingName || user.name : '',
+            email: isReady ? onboardingEmail || user.email : '',
           }
         : null,
       isAuthenticated,

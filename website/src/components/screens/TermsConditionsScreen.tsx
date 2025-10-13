@@ -18,7 +18,7 @@ function TermsSection({ title, content }: TermsSectionProps) {
   return (
     <div className="space-y-0">
       <Text as="h3" size="lg" weight="semibold" leading="7">{title}</Text>
-      <Text as="p" variant="body" size="sm" leading={"5"} className="text-zinc-950">{content}</Text>
+      <Text as="p" variant="body" size="sm" leading={"5"} className="text-zinc-950 dark:text-zinc-50">{content}</Text>
     </div>
   )
 }

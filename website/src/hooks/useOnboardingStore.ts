@@ -199,6 +199,7 @@ export const useOnboardingStore = (email?: string | null) => {
     progress: snapshot.progress,
     isReady: Boolean(resolvedEmail) && !isResolvingEmail,
     isResolvingEmail,
+    resolvedEmail,
     setProfile: (patch: ProfilePatch) => profileMutation.mutate(patch),
     setProfileAsync: (patch: ProfilePatch) => profileMutation.mutateAsync(patch),
     setTerms: (patch: TermsPatch) => termsMutation.mutate(patch),

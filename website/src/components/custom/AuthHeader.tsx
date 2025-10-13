@@ -22,7 +22,7 @@ export function AuthHeader({ title, subtitle, compact, align = "center", classNa
           {title}
         </Text>
         {subtitle && (
-          <Text variant="body" size="sm" className="text-zinc-500 mt-1.5">
+          <Text variant="body" size="sm" className="text-zinc-500 mt-1.5 dark:text-zinc-400">
             {subtitle}
           </Text>
         )}
