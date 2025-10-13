@@ -52,9 +52,7 @@ export interface AnalysisResponse {
 
 class ProjectService {
   private generateStudyId(projectId: string): string {
-    const projectPrefix = projectId.split('-')[0].substring(0, 8);
-    const timestamp = Date.now().toString().slice(-6);
-    return `${projectPrefix}-${timestamp}`;
+    return projectId;
   }
 
   async createProject(projectData: {

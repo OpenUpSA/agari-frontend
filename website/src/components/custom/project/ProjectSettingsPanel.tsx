@@ -247,7 +247,7 @@ export function ProjectSettingsPanel({
       <ProjectInviteMembersDialog
         open={isInviteDialogOpen}
         onOpenChange={setIsInviteDialogOpen}
-        projectId={project?.id || '1'}
+        projectId={project?.id || ''}
         defaultRole="Viewer"
         onSuccess={(invitedEmails, selectedRole) => {
           handleMembersInvited({ emails: invitedEmails, role: selectedRole });

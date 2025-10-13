@@ -1,76 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { authService } from "@/services/authService";
 import { Spinner } from "@/components/custom";
-
 
 export function MagicLinkCallback() {
   const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const hasExchangedCode = useRef(false);
 
   useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    
+    if (code) {
+      setStatus('processing');
+    }
+    
+    if (hasExchangedCode.current) return;
+    
+    if (code) {
+      const codeKey = `auth_code_used_${code}`;
+      if (sessionStorage.getItem(codeKey)) {
+        return;
+      }
+    }
+    
+    hasExchangedCode.current = true;
+    
     const handleCallback = async () => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const code = urlParams.get('code');
-      
-      if (code) {
-        const isAlreadyNewTab = window.opener !== null;
-        
-        if (!isAlreadyNewTab) {
-          const newTab = window.open(window.location.href, '_blank');
-          
-          if (newTab) {
-            document.body.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5;">
-                <div style="text-align: center;">
-                  <div class="spinner" style="width: 48px; height: 48px; border: 4px solid #ccc; border-top-color: #2e7d32; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-                  <p style="font-family: sans-serif; color: #666; font-size: 16px;">Logging you in...</p>
-                </div>
-              </div>
-              <style>
-                @keyframes spin { 
-                  to { transform: rotate(360deg); } 
-                }
-              </style>
-            `;
-            return;
-          } else {
-            document.body.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5;">
-                <div style="text-align: center;">
-                  <div class="spinner" style="width: 48px; height: 48px; border: 4px solid #ccc; border-top-color: #1976d2; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-                  <p style="font-family: sans-serif; color: #666; font-size: 16px;">Logging you in...</p>
-                </div>
-              </div>
-              <style>
-                @keyframes spin { 
-                  to { transform: rotate(360deg); } 
-                }
-              </style>
-            `;
-            return;
-          }
-        }
-        
-        sessionStorage.removeItem('magic_link_new_tab_opened');
-      }
-
-      if (window.self !== window.top) {
-        try {
-          window.top!.location.href = window.location.href;
-          return;
-        } catch (e) {
-          window.open(window.location.href, '_blank');
-          return;
-        }
-      }
-      
       if (!code) {
         setStatus('idle');
         return;
       }
-
+    
       setStatus('processing');
-
+    
+      const codeKey = `auth_code_used_${code}`;
+      sessionStorage.setItem(codeKey, 'true');
+    
       try {
         const tokenResponse = await authService.exchangeCodeForToken(code);
         
@@ -80,15 +46,21 @@ export function MagicLinkCallback() {
           localStorage.setItem('agari_login_email', userEmail);
         } catch (decodeError) {
           console.warn('Could not decode token for email:', decodeError);
-          const savedEmail = localStorage.getItem('agari_login_email') || 'User';
-          localStorage.setItem('agari_login_email', savedEmail);
         }
         
         window.history.replaceState({}, document.title, window.location.pathname);
-        
         localStorage.setItem('agari_fresh_login', 'true');
         
-        window.location.href = '/projects';
+        const invitedProjectId = localStorage.getItem('agari_invited_project_id');
+        
+        if (invitedProjectId) {
+          localStorage.removeItem('agari_invited_project_id');
+          localStorage.removeItem('agari_invited_project_role');
+          
+          window.location.href = `/projects/${invitedProjectId}/settings`;
+        } else {
+          window.location.href = '/projects';
+        }
         
       } catch (error) {
         console.error('Magic link callback error:', error);

@@ -7,9 +7,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ChevronDown, Search, Shield, Pencil, Eye } from 'lucide-react'
+import { Search, Shield, Pencil, Eye } from 'lucide-react'
 import { authService } from '@/services/authService'
-import { projectService } from '@/services/projectService'
 import { folioApi } from '@/utils/apiClient'
 import { toast } from 'sonner'
 
@@ -62,18 +61,46 @@ export function ProjectInviteMembersDialog({
       const errors = []
       
       const roleMap: Record<InviteRole, string> = {
-        'Admin': 'system-admin',
+        'Admin': 'project-admin',
         'Contributor': 'project-contributor',
         'Viewer': 'project-viewer'
       }
       
       for (const invitation of payload.invitations) {
         try {
-          await authService.requestMagicLink(invitation.email, true)
+          const inviteResponse = await authService.inviteUserWithRole(
+            invitation.email,
+            false,
+            projectId
+          )
+          
+          const backendRole = roleMap[invitation.role]
+          
+          await folioApi.assignUserRole({
+            user_id: inviteResponse.user_id,
+            attributes: {
+              organisation_id: ['system'],
+              [backendRole]: [projectId],
+              'study-contributor': [projectId]
+            }
+          })
+          
+          await folioApi.addUserToProject(projectId, {
+            user_id: inviteResponse.user_id,
+            role: backendRole
+          })
+          
+          await authService.inviteUserWithRole(
+            invitation.email,
+            true,
+            projectId,
+            invitation.role
+          )
+          
           results.push(invitation.email)
           
         } catch (error) {
-          console.error(`Failed to send invitation to ${invitation.email}:`, error)
+          console.error(`Failed to invite ${invitation.email}:`, error)
           const errorMessage = error instanceof Error ? error.message : 'Unknown error'
           errors.push(`${invitation.email}: ${errorMessage}`)
         }
