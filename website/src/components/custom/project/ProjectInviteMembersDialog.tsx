@@ -79,9 +79,7 @@ export function ProjectInviteMembersDialog({
           await folioApi.assignUserRole({
             user_id: inviteResponse.user_id,
             attributes: {
-              organisation_id: ['system'],
-              [backendRole]: [projectId],
-              'study-contributor': [projectId]
+              organisation_id: ['system']
             }
           })
           
