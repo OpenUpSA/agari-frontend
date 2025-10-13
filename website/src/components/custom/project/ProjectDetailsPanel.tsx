@@ -66,10 +66,12 @@ export function ProjectDetailsPanel({
     { resyncOnInitialChange: true }
   )
 
-  const { data: pathogens = [], isLoading: pathogensLoading } = useQuery({
+  const { data: pathogensData, isLoading: pathogensLoading } = useQuery({
     queryKey: ['pathogens'],
     queryFn: () => folioApi.listPathogens(),
   })
+  
+  const pathogens = Array.isArray(pathogensData) ? pathogensData : (pathogensData?.pathogens || [])
   
   
 

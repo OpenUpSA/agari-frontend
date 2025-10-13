@@ -10,6 +10,7 @@ import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custo
 import { ProjectCard } from '@/components/custom/project/ProjectCard'
 import { projectService } from '@/services/projectService'
 import { toast } from 'sonner'
+import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 
 type Organization = {
   id: string
@@ -108,6 +109,8 @@ export function ProjectsIndexScreen() {
   const [activeTab, setActiveTab] = useState<'my-org' | 'all'>('my-org')
   const [searchQuery, setSearchQuery] = useState('')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
+  const onboardingStore = useOnboardingStore()
+  
   const queryClient = useQueryClient()
 
   const extractDisplayName = (email: string) => {
@@ -121,9 +124,10 @@ export function ProjectsIndexScreen() {
     const isFreshLogin = localStorage.getItem('agari_fresh_login');
     const loginEmail = localStorage.getItem('agari_login_email');
     
-    if (isFreshLogin === 'true' && loginEmail) {
+    if (isFreshLogin === 'true' && loginEmail && onboardingStore.profile) {
       setTimeout(() => {
-        const displayName = extractDisplayName(loginEmail);
+        console.log("OWOWOW", onboardingStore.profile, onboardingStore.isReady, onboardingStore.isResolvingEmail, onboardingStore.resolvedEmail)
+        const displayName = onboardingStore?.profile?.firstName || extractDisplayName(loginEmail);
         toast(
           <div className="flex items-start">
             <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
@@ -140,9 +144,9 @@ export function ProjectsIndexScreen() {
         
         localStorage.removeItem('agari_fresh_login');
         localStorage.removeItem('agari_login_email');
-      }, 500);
+      }, 300);
     }
-  }, []);
+  }, [onboardingStore.profile]);
 
   const { data: projectsData, isLoading: projectsLoading, error: projectsError } = useQuery({
     queryKey: ['projects'],
@@ -197,6 +201,10 @@ export function ProjectsIndexScreen() {
     },
   })
 
+  const tabClasses = (active:boolean) => active
+    ? 'border-green-800 text-green-800 dark:border-green-600 dark:text-green-600' 
+    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:dark:text-gray-300 hover:dark:border-gray-700'
+
   if (projectsError) {
     return (
       <div className="min-h-screen">
@@ -220,9 +228,7 @@ export function ProjectsIndexScreen() {
               <button 
                 onClick={() => setActiveTab('my-org')}
                 className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
-                  activeTab === 'my-org' 
-                    ? 'border-green-800 text-green-800' 
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  tabClasses(activeTab === 'my-org')
                 }`}
               >
                 <span className="truncate max-w-[200px]">NICD South Africa</span>
@@ -230,9 +236,7 @@ export function ProjectsIndexScreen() {
               <button 
                 onClick={() => setActiveTab('all')}
                 className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
-                  activeTab === 'all' 
-                    ? 'border-green-800 text-green-800' 
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  tabClasses(activeTab === 'all')
                 }`}
               >
                 All Projects
@@ -356,9 +360,7 @@ export function ProjectsIndexScreen() {
             <button 
               onClick={() => setActiveTab('my-org')}
               className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
-                activeTab === 'my-org' 
-                  ? 'border-green-800 text-green-800' 
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                tabClasses(activeTab === 'my-org')
               }`}
             >
               <span className="truncate max-w-[200px]">{orgData?.name || 'My Organization'}</span>
@@ -366,10 +368,8 @@ export function ProjectsIndexScreen() {
             <button 
               onClick={() => setActiveTab('all')}
               className={`flex-shrink-0 inline-flex items-center justify-center whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 ${
-                activeTab === 'all' 
-                  ? 'border-green-800 text-green-800' 
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+                tabClasses(activeTab === 'all')
+            }`}
             >
               All Projects
             </button>

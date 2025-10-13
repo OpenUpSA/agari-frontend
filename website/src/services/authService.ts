@@ -1,4 +1,5 @@
-// services/authService.ts
+import { serviceUrls } from '@/constants/serviceUrls';
+
 export interface KeycloakTokenResponse {
   access_token: string;
   expires_in: number;
@@ -21,26 +22,19 @@ class AuthService {
   private tokenExpiryKey = 'agari_token_expiry';
   
   private keycloakConfig = {
-    baseUrl: 'https://keycloak-ilifu.openup.org.za/realms/agari/protocol/openid-connect',
+    baseUrl: `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect`,
     clientId: 'dms',
     clientSecret: 'VDyLEjGR3xDQvoQlrHq5AB6OwbW0Refc',
   };
   
-  /**
-   * Get the redirect URI based on the current environment
-   * Must match exactly what's configured in Keycloak (no trailing slash)
-   */
   private getRedirectUri(): string {
     if (typeof window === 'undefined') {
       return 'http://localhost:3000';
     }
     
-    // - http://localhost:3000
-    // - https://agari.openup.org.za
     return window.location.origin;
   }
 
-  // ---------- Safe storage helpers ----------
   private safeGetItem(key: string): string | null {
     if (typeof window === 'undefined') return null;
     try {
@@ -68,16 +62,10 @@ class AuthService {
     }
   }
 
-  // ---------- Magic Link Methods ----------
-  
-  /**
-   * Request a magic link to be sent to the user's email
-   * Calls Keycloak directly - requires CORS to be enabled
-   * @param email
-   * @param sendEmail 
-   */
   async requestMagicLink(email: string, sendEmail: boolean = true): Promise<any> {
-    const tokenResponse = await fetch(`${this.keycloakConfig.baseUrl}/token`, {
+    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
+    
+    const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
       method: 'POST',
       headers: { 
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -96,7 +84,7 @@ class AuthService {
 
     const { access_token } = await tokenResponse.json();
 
-    const magicLinkUrl = 'https://keycloak-ilifu.openup.org.za/realms/agari/magic-link';
+    const magicLinkUrl = `${keycloakBaseUrl}/magic-link`;
     const response = await fetch(magicLinkUrl, {
       method: 'POST',
       headers: {
@@ -121,13 +109,92 @@ class AuthService {
 
     return await response.json();
   }
+
+  async inviteUserWithRole(
+    email: string, 
+    sendEmail: boolean = true, 
+    projectId?: string,
+    role?: string
+  ): Promise<{ user_id: string; email: string; magic_link?: string }> {
+    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
+    
+    if (projectId) {
+      this.safeSetItem('agari_invited_project_id', projectId);
+      if (role) {
+        this.safeSetItem('agari_invited_project_role', role);
+      }
+    }
+    
+    const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json'
+      },
+      body: new URLSearchParams({
+        client_id: this.keycloakConfig.clientId,
+        client_secret: this.keycloakConfig.clientSecret,
+        grant_type: 'client_credentials'
+      })
+    });
   
-  /**
-   * Exchange authorization code from magic link for tokens
-   * @param code - Authorization code from magic link callback
-   */
+    if (!tokenResponse.ok) {
+      const errorData = await tokenResponse.json().catch(() => ({}));
+      throw new Error(`Failed to get admin token: ${tokenResponse.status} - ${JSON.stringify(errorData)}`);
+    }
+  
+    const { access_token } = await tokenResponse.json();
+  
+    const magicLinkUrl = `${keycloakBaseUrl}/magic-link`;
+    
+    const response = await fetch(magicLinkUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${access_token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        email,
+        client_id: this.keycloakConfig.clientId,
+        redirect_uri: this.getRedirectUri(),
+        expiration_seconds: 3600,
+        force_create: true,
+        send_email: sendEmail
+      })
+    });
+  
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error_description: 'Unknown error' }));
+      throw new Error(error.error_description || `Failed to invite user: ${response.status}`);
+    }
+  
+    return await response.json();
+  }
+  
+  async getUserInfo(): Promise<{ sub: string; email: string; preferred_username?: string }> {
+    const token = this.getToken();
+    if (!token) throw new Error('No token available');
+    
+    const userInfoUrl = `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect/userinfo`;
+    
+    const response = await fetch(userInfoUrl, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error('Failed to get user info');
+    }
+    
+    return await response.json();
+  }
+  
   async exchangeCodeForToken(code: string): Promise<KeycloakTokenResponse> {
-    const url = `${this.keycloakConfig.baseUrl}/token`;
+    const keycloakBase = this.keycloakConfig.baseUrl;
+    
+    const url = `${keycloakBase}/token`;
     
     const formData = new URLSearchParams({
       client_id: this.keycloakConfig.clientId,
@@ -165,7 +232,6 @@ class AuthService {
     }
   }
 
-  // ---------- Password-based login (legacy, keep for backwards compatibility) ----------
   async login(username: string, password: string): Promise<KeycloakTokenResponse> {
     const url = `${this.keycloakConfig.baseUrl}/token`;
     
@@ -211,7 +277,7 @@ class AuthService {
     
     if (refreshToken) {
       try {
-        const logoutUrl = 'https://keycloak-ilifu.openup.org.za/realms/agari/protocol/openid-connect/logout';
+        const logoutUrl = `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect/logout`;
         
         const formData = new URLSearchParams({
           client_id: this.keycloakConfig.clientId,

@@ -50,11 +50,14 @@ export interface AnalysisResponse {
   files?: Array<{ fileId: string; fileName: string; fileSize?: number }>;
 }
 
+export interface UserResponse {
+  email?: string;
+  [key: string]: unknown;
+}
+
 class ProjectService {
   private generateStudyId(projectId: string): string {
-    const projectPrefix = projectId.split('-')[0].substring(0, 8);
-    const timestamp = Date.now().toString().slice(-6);
-    return `${projectPrefix}-${timestamp}`;
+    return projectId;
   }
 
   async createProject(projectData: {
@@ -430,6 +433,27 @@ class ProjectService {
     }
   }
 
+  async getUser(): Promise<UserResponse> {
+    try {
+      const response = await folioApi.getUserInfo();
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to fetch user: ${response.status} ${errorText}`);
+      }
+
+      const data = await response.json();
+
+      if (!data || typeof data !== 'object') {
+        throw new Error('Invalid user payload received from Folio');
+      }
+
+      return data as UserResponse;
+    } catch (error) {
+      throw error;
+    }
+  }
+
   async getUserInfo(): Promise<any> {
     const userInfo = {
       username: 'current-user',
@@ -453,44 +477,40 @@ class ProjectService {
     name: string;
     description: string;
   }): Promise<any> {
-    try {
-      const proposedStudyId = this.generateStudyId(projectId);
+    const proposedStudyId = this.generateStudyId(projectId);
 
-      const project = await this.getProject(projectId);
-      
-      const response = await folioApi.createStudy({
-        studyId: proposedStudyId,
-        projectId: projectId,
-        pathogenId: project.info?.pathogenId,
-        name: studyData.name,
-        description: studyData.description,
-        study_type: 'genomics'
-      });
-      
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to create study: ${response.status} ${errorText}`);
-      }
-      
-      const data = await response.json();
-      
-      const study = data.study || data;
-      
-      const backendStudyId = study.studyId || study.study_id || study.id;
-      
-      if (!backendStudyId) {
-        throw new Error('Backend did not return a valid study ID');
-      }
-      
-      return {
-        study_id: backendStudyId,
-        name: study.name || studyData.name,
-        description: study.description || studyData.description,
-        project_id: projectId,
-        created_at: study.created_at || new Date().toISOString()
-      };
-    } catch (error) {
-      throw error;
+    const project = await this.getProject(projectId);
+    
+    const response = await folioApi.createStudy({
+      studyId: proposedStudyId,
+      projectId: projectId,
+      pathogenId: project.info?.pathogenId,
+      name: studyData.name,
+      description: studyData.description,
+      study_type: 'genomics'
+    });
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to create study: ${response.status} ${errorText}`);
+    }
+    
+    const data = await response.json();
+    
+    const study = data.study || data;
+    
+    const backendStudyId = study.studyId || study.study_id || study.id;
+    
+    if (!backendStudyId) {
+      throw new Error('Backend did not return a valid study ID');
+    }
+    
+    return {
+      study_id: backendStudyId,
+      name: study.name || studyData.name,
+      description: study.description || studyData.description,
+      project_id: projectId,
+      created_at: study.created_at || new Date().toISOString()
     }
   }
 
@@ -524,34 +544,18 @@ class ProjectService {
   }
 
   async getStudyAnalysis(studyId: string, analysisId: string): Promise<any> {
-    try {
-      return await analysisService.getAnalysis(studyId, analysisId);
-    } catch (error) {
-      throw error;
-    }
+    return await analysisService.getAnalysis(studyId, analysisId);
   }
 
   async getProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
-    try {
-      return await analysisService.getAnalysis(studyId, analysisId);
-    } catch (error) {
-      throw error;
-    }
+    return await analysisService.getAnalysis(studyId, analysisId);
   }
   async publishProjectAnalysis(studyId: string, analysisId: string) {
-    try {
-      return await analysisService.publishAnalysis(studyId, analysisId);
-    } catch (error) {
-      throw error;
-    }
+    return await analysisService.publishAnalysis(studyId, analysisId);
   }
 
   async unpublishProjectAnalysis(studyId: string, analysisId: string) {
-    try {
-      return await analysisService.unpublishAnalysis(studyId, analysisId);
-    } catch (error) {
-      throw error;
-    }
+    return await analysisService.unpublishAnalysis(studyId, analysisId);
   }
 }
 

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useMemo, useState, useCallback, type ReactNode } from 'react'
+import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { authService } from '@/services/authService'
 
 type Role = 'Owner' | 'Admin' | 'Member' | 'Viewer'
@@ -28,8 +29,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
     role: 'Owner',
     roleType: 'all_projects',
   })
-  
+
   const [isAuthenticated, setIsAuthenticated] = useState(true)
+  const { profile, isReady } = useOnboardingStore()
+  const { firstName, surname, email: profileEmail } = profile
+  const onboardingName = [firstName, surname].filter(Boolean).join(' ').trim()
+  const onboardingEmail = profileEmail?.trim() || ''
 
   const logout = useCallback(async () => {
     try {
@@ -45,11 +50,17 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      currentUser: user,
+      currentUser: user
+        ? {
+            ...user,
+            name: isReady ? onboardingName || user.name : '',
+            email: isReady ? onboardingEmail || user.email : '',
+          }
+        : null,
       isAuthenticated,
       logout,
     }),
-    [user, isAuthenticated, logout],
+    [user, onboardingName, onboardingEmail, isAuthenticated, logout],
   )
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>

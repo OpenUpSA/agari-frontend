@@ -68,7 +68,7 @@ function ProjectLayout() {
                 Projects
               </Link>
               <ChevronRight className="h-4 w-4" />
-              <span className="text-gray-900">{project.name}</span>
+              <span className="text-gray-900 dark:text-gray-100">{project.name}</span>
             </nav>
 
             {/* Project Header */}

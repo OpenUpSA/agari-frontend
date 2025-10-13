@@ -1,50 +1,45 @@
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import axios from "axios";
-import { useNavigate } from "@tanstack/react-router";
-import { Logo, AuthLayout, Text, AuthHeader, Spinner } from "@/components/custom";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { useEffect, useState } from "react"
+import { useNavigate } from "@tanstack/react-router"
+import { AuthLayout, Text, AuthHeader, Spinner } from "@/components/custom"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useOnboardingStore } from "@/hooks/useOnboardingStore"
 
 interface CreateAccountFormProps {
-  orgName?: string;
+  orgName?: string
 }
 
-const titles = ["Mr", "Mrs", "Miss", "Ms", "Mx", "Dr", "Prof", "Rev", "Pastor", "Fr", "Sr (Sister)", "Br (Brother)", "Rabbi", "Imam", "Sheikh", "Capt", "Maj", "Col", "Lt", "Cmdr", "Judge", "Justice", "Hon", "Adv", "Eng", "Sir", "Dame", "Lord", "Lady", "Chief", "None / Prefer no title", "Other"];
+const titles = ["Mr", "Mrs", "Miss", "Ms", "Mx", "Dr", "Prof", "Rev", "Pastor", "Fr", "Sr (Sister)", "Br (Brother)", "Rabbi", "Imam", "Sheikh", "Capt", "Maj", "Col", "Lt", "Cmdr", "Judge", "Justice", "Hon", "Adv", "Eng", "Sir", "Dame", "Lord", "Lady", "Chief", "None / Prefer no title", "Other"]
 
-const labelClasses = "text-sm font-medium text-zinc-950 mb-1 block";
+const labelClasses = "text-sm font-medium text-zinc-950 mb-1 block"
 
 function CreateAccountForm({ orgName = "{{org_name}}" }: CreateAccountFormProps) {
-  const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    title: "",
-    firstName: "",
-    surname: ""
-  });
+  const navigate = useNavigate()
+  const { profile, setProfileAsync, setCompleted, setTermsStartedAsync } = useOnboardingStore()
+  const [form, setForm] = useState(profile)
+  const [saving, setSaving] = useState(false)
 
-  const mutation = useMutation({
-    mutationFn: (data: typeof formData) => {
-      return axios.post("http://localhost:3001/create-account", data);
-    },
-    onSuccess: () => {
-      navigate({ to: "/create-account/terms" });
-    },
-  });
+  useEffect(() => {
+    setForm(profile)
+  }, [profile])
 
-  const isFormValid = formData.title && formData.firstName && formData.surname;
+  const isValid = Boolean(form.title && form.firstName && form.surname)
 
-  const handleSubmit = () => {
-    if (isFormValid) {
-      mutation.mutate(formData);
+  const update = (patch: Partial<typeof form>) => setForm(prev => ({ ...prev, ...patch }))
+
+  const handleSubmit = async () => {
+    if (!isValid || saving) return
+    setSaving(true)
+    try {
+      await setProfileAsync(form)
+      await setTermsStartedAsync(true)
+      setCompleted(false)
+      navigate({ to: "/create-account/terms" })
+    } finally {
+      setSaving(false)
     }
-  };
+  }
 
   return (
     <div className="space-y-6 mt-6">
@@ -52,9 +47,9 @@ function CreateAccountForm({ orgName = "{{org_name}}" }: CreateAccountFormProps)
         <div className="space-y-2">
           <Text as="label" className={labelClasses}>Title</Text>
           <Select 
-            value={formData.title}
-            onValueChange={(value) => setFormData({ ...formData, title: value })}
-            disabled={mutation.isPending}
+            value={form.title}
+            onValueChange={value => update({ title: value })}
+            disabled={saving}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select..." />
@@ -75,9 +70,9 @@ function CreateAccountForm({ orgName = "{{org_name}}" }: CreateAccountFormProps)
             type="text" 
             placeholder="Your first name"
             className="w-full"
-            value={formData.firstName}
-            onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-            disabled={mutation.isPending}
+            value={form.firstName}
+            onChange={e => update({ firstName: e.target.value })}
+            disabled={saving}
           />
         </div>
 
@@ -87,26 +82,20 @@ function CreateAccountForm({ orgName = "{{org_name}}" }: CreateAccountFormProps)
             type="text" 
             placeholder="Your surname"
             className="w-full"
-            value={formData.surname}
-            onChange={(e) => setFormData({ ...formData, surname: e.target.value })}
-            disabled={mutation.isPending}
+            value={form.surname}
+            onChange={e => update({ surname: e.target.value })}
+            disabled={saving}
           />
         </div>
       </div>
-
-      {mutation.error && (
-        <Text as="p" variant="small" className="text-red-500">
-          {(mutation.error as any)?.response?.data?.error || "An error occurred. Please try again."}
-        </Text>
-      )}
 
       <div className="px-6 -mx-6">
         <Button 
           className="w-full bg-[#348f41] hover:bg-[#2a7334] text-white disabled:opacity-50 disabled:cursor-not-allowed"
           onClick={handleSubmit}
-          disabled={!isFormValid || mutation.isPending}
+          disabled={!isValid || saving}
         >
-          {mutation.isPending ? (
+          {saving ? (
             <div className="flex items-center justify-center gap-2">
               <Spinner size="sm" color="white" />
               <span>Creating account...</span>
@@ -117,7 +106,7 @@ function CreateAccountForm({ orgName = "{{org_name}}" }: CreateAccountFormProps)
         </Button>
       </div>
     </div>
-  );
+  )
 }
 
 export function CreateAccountScreen() {
@@ -126,5 +115,5 @@ export function CreateAccountScreen() {
       <AuthHeader title="Create an account" subtitle="to join ACME Corp. Incorporated" align="left" compact={true} />
       <CreateAccountForm />
     </AuthLayout>
-  );
+  )
 }

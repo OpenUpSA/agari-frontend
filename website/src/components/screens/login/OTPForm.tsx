@@ -113,9 +113,9 @@ export function OTPForm({ username, onBack, onInvalidCode, isActive }: OTPFormPr
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
-        <Text variant="body" className="text-gray-600">
+        <Text variant="body" className="text-gray-600 dark:text-gray-400">
           We sent a temporary login code to<br />
-          <span className="font-medium text-gray-900">{username}</span>
+          <span className="font-medium text-gray-900 dark:text-gray-100">{username}</span>
         </Text>
       </div>
       

@@ -1,11 +1,12 @@
 import axios from 'axios';
 import { authService } from '@/services/authService';
+import { serviceUrls } from '@/constants/serviceUrls';
 
 export const API_ENDPOINTS = {
-  SONG: 'https://song-ilifu.openup.org.za',
-  SCORE: 'https://score-ilifu.openup.org.za',
-  FOLIO: 'https://folio-ilifu.openup.org.za',
-  KEYCLOAK: 'https://keycloak-ilifu.openup.org.za',
+  SONG: serviceUrls.song,
+  SCORE: serviceUrls.score,
+  FOLIO: serviceUrls.folio,
+  KEYCLOAK: serviceUrls.keycloak,
   ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
 } as const;
 
@@ -167,6 +168,16 @@ export const scoreApi = {
 };
 
 export const folioApi = {
+  assignUserRole: (data: { user_id: string; realmRoles?: string[]; attributes?: Record<string, string[]> }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        user_id: data.user_id,
+        realmRoles: data.realmRoles,
+        attributes: data.attributes
+      }),
+    }),
+
   createProject: (data: any) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`, {
       method: 'POST',
@@ -195,19 +206,33 @@ export const folioApi = {
       method: 'POST',
     }),
   
-  addUserToProject: (projectId: string, data: { user_id: string; role: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  
-  listProjectUsers: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/`),
-  
-  removeUserFromProject: (projectId: string, userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}/`, {
-      method: 'DELETE',
-    }),
+addUserToProject: (projectId: string, data: { user_id: string; role: string }) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+
+listProjectUsers: (projectId: string) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
+
+removeUserFromProject: (projectId: string, userId: string) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
+    method: 'DELETE',
+  }),
+
+createProjectInvitation: (projectId: string, data: { email: string; role: string; expires_at?: string }) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+
+listProjectInvitations: (projectId: string) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations`),
+
+cancelProjectInvitation: (projectId: string, invitationId: string) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations/${invitationId}`, {
+    method: 'DELETE',
+  }),
 
   listPathogens: async () => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`);
@@ -272,6 +297,11 @@ export const folioApi = {
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/upload`, {
       method: 'POST',
       body: formData,
+    }),
+
+  getUserInfo: () =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/whoami`, {
+      method: 'GET',
     }),
 
   getFileUploadUrl: (studyId: string, analysisId: string, fileId: string) =>

@@ -10,6 +10,7 @@ import { type ProjectMember } from '@/components/custom/project/ProjectMembersTa
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { projectService } from '@/services/projectService';
 import { toast } from 'sonner';
+import { useUserPrefs } from '@/hooks/useUserPrefs';
 
 
 const ErrorMessage = ({ message }: { message: string }) => (
@@ -150,7 +151,7 @@ export function ProjectSettingsScreen() {
   if (!project) return null;
 
   return (
-    <div className="min-h-screen bg-neutral-50">
+    <div className={`min-h-screen bg-neutral-50`}>
       <div className="pl-0 pr-6 py-2">        
         <ProjectSettingsPanel
           project={project}

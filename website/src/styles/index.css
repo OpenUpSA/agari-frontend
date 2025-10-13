@@ -12,3 +12,7 @@ body {
 @import './tailwind.defaults.css';
 @import './tokens.generated.css';
 @import './tailwind.theme.css';
+
+.dark {
+  --color-neutral-50: #040404;
+}
