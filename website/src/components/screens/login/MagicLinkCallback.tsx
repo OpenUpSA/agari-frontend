@@ -20,26 +20,32 @@ export function MagicLinkCallback() {
           
           if (newTab) {
             document.body.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: sans-serif; background: #f5f5f5;">
-                <div style="background: white; padding: 40px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); text-align: center; max-width: 500px;">
-                  <h2 style="color: #2e7d32; margin-bottom: 16px;">✓ Opening in new tab</h2>
-                  <p style="color: #666; margin-bottom: 16px;">Please check your browser tabs for the login page.</p>
-                  <p style="color: #999; font-size: 14px;">You can close this tab.</p>
+              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5;">
+                <div style="text-align: center;">
+                  <div class="spinner" style="width: 48px; height: 48px; border: 4px solid #ccc; border-top-color: #2e7d32; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
+                  <p style="font-family: sans-serif; color: #666; font-size: 16px;">Logging you in...</p>
                 </div>
               </div>
+              <style>
+                @keyframes spin { 
+                  to { transform: rotate(360deg); } 
+                }
+              </style>
             `;
             return;
           } else {
             document.body.innerHTML = `
-              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: sans-serif; background: #f5f5f5;">
-                <div style="background: white; padding: 40px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); text-align: center; max-width: 500px;">
-                  <h2 style="color: #1976d2; margin-bottom: 16px;">Open in New Tab</h2>
-                  <p style="color: #666; margin-bottom: 24px;">For the best experience, please open this link in a new browser tab.</p>
-                  <a href="${window.location.href}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 24px; background-color: #1976d2; color: white; text-decoration: none; border-radius: 4px; font-weight: 500;">
-                    Click Here to Continue
-                  </a>
+              <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f5f5f5;">
+                <div style="text-align: center;">
+                  <div class="spinner" style="width: 48px; height: 48px; border: 4px solid #ccc; border-top-color: #1976d2; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
+                  <p style="font-family: sans-serif; color: #666; font-size: 16px;">Logging you in...</p>
                 </div>
               </div>
+              <style>
+                @keyframes spin { 
+                  to { transform: rotate(360deg); } 
+                }
+              </style>
             `;
             return;
           }
@@ -147,7 +153,6 @@ export function MagicLinkCallback() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50">
       <div className="bg-white rounded-lg shadow-lg p-8 text-center">
         <Spinner size="lg" />
-        <p className="mt-4 text-gray-600">Completing your login...</p>
       </div>
     </div>
   );

@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ChevronDown, Search, Shield, Pencil, Eye } from 'lucide-react'
 import { authService } from '@/services/authService'
+import { projectService } from '@/services/projectService'
+import { folioApi } from '@/utils/apiClient'
 import { toast } from 'sonner'
 
 export type InviteRole = 'Admin' | 'Contributor' | 'Viewer'
@@ -58,6 +60,12 @@ export function ProjectInviteMembersDialog({
     mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[] }) => {
       const results = []
       const errors = []
+      
+      const roleMap: Record<InviteRole, string> = {
+        'Admin': 'system-admin',
+        'Contributor': 'project-contributor',
+        'Viewer': 'project-viewer'
+      }
       
       for (const invitation of payload.invitations) {
         try {
