@@ -215,6 +215,9 @@ addUserToProject: (projectId: string, data: { user_id: string; role: string }) =
 listProjectUsers: (projectId: string) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
 
+listAllUsers: () =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`),
+
 removeUserFromProject: (projectId: string, userId: string) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
     method: 'DELETE',

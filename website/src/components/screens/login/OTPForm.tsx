@@ -114,46 +114,16 @@ export function OTPForm({ username, onBack, onInvalidCode, isActive }: OTPFormPr
     <div className="space-y-6">
       <div className="text-center mb-8">
         <Text variant="body" className="text-gray-600 dark:text-gray-400">
-          We sent a temporary login code to<br />
+          Please check your inbox for a login link sent to<br />
           <span className="font-medium text-gray-900 dark:text-gray-100">{username}</span>
         </Text>
       </div>
       
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="relative">
-          <Key className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-          <input
-            ref={otpRef}
-            type="password"
-            value={value}
-            onChange={handleInputChange}
-            placeholder="Login code"
-            className="flex h-10 w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-gray-500 focus-visible:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 pl-10"
-            disabled={mutation.isPending}
-            autoComplete="current-password"
-          />
+      {error && (
+        <div className="text-sm text-red-600">
+          {error}
         </div>
-        
-        {error && (
-          <div className="text-sm text-red-600">
-            {error}
-          </div>
-        )}
-        
-        <Button 
-          type="submit"
-          className="w-full h-10 bg-green-800 hover:bg-green-800/90 text-gray-50 font-medium"
-          disabled={!value.trim() || mutation.isPending}
-        >
-          {mutation.isPending ? "Verifying..." : "Continue"}
-        </Button>
-
-        {mutation.isPending && (
-          <div className="flex justify-center mt-4">
-            <Spinner size="sm" />
-          </div>
-        )}
-      </form>
+      )}
       
       <div className="text-center">
         <button 

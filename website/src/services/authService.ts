@@ -110,6 +110,51 @@ class AuthService {
     return await response.json();
   }
 
+  async getUserPermissions(): Promise<{
+    user: {
+      user_id: string;
+      username: string;
+      email: string;
+      organisation_id: string[];
+      roles: string[];
+      attributes: {
+        'project-admin'?: string[];
+        'project-contributor'?: string[];
+        'project-viewer'?: string[];
+        'study-contributor'?: string[];
+      };
+    };
+    permissions: {
+      manage_project_users: string[];
+      submit_to_study: string[];
+      add_org_members: string[];
+      remove_org_members: string[];
+      create_project: string[];
+      [key: string]: string[];
+    };
+  }> {
+    const token = this.getToken();
+    if (!token) throw new Error('No token available');
+    
+    const headers = { 'Authorization': `Bearer ${token}` };
+
+    const [userResponse, permissionsResponse] = await Promise.all([
+      fetch(`${serviceUrls.folio}/info/whoami`, { headers }),
+      fetch(`${serviceUrls.folio}/info/permissions`, { headers })
+    ]);
+    
+    if (!userResponse.ok || !permissionsResponse.ok) {
+      throw new Error('Failed to fetch user permissions');
+    }
+    
+    const [user, permissions] = await Promise.all([
+      userResponse.json(),
+      permissionsResponse.json()
+    ]);
+    
+    return { user, permissions };
+  }
+
   async inviteUserWithRole(
     email: string, 
     sendEmail: boolean = true, 
@@ -117,13 +162,6 @@ class AuthService {
     role?: string
   ): Promise<{ user_id: string; email: string; magic_link?: string }> {
     const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
-    
-    if (projectId) {
-      this.safeSetItem('agari_invited_project_id', projectId);
-      if (role) {
-        this.safeSetItem('agari_invited_project_role', role);
-      }
-    }
     
     const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
       method: 'POST',

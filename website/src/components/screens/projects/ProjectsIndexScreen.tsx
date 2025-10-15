@@ -11,6 +11,7 @@ import { ProjectCard } from '@/components/custom/project/ProjectCard'
 import { projectService } from '@/services/projectService'
 import { toast } from 'sonner'
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
+import { usePermissions } from '@/hooks/usePermissions'
 
 type Organization = {
   id: string
@@ -110,6 +111,7 @@ export function ProjectsIndexScreen() {
   const [searchQuery, setSearchQuery] = useState('')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const onboardingStore = useOnboardingStore()
+  const permissions = usePermissions()
   
   const queryClient = useQueryClient()
 
@@ -214,15 +216,17 @@ export function ProjectsIndexScreen() {
               <div>
                 <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Projects</h1>
               </div>
-              <Button 
-                onClick={() => setIsCreateDialogOpen(true)}
-                className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
-                disabled={createProjectMutation.isPending}
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                <span className="sm:hidden">New</span>
-                <span className="hidden sm:inline">New Project</span>
-              </Button>
+              {orgData && permissions.canCreateProject(orgData.id) && (
+                <Button 
+                  onClick={() => setIsCreateDialogOpen(true)}
+                  className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+                  disabled={createProjectMutation.isPending}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  <span className="sm:hidden">New</span>
+                  <span className="hidden sm:inline">New Project</span>
+                </Button>
+              )}
             </div>
             <div className="flex flex-wrap space-x-8">
               <button 
@@ -253,9 +257,13 @@ export function ProjectsIndexScreen() {
     return null;
   }
 
+  const accessibleProjects = permissions.ready 
+    ? projects.filter(project => permissions.canViewProject(project.id))
+    : projects;
+
   const displayedProjects = activeTab === 'my-org' 
-    ? projects.filter(project => project.organization === (orgData?.name || ''))
-    : projects
+    ? accessibleProjects.filter(project => project.organization === (orgData?.name || ''))
+    : accessibleProjects
 
   const filteredProjects = displayedProjects.filter(project => {
     if (!searchQuery.trim()) return true
@@ -312,13 +320,15 @@ export function ProjectsIndexScreen() {
           description={activeTab === 'my-org' ? "Create your first project to start organizing your research data." : "There are no projects available at the moment."}
           icon={<FolderOpen className="h-8 w-8" />}
           action={
-            <Button 
-              onClick={() => setIsCreateDialogOpen(true)}
-              className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Create Project
-            </Button>
+            orgData && permissions.canCreateProject(orgData.id) ? (
+              <Button 
+                onClick={() => setIsCreateDialogOpen(true)}
+                className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Create Project
+              </Button>
+            ) : undefined
           }
         />
       );
@@ -346,15 +356,17 @@ export function ProjectsIndexScreen() {
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Projects</h1>
             </div>
-            <Button 
-              onClick={() => setIsCreateDialogOpen(true)}
-              className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
-              disabled={createProjectMutation.isPending}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              <span className="sm:hidden">New</span>
-              <span className="hidden sm:inline">New Project</span>
-            </Button>
+            {orgData && permissions.canCreateProject(orgData.id) && (
+              <Button 
+                onClick={() => setIsCreateDialogOpen(true)}
+                className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+                disabled={createProjectMutation.isPending}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                <span className="sm:hidden">New</span>
+                <span className="hidden sm:inline">New Project</span>
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap space-x-3">
             <button 
