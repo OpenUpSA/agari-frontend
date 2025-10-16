@@ -155,6 +155,54 @@ class AuthService {
     return { user, permissions };
   }
 
+  async createUserMagicLink(
+    email: string,
+    sendEmail: boolean = true
+  ): Promise<{ message: string; email: string; user_id: string }> {
+    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
+    
+    const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json'
+      },
+      body: new URLSearchParams({
+        client_id: this.keycloakConfig.clientId,
+        client_secret: this.keycloakConfig.clientSecret,
+        grant_type: 'client_credentials'
+      })
+    });
+
+    if (!tokenResponse.ok) {
+      throw new Error('Failed to get admin token');
+    }
+
+    const { access_token } = await tokenResponse.json();
+    
+    const response = await fetch(`${serviceUrls.folio}/users/`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${access_token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        email,
+        redirect_uri: this.getRedirectUri(),
+        expiration_seconds: 3600,
+        send_email: sendEmail
+      })
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Unknown error' }));
+      throw new Error(error.message || `Failed to create user with magic link: ${response.status}`);
+    }
+
+    return await response.json();
+  }
+
   async inviteUserWithRole(
     email: string, 
     sendEmail: boolean = true, 

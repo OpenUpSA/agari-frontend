@@ -42,6 +42,8 @@ export function MagicLinkCallback() {
       sessionStorage.setItem(codeKey, 'true');
       try {
         let resolvedEmail = ''
+        let projectRole = ''
+        let projectId = ''
         const tokenResponse = await authService.exchangeCodeForToken(code)
         try {
           const payload = JSON.parse(atob(tokenResponse.access_token.split('.')[1]))
@@ -55,22 +57,69 @@ export function MagicLinkCallback() {
 
         window.history.replaceState({}, document.title, window.location.pathname)
         localStorage.setItem('agari_fresh_login', 'true')
-        
-        const invitedProjectId = localStorage.getItem('agari_invited_project_id')
 
         const onboarding = getOnboardingSnapshot(resolvedEmail)
         let target = ''
+        
         if (onboarding.progress.completed) {
-          if (invitedProjectId) {
-            localStorage.removeItem('agari_invited_project_id')
-            localStorage.removeItem('agari_invited_project_role')
-            target = `/projects/${invitedProjectId}/settings`
-          } else {
+          try {
+            const permissionsData = await authService.getUserPermissions()
+            const projectAttributes = permissionsData.user.attributes
+ 
+            const adminProjects = projectAttributes['project-admin'] || []
+            const contributorProjects = projectAttributes['project-contributor'] || []
+            const viewerProjects = projectAttributes['project-viewer'] || []
+            
+            const allProjects = [...new Set([...adminProjects, ...contributorProjects, ...viewerProjects])]
+            
+            if (allProjects.length === 1) {
+              const singleProjectId = allProjects[0]
+              
+              if (adminProjects.includes(singleProjectId)) {
+                target = `/projects/${singleProjectId}/settings`
+              } else if (contributorProjects.includes(singleProjectId)) {
+                target = `/projects/${singleProjectId}/submissions`
+              } else if (viewerProjects.includes(singleProjectId)) {
+                target = `/projects/${singleProjectId}/isolates`
+              } else {
+                target = '/projects'
+              }
+            } else {
+              target = '/projects'
+            }
+          } catch (error) {
+            console.warn('Failed to fetch permissions for redirect, defaulting to /projects:', error)
             target = '/projects'
           }
         } else {
+          try {
+            const permissionsData = await authService.getUserPermissions()
+            const projectAttributes = permissionsData.user.attributes
+            
+            const adminProjects = projectAttributes['project-admin'] || []
+            const contributorProjects = projectAttributes['project-contributor'] || []
+            const viewerProjects = projectAttributes['project-viewer'] || []
+            const allProjects = [...new Set([...adminProjects, ...contributorProjects, ...viewerProjects])]
+            
+            if (allProjects.length === 1) {
+              const singleProjectId = allProjects[0]
+              localStorage.setItem('agari_invited_project_id', singleProjectId)
+              
+              if (adminProjects.includes(singleProjectId)) {
+                localStorage.setItem('agari_invited_project_role', 'project-admin')
+              } else if (contributorProjects.includes(singleProjectId)) {
+                localStorage.setItem('agari_invited_project_role', 'project-contributor')
+              } else if (viewerProjects.includes(singleProjectId)) {
+                localStorage.setItem('agari_invited_project_role', 'project-viewer')
+              }
+            }
+          } catch (error) {
+            console.warn('Failed to fetch permissions for storing project info:', error)
+          }
+          
           target = onboarding.progress.termsStarted ? '/create-account/terms' : '/create-account'
-        } 
+        }
+        
         window.location.href = target
       } catch (error) {
         console.error('Magic link callback error:', error)

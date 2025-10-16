@@ -53,6 +53,15 @@ export function ProjectInviteMembersDialog({
   const [selectedMembers, setSelectedMembers] = React.useState<Map<string, InviteRole>>(new Map())
   const [isProcessing, setIsProcessing] = React.useState(false)
 
+  const { data: userInfo } = useQuery({
+    queryKey: ['user-info'],
+    queryFn: async () => {
+      const response = await folioApi.getUserInfo()
+      if (!response.ok) throw new Error('Failed to fetch user info')
+      return await response.json()
+    },
+    staleTime: 10 * 60 * 1000,
+  })
 
   const { data: allUsers, isLoading: isLoadingUsers } = useQuery({
     queryKey: ['all-users'],

@@ -331,11 +331,19 @@ export function NewUploadDialog({
               {currentStep === 2 && (
                 <div className="space-y-6 pt-6">
                 {error && (
-                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-4">
-                  <h4 className="text-sm font-semibold text-red-800 dark:text-red-400 mb-2">
-                    Error
-                  </h4>
-                  <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                <div className="bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md p-4">
+                  <div className="flex items-start justify-between mb-2">
+                    <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                      {error.includes('already been uploaded') || error.includes('Duplicate') ? 'Duplicate Files' : 'Upload Error'}
+                    </h4>
+                    <button
+                      onClick={() => setError(null)}
+                      className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <p className="text-sm text-gray-700 dark:text-gray-300">{error}</p>
                 </div>
               )}
                   <div className="space-y-2">
