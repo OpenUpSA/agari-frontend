@@ -227,7 +227,7 @@ export function ProjectSettingsPanel({
           {/* Members Section */}
           <section id="members" className="scroll-mt-24">
             <ProjectMembersSection 
-              members={localMembers} 
+              projectId={project?.id}
               onInviteMembers={() => setIsInviteDialogOpen(true)} 
             />
           </section>

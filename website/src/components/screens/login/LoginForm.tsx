@@ -37,7 +37,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       onSuccess(email);
       
       try {
-        const result = await authService.requestMagicLink(email, true);
+        const result = await authService.createUserMagicLink(email, true);
         return email;
       } catch (error) {
 

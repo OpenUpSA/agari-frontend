@@ -49,9 +49,9 @@ export function LoginScreen(props:any) {
           <TransitionItem isActive={phase === 'code'} delay={75} direction="up">
             <Logo className="mb-4" />
           </TransitionItem>
-          <TransitionItem isActive={phase === 'code'} delay={150} direction="down">
+          {/* <TransitionItem isActive={phase === 'code'} delay={150} direction="down">
             <Text variant="h2" className="text-center mb-10">Enter login code</Text>
-          </TransitionItem>
+          </TransitionItem> */}
           <TransitionItem isActive={phase === 'code'} delay={200} direction="down">
             <OTPForm key={otpKey} username={username} onBack={handleBack} onInvalidCode={handleInvalidCode} isActive={phase === 'code'} />
           </TransitionItem>

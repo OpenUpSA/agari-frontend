@@ -84,7 +84,7 @@ class AnalysisService {
   private getSchemaForPathogen(pathogenId?: string): { name: string; version: number } {
     const schemaMap: Record<string, string> = {
       '1ca70feb-dbba-41bd-8cb4-6e52df18884e': 'mpox_schema',              // Mpox
-      '700590da-cebd-4f5b-89c2-ccf98ca60610': 'cholera_schema_v1',        // Cholera
+      '700590da-cebd-4f5b-89c2-ccf98ca60610': 'cholera_schema',           // Cholera
       'a7f89054-cbbb-4ab7-9476-696d25471fe0': 'klebsiella_schema',        // Klebsiella
       'b1c447b8-b314-4994-9636-9345cf3e4aa8': 'sequencingRead',           // COVID-19 (no specific schema yet)
       'd52a23e4-a58e-4928-8390-2b1f44e69fd4': 'sequencingRead',           // Malaria (no specific schema yet)
@@ -92,7 +92,7 @@ class AnalysisService {
     
     return {
       name: pathogenId ? (schemaMap[pathogenId] || 'sequencingRead') : 'sequencingRead',
-      version: 1
+      version: 2
     }
   }
 
@@ -254,16 +254,16 @@ class AnalysisService {
     
     let actualStudyId: string;
     if (studies.length > 0) {
-      actualStudyId = studies[0].study_id;
+      actualStudyId = studies[0].id;
     } else {
       const newStudy = await projectService.createStudyForProject(projectId, {
         name: `Study for ${data.name}`,
         description: `Auto-created study for analysis: ${data.name}`
       });
-      actualStudyId = newStudy.study_id;
+      actualStudyId = newStudy.id;
     }
     
-    data.studyId = actualStudyId;
+    data.studyId = projectId;
 
     onProgress?.(15, 'Calculating checksums...');
 
@@ -347,10 +347,10 @@ class AnalysisService {
         }
       });
     } else {
-      console.warn('⚠️ No metadata records found! samples array will be empty');
+      console.warn('No metadata records found! samples array will be empty');
     }
 
-    const submissionResponse = await folioApi.submitAnalysis(data.studyId, analysisPayload);
+    const submissionResponse = await folioApi.submitAnalysis(projectId, data.studyId, analysisPayload);
     if (submissionResponse.status === 409) {
       throw new Error(`This file has already been uploaded to this project. Duplicate files are not allowed.`);
     }
@@ -437,7 +437,7 @@ class AnalysisService {
       formData.append('object_id', fileInfo.objectId);
       
       const uploadResponse = await folioApi.uploadAnalysisFileWithFormData(
-        data.studyId,
+        actualStudyId,
         submissionResult.analysisId,
         formData
       );

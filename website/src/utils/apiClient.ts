@@ -215,6 +215,9 @@ addUserToProject: (projectId: string, data: { user_id: string; role: string }) =
 listProjectUsers: (projectId: string) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
 
+listAllUsers: () =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`),
+
 removeUserFromProject: (projectId: string, userId: string) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
     method: 'DELETE',
@@ -262,8 +265,8 @@ cancelProjectInvitation: (projectId: string, invitationId: string) =>
   listStudies: () =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/`),
 
-  submitAnalysis: (studyId: string, data: any) => {
-    return makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/submit/${studyId}/`, {
+  submitAnalysis: (projectId: string, studyId: string, data: any) => {
+    return makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/submit/${projectId}/${studyId}/`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -287,14 +290,14 @@ cancelProjectInvitation: (projectId: string, invitationId: string) =>
       method: 'POST',
     }),
 
-  uploadAnalysisFile: (studyId: string, analysisId: string, fileData: any) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/upload`, {
+  uploadAnalysisFile: (projectId: string, studyId: string, analysisId: string, fileData: any) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${projectId}/analysis/${studyId}/${analysisId}/upload`, {
       method: 'POST',
       body: JSON.stringify(fileData),
     }),
 
-  uploadAnalysisFileWithFormData: (studyId: string, analysisId: string, formData: FormData) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/upload`, {
+  uploadAnalysisFileWithFormData: (projectId: string, analysisId: string, formData: FormData) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${projectId}/analysis/${analysisId}/upload`, {
       method: 'POST',
       body: formData,
     }),

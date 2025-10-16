@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Plus, MoreHorizontal } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
+import { folioApi } from '@/utils/apiClient';
 
 export type ProjectMember = {
   id: string;
@@ -14,7 +15,7 @@ export type ProjectMember = {
 }
 
 interface ProjectMembersSectionProps {
-  members?: ProjectMember[];
+  projectId?: string;
   onInviteMembers?: () => void;
   onManageRole?: (memberId: string) => void;
   onDisableUser?: (memberId: string) => void;
@@ -42,12 +43,15 @@ const getStatusDescription = (status: string): string => {
 };
 
 export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
-  members = [],
+  projectId,
   onInviteMembers,
   onManageRole = () => {},
   onDisableUser = () => {},
   onDeleteUser = () => {}
 }) => {
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [manageRoleDialog, setManageRoleDialog] = useState<{
     open: boolean;
     member: ProjectMember | null;
@@ -55,12 +59,95 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   const [hoveredRole, setHoveredRole] = useState<string | null>(null);
   const [hoveredStatus, setHoveredStatus] = useState<string | null>(null);
 
+  useEffect(() => {
+    const fetchMembers = async () => {
+      if (!projectId) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError(null);
+        
+        const [usersResponse, invitationsResponse] = await Promise.all([
+          folioApi.listProjectUsers(projectId),
+          folioApi.listProjectInvitations(projectId).catch(() => null)
+        ]);
+        
+
+        let confirmedUsers: ProjectMember[] = [];
+        if (usersResponse.ok) {
+          const usersData = await usersResponse.json();
+          
+          const admins = (usersData.project_admins || []).map((user: any) => ({
+            id: user.id || user.user_id,
+            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            email: user.email,
+            role: 'Admin',
+            status: 'Active'
+          }));
+          
+          const contributors = (usersData.project_contributors || []).map((user: any) => ({
+            id: user.id || user.user_id,
+            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            email: user.email,
+            role: 'Contributor',
+            status: 'Active'
+          }));
+          
+          const viewers = (usersData.project_viewers || []).map((user: any) => ({
+            id: user.id || user.user_id,
+            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            email: user.email,
+            role: 'Viewer',
+            status: 'Active'
+          }));
+          
+          confirmedUsers = [...admins, ...contributors, ...viewers];
+        }
+
+        let pendingInvitations: ProjectMember[] = [];
+        if (invitationsResponse && invitationsResponse.ok) {
+          const invitationsData = await invitationsResponse.json();
+          const invitationsList = invitationsData.invitations || invitationsData || [];
+          pendingInvitations = Array.isArray(invitationsList) ? invitationsList.map((invite: any) => ({
+            id: invite.id || invite.invitation_id,
+            name: invite.name || invite.email?.split('@')[0] || 'Pending User',
+            email: invite.email,
+            role: invite.role,
+            status: 'Pending'
+          })) : [];
+        }
+
+        const allMembers = [...confirmedUsers, ...pendingInvitations];
+        
+        setMembers(allMembers);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load members');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMembers();
+  }, [projectId]);
+
   const handleManageRole = (member: ProjectMember) => {
     setManageRoleDialog({ open: true, member });
   };
 
-  const handleSaveRole = (role: string, isActive: boolean) => {
-    setManageRoleDialog({ open: false, member: null });
+  const handleSaveRole = async (newRole: string, isActive: boolean) => {
+    if (!manageRoleDialog.member || !projectId) return;
+    
+    try {
+      const userId = manageRoleDialog.member.id;
+      throw new Error('Role cannot be updated');
+      
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Failed to update role');
+      setManageRoleDialog({ open: false, member: null });
+    }
   };
 
   const getRoleIcon = (role: string) => {
@@ -106,6 +193,41 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   };
 
+  if (loading) {
+    return (
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle>Members</CardTitle>
+          <CardDescription>Manage who has access to this project.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-center py-12">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-800"></div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle>Members</CardTitle>
+          <CardDescription>Manage who has access to this project.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm text-red-600 dark:text-red-400 mb-4">{error}</p>
+            <Button onClick={() => window.location.reload()} variant="outline">
+              Try Again
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <>
       <Card className="w-full">
@@ -148,7 +270,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                     <td className="px-6 py-4">
                       <div>
                         <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                          {member.name}
+                          {member.name || 'Pending User'}
                         </div>
                         <div className="text-sm text-gray-500 dark:text-gray-400">
                           {member.email}

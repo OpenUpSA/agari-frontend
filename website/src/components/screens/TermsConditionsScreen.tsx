@@ -52,10 +52,21 @@ export function TermsConditionsScreen() {
       console.log('navigating')
       let target = '/projects'
       const invitedProjectId = localStorage.getItem('agari_invited_project_id')
+      const invitedProjectRole = localStorage.getItem('agari_invited_project_role')
+      
       if (invitedProjectId) {
         localStorage.removeItem('agari_invited_project_id')
         localStorage.removeItem('agari_invited_project_role')
-        target = `/projects/${invitedProjectId}/settings`
+        
+        if (invitedProjectRole === 'project-admin') {
+          target = `/projects/${invitedProjectId}/settings`
+        } else if (invitedProjectRole === 'project-contributor') {
+          target = `/projects/${invitedProjectId}/submissions`
+        } else if (invitedProjectRole === 'project-viewer') {
+          target = `/projects/${invitedProjectId}/isolates`
+        } else {
+          target = `/projects/${invitedProjectId}/settings`
+        }
       }
       navigate({ to: target, reloadDocument: true })
     } finally {

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -28,8 +28,6 @@ const roleInfo: Record<InviteRole, { icon: React.FC<React.SVGProps<SVGSVGElement
   Viewer: { icon: Eye, description: "Can view and download data from this project." }
 }
 
-const mockExistingMembers: { id: string; name: string; email: string }[] = []
-
 function parseEmails(raw: string): string[] {
   return raw
     .split(/[,\n\r\s]+/g)
@@ -54,6 +52,36 @@ export function ProjectInviteMembersDialog({
   const [memberSearch, setMemberSearch] = React.useState('')
   const [selectedMembers, setSelectedMembers] = React.useState<Map<string, InviteRole>>(new Map())
   const [isProcessing, setIsProcessing] = React.useState(false)
+
+  const { data: userInfo } = useQuery({
+    queryKey: ['user-info'],
+    queryFn: async () => {
+      const response = await folioApi.getUserInfo()
+      if (!response.ok) throw new Error('Failed to fetch user info')
+      return await response.json()
+    },
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const { data: allUsers, isLoading: isLoadingUsers } = useQuery({
+    queryKey: ['all-users'],
+    queryFn: async () => {
+      const response = await folioApi.listAllUsers()
+      if (!response.ok) {
+        throw new Error('Failed to fetch users')
+      }
+      const data = await response.json()
+      const usersList = data.users || data || []
+      return usersList.map((user: any) => ({
+        id: user.user_id || user.id,
+        name: user.name || user.full_name || user.username || user.email?.split('@')[0] || 'Unknown User',
+        email: user.email,
+        username: user.username
+      }))
+    },
+    enabled: open,
+    staleTime: 5 * 60 * 1000,
+  })
 
   const mutation = useMutation({
     mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[] }) => {
@@ -183,7 +211,7 @@ export function ProjectInviteMembersDialog({
     })
     
     Array.from(selectedMembers.entries()).forEach(([memberId, memberRole]) => {
-      const member = mockExistingMembers.find(m => m.id === memberId)
+      const member = allUsers?.find((m: any) => m.id === memberId)
       if (member?.email) {
         invitations.push({ email: member.email, role: memberRole })
       }
@@ -223,13 +251,14 @@ export function ProjectInviteMembersDialog({
     setSelectedMembers(newSelection)
   }
 
-  const filteredExistingMembers = React.useMemo(() => 
-    mockExistingMembers.filter(member => 
+  const filteredExistingMembers = React.useMemo(() => {
+    if (!allUsers) return []
+    
+    return allUsers.filter((member: any) => 
       member.name.toLowerCase().includes(memberSearch.toLowerCase()) || 
       member.email.toLowerCase().includes(memberSearch.toLowerCase())
-    ), 
-    [memberSearch]
-  )
+    )
+  }, [allUsers, memberSearch])
 
   const serverError =
     (mutation.error as any)?.response?.data?.error ||
@@ -313,13 +342,17 @@ export function ProjectInviteMembersDialog({
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
                   className="pl-9"
-                  disabled={mutation.isPending}
+                  disabled={mutation.isPending || isLoadingUsers}
                 />
               </div>
               <div className="rounded-md border border-gray-200 dark:border-gray-800">
                 <div className="divide-y divide-gray-200 dark:divide-gray-800 max-h-64 overflow-y-auto">
-                  {filteredExistingMembers.length > 0 ? (
-                    filteredExistingMembers.map(member => {
+                  {isLoadingUsers ? (
+                    <div className="h-24 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+                      Loading users...
+                    </div>
+                  ) : filteredExistingMembers.length > 0 ? (
+                    filteredExistingMembers.map((member: any) => {
                       const isAdded = selectedMembers.has(member.id)
                       const memberRole = selectedMembers.get(member.id) || defaultRole
                       const RoleIcon = roleInfo[memberRole]?.icon
@@ -337,7 +370,7 @@ export function ProjectInviteMembersDialog({
                           <div className="flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                             <div className="flex items-center gap-3">
                               <Avatar className="hidden sm:flex">
-                                <AvatarFallback>{member.name.split(' ').map(n => n[0]).join('')}</AvatarFallback>
+                                <AvatarFallback>{member.name.split(' ').map((n: string) => n[0]).join('').toUpperCase()}</AvatarFallback>
                               </Avatar>
                               <div>
                                 <p className="font-medium text-gray-900 dark:text-gray-50">{member.name}</p>
@@ -392,7 +425,7 @@ export function ProjectInviteMembersDialog({
                     })
                   ) : (
                     <div className="h-24 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">
-                      No available members found.
+                      {memberSearch ? 'No users found matching your search.' : 'No available users found.'}
                     </div>
                   )}
                 </div>
