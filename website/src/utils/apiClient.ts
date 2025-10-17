@@ -296,8 +296,8 @@ cancelProjectInvitation: (projectId: string, invitationId: string) =>
       body: JSON.stringify(fileData),
     }),
 
-  uploadAnalysisFileWithFormData: (projectId: string, analysisId: string, formData: FormData) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${projectId}/analysis/${analysisId}/upload`, {
+  uploadAnalysisFileWithFormData: (projectId: string, studyId: string, analysisId: string, formData: FormData) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${projectId}/${studyId}/analysis/${analysisId}/upload`, {
       method: 'POST',
       body: formData,
     }),

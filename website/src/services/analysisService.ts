@@ -258,7 +258,7 @@ class AnalysisService {
     } else {
       const newStudy = await projectService.createStudyForProject(projectId, {
         name: `Study for ${data.name}`,
-        description: `Auto-created study for analysis: ${data.name}`
+        description: `Study description for analysis: ${data.name}`
       });
       actualStudyId = newStudy.id;
     }
@@ -437,6 +437,7 @@ class AnalysisService {
       formData.append('object_id', fileInfo.objectId);
       
       const uploadResponse = await folioApi.uploadAnalysisFileWithFormData(
+        projectId,
         actualStudyId,
         submissionResult.analysisId,
         formData
