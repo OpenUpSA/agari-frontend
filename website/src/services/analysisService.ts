@@ -69,31 +69,38 @@ class AnalysisService {
     return errors as Array<{ field: string; message: string }>;
   }
 
-  private async getExpectedOrganismForPathogen(pathogenId?: string): Promise<string | undefined> {
+  private async getPathogenData(pathogenId?: string): Promise<{ name?: string; scientific_name?: string } | undefined> {
     if (!pathogenId) return undefined
     
     try {
       const pathogenData = await folioApi.getPathogen(pathogenId)
-      return pathogenData?.scientific_name
+      return pathogenData
     } catch (error) {
       console.error('Failed to fetch pathogen:', error)
       return undefined
     }
   }
 
-  private getSchemaForPathogen(pathogenId?: string): { name: string; version: number } {
-    const schemaMap: Record<string, string> = {
-      '1ca70feb-dbba-41bd-8cb4-6e52df18884e': 'mpox_schema',              // Mpox
-      '700590da-cebd-4f5b-89c2-ccf98ca60610': 'cholera_schema',           // Cholera
-      'a7f89054-cbbb-4ab7-9476-696d25471fe0': 'klebsiella_schema',        // Klebsiella
-      'b1c447b8-b314-4994-9636-9345cf3e4aa8': 'sequencingRead',           // COVID-19 (no specific schema yet)
-      'd52a23e4-a58e-4928-8390-2b1f44e69fd4': 'sequencingRead',           // Malaria (no specific schema yet)
+  private getSchemaForPathogenName(pathogenName?: string): { name: string; version: number } {
+    if (!pathogenName) {
+      throw new Error('Pathogen name is required to determine schema')
     }
     
-    return {
-      name: pathogenId ? (schemaMap[pathogenId] || 'sequencingRead') : 'sequencingRead',
-      version: 2
+    const normalizedName = pathogenName.toLowerCase().trim()
+    
+    if (normalizedName.includes('mpox') || normalizedName.includes('monkeypox')) {
+      return { name: 'mpox_schema', version: 2 }
     }
+    
+    if (normalizedName.includes('cholera') || normalizedName.includes('vibrio cholerae')) {
+      return { name: 'cholera_schema', version: 2 }
+    }
+    
+    if (normalizedName.includes('klebsiella')) {
+      return { name: 'klebsiella_schema', version: 2 }
+    }
+
+    throw new Error(`No schema found for pathogen: ${pathogenName}. Please ensure a schema exists for this pathogen.`)
   }
 
   async listAnalyses(studyId: string) {
@@ -299,11 +306,10 @@ class AnalysisService {
 
     onProgress?.(40, 'Submitting metadata...');
 
-    const schemaInfo = this.getSchemaForPathogen(project.info?.pathogenId);
-
-    if (!schemaInfo.name) {
-      throw new Error(`Failed to determine schema for pathogen ID: ${project.info?.pathogenId}. Schema name is required.`);
-    }
+    const pathogenData = await this.getPathogenData(project.info?.pathogenId);
+    const pathogenName = pathogenData?.name;
+    
+    const schemaInfo = this.getSchemaForPathogenName(pathogenName);
 
     const analysisPayload: any = {
       studyId: data.studyId,
@@ -319,7 +325,7 @@ class AnalysisService {
         technology: data.technology, 
         genomicFormat: data.genomicFormat,
         pathogenId: project.info?.pathogenId,
-        expectedOrganism: await this.getExpectedOrganismForPathogen(project.info?.pathogenId)
+        expectedOrganism: pathogenData?.scientific_name
       },
     };
 
