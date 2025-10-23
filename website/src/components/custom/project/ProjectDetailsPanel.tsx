@@ -161,7 +161,7 @@ export function ProjectDetailsPanel({
                   }}
                   disabled={saving || pathogensLoading}
                 >
-                  <SelectTrigger className="w-full">
+                 <SelectTrigger className="w-full border-green-800 bg-white text-green-800 hover:bg-green-50 hover:text-green-900 dark:border-green-700 dark:bg-slate-900 dark:text-green-600 dark:hover:bg-slate-800 dark:hover:text-green-500">
                     <SelectValue placeholder={pathogensLoading ? "Loading pathogens..." : "Select a pathogen"} />
                   </SelectTrigger>
                   <SelectContent className="z-[9999]" side="bottom" align="start">
@@ -171,7 +171,11 @@ export function ProjectDetailsPanel({
                       <SelectItem value="empty" disabled>No pathogens available</SelectItem>
                     ) : (
                       pathogens.map((pathogen: Pathogen) => (
-                        <SelectItem key={pathogen.id} value={pathogen.id}>
+                        <SelectItem 
+                        key={pathogen.id} 
+                        value={pathogen.id}
+                        className="hover:bg-green-50 dark:hover:bg-green-900/20 focus:bg-green-50 dark:focus:bg-green-900/20"
+                      >
                           {pathogen.name}
                         </SelectItem>
                       ))

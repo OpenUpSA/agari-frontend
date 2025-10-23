@@ -52,10 +52,10 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onT
     <Link
       to="/projects/$id"
       params={{ id: project.id }}
-      className="group block rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-slate-950"
+      className="group block rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-4 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-slate-950 h-full"
     >
-      <div className="h-full flex flex-col rounded-xl border border-gray-200 bg-white text-gray-900 shadow-sm dark:border-gray-800 dark:bg-slate-900 dark:text-gray-50 transition-colors duration-200 group-hover:border-gray-300 dark:group-hover:border-gray-700 relative">
-        
+      <div className="rounded-xl border border-gray-200 bg-white text-gray-900 shadow-sm dark:border-gray-800 dark:bg-slate-900 dark:text-gray-50 h-full flex flex-col group-hover:border-gray-300 dark:group-hover:border-gray-700 transition-colors duration-200 relative">
+
         {/* Pin Button */}
         <button
           onClick={(e) => onTogglePin(project.id, e)}
@@ -88,18 +88,18 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onT
         </div>
 
         {/* Card Content */}
-        <div className="flex-grow p-6 pt-0">
+        <div className="p-6 pt-0 flex-grow">
           <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-3">
             {project.description}
           </p>
         </div>
 
         {/* Card Footer */}
-        <div className="border-t border-gray-200 dark:border-gray-800 pt-4 flex items-center p-6 pt-0 justify-between">
+        <div className="flex items-center p-6 pt-4 border-t border-gray-200 dark:border-gray-800 justify-between">
           <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
             <Landmark className="h-4 w-4" />
             <span className="truncate">
-              {project.organization === 'NICD' ? 'NICD South Africa' : project.organization}
+              {project.organization}
             </span>
           </div>
           

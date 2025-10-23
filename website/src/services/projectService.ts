@@ -1,14 +1,6 @@
 import { folioApi } from '@/utils/apiClient';
 import { analysisService } from './analysisService';
 
-const generateProjectId = (pathogen: string): string => {
-  const cleanPathogen = pathogen.toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .substring(0, 8);
-  const randomNum = Math.floor(Math.random() * 900) + 100;
-  return `${cleanPathogen}-${randomNum}`;
-};
-
 export interface ProjectRequest {
   name: string;
   description: string;
@@ -109,7 +101,7 @@ class ProjectService {
         id: project.id,
         name: project.name,
         description: project.description,
-        organization: project.organisation_id || 'NICD South Africa',
+        organization: project.organisation_id || '',
         pathogen: pathogenName,
         region: projectData.region || "South Africa",
         privacy: project.privacy || projectData.privacy,
@@ -159,7 +151,7 @@ class ProjectService {
         id: data.id || projectId,
         name: data.name || 'Untitled Project',
         description: data.description || '',
-        organization: data.organisation_id === 'system' ? 'NICD South Africa' : (data.organisation_id || 'Unknown'),
+        organization: data.organisation_id || '',
         pathogen: pathogenName,
         region: "South Africa",
         privacy: data.privacy,
@@ -196,8 +188,10 @@ class ProjectService {
       }
       
       const pathogenIds = [...new Set(projects.map((p: any) => p.pathogen_id).filter(Boolean))];
+      const organisationIds = [...new Set(projects.map((p: any) => p.organisation_id).filter(Boolean))];
       
       const pathogenMap = new Map();
+      const organisationMap = new Map();
       
       for (const pathogenId of pathogenIds) {
         try {
@@ -209,14 +203,30 @@ class ProjectService {
         }
       }
       
+      for (const orgId of organisationIds) {
+        try {
+          const orgResponse = await folioApi.getOrganisation(orgId as string);
+          if (orgResponse.ok) {
+            const orgData = await orgResponse.json();
+            const orgName = orgData.abbreviation || orgData.name || 'Unknown';
+            organisationMap.set(orgId, orgName);
+          } else {
+            organisationMap.set(orgId, 'Unknown');
+          }
+        } catch (error) {
+          organisationMap.set(orgId, 'Unknown');
+        }
+      }
+      
       return projects.map((project: any) => {
         const pathogenName = pathogenMap.get(project.pathogen_id) || 'Unknown Pathogen';
+        const organisationName = organisationMap.get(project.organisation_id) || 'Unknown';
         
         return {
           id: project.id,
           name: project.name || 'Untitled Project',
           description: project.description || '',
-          organization: project.organisation_id === 'system' ? 'NICD South Africa' : (project.organisation_id || 'Unknown'),
+          organization: organisationName,
           pathogen: pathogenName,
           region: "South Africa",
           privacy: project.privacy,
@@ -356,83 +366,6 @@ class ProjectService {
     }
   }
 
-  async createProjectInvitation(projectId: string, invitation: {
-    email: string;
-    role: string;
-  }): Promise<any> {
-    try {
-      const response = await folioApi.createProjectInvitation(projectId, {
-        email: invitation.email,
-        role: invitation.role,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-      });
-      
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to create invitation: ${response.status} ${errorText}`);
-      }
-      
-      const data = await response.json();
-      return data;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  async listProjectInvitations(projectId: string): Promise<any[]> {
-    try {
-      const response = await folioApi.listProjectInvitations(projectId);
-      
-      if (!response.ok) {
-        if (response.status === 404) {
-          return [];
-        }
-        const errorText = await response.text();
-        throw new Error(`Failed to list project invitations: ${response.status} ${errorText}`);
-      }
-      
-      const data = await response.json();
-      return Array.isArray(data) ? data : data.invitations || [];
-    } catch (error) {
-      return [];
-    }
-  }
-
-  async getProjectMembersWithInvitations(projectId: string): Promise<{
-    members: any[];
-    invitations: any[];
-  }> {
-    try {
-      const [members, invitations] = await Promise.all([
-        this.listProjectUsers(projectId),
-        this.listProjectInvitations(projectId)
-      ]);
-
-      return {
-        members: members || [],
-        invitations: invitations || []
-      };
-    } catch (error) {
-      return {
-        members: [],
-        invitations: []
-      };
-    }
-  }
-
-  async cancelProjectInvitation(projectId: string, invitationId: string): Promise<void> {
-    try {
-      const response = await folioApi.cancelProjectInvitation(projectId, invitationId);
-      
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to cancel invitation: ${response.status} ${errorText}`);
-      }
-    } catch (error) {
-      throw error;
-    }
-  }
-
   async getUser(): Promise<UserResponse> {
     try {
       const response = await folioApi.getUserInfo();
@@ -455,14 +388,25 @@ class ProjectService {
   }
 
   async getUserInfo(): Promise<any> {
-    const userInfo = {
-      username: 'current-user',
-      organisation_id: ['system'],
-      email: 'user@nicd.ac.za',
-      roles: ['user']
-    };
-    
-    return userInfo;
+    try {
+      const response = await folioApi.getUserInfo();
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to fetch user info: ${response.status} ${errorText}`);
+      }
+
+      const data = await response.json();
+
+      if (!data || typeof data !== 'object') {
+        throw new Error('Invalid user info payload received');
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error fetching user info from Keycloak:', error);
+      throw error;
+    }
   }
 
   async getProjectAnalyses(projectId: string): Promise<any[]> {

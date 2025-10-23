@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { UploadNewVersionDialog } from './UploadNewVersionDialog'
+import { NewUploadDialog } from './NewUploadDialog'
 import { DeleteSubmissionDialog } from './DeleteSubmissionDialog'
 import { projectService } from '@/services/projectService'
 import { arrangerService } from '@/services/arrangerService'
@@ -336,7 +336,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [projectId, submissionId, searchParams])
 
   if (loading) {
-    return <div className="container mx-auto p-8">Loading...</div>
+    return null
   }
 
   if (!submission || !project) {
@@ -543,28 +543,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               </div>
             </div>
             <div className="flex w-full sm:w-auto items-center justify-start sm:justify-end gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline">
-                    Edit submission
-                    <ChevronDown className="ml-2 h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem onSelect={() => setIsEditDialogOpen(true)}>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Upload new version
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => setIsDeleteDialogOpen(true)}
-                    disabled={!canDelete}
-                    className="text-red-600 dark:text-red-500 focus:bg-red-50 focus:text-red-700 dark:focus:bg-red-900/40 dark:focus:text-red-400"
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete submission
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
               {isDraft ? (
                 <Button 
                   onClick={handlePublish} 
@@ -581,6 +559,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   Unpublish
                 </Button>
               )}
+              
+              <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
+                <Upload className="mr-2 h-4 w-4" />
+                Overwrite
+              </Button>
+              
+              <Button 
+                variant="destructive" 
+                onClick={() => setIsDeleteDialogOpen(true)} 
+                disabled={!canDelete}
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete
+              </Button>
             </div>
           </div>
         </div>
@@ -588,20 +580,18 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         <div className="space-y-6">
           <Card>
             <Tabs defaultValue={defaultTab}>
-              <div className="border-b border-gray-200 dark:border-gray-800">
-                <div className="px-6">
-                  <TabsList className="h-auto border-b-0 bg-transparent p-0">
-                    <TabsTrigger value="valid">
-                      {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
-                    </TabsTrigger>
-                    <TabsTrigger value="missingFasta">
-                      Missing sequence data ({samplesMissingFasta.length})
-                    </TabsTrigger>
-                    <TabsTrigger value="errors">
-                      Errors ({displayableErrors.length})
-                    </TabsTrigger>
-                  </TabsList>
-                </div>
+              <div className="px-6">
+                <TabsList className="h-auto border-b-0 bg-transparent p-0 gap-4">
+                  <TabsTrigger value="valid">
+                    {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
+                  </TabsTrigger>
+                  <TabsTrigger value="missingFasta">
+                    Missing sequence data ({samplesMissingFasta.length})
+                  </TabsTrigger>
+                  <TabsTrigger value="errors">
+                    Errors ({displayableErrors.length})
+                  </TabsTrigger>
+                </TabsList>
               </div>
               
               <div className="p-6">
@@ -684,9 +674,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         onSave={handleDataUpdate}
       />
 
-      <UploadNewVersionDialog
+      <NewUploadDialog
         open={isEditDialogOpen}
         onOpenChange={setIsEditDialogOpen}
+        isOverwrite={true}
         submissionName={submission.title}
         projectId={projectId}
         submissionId={submissionId}

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ProjectSubmissionsPanel, type SubmissionRow } from '@/components/custom/project/ProjectSubmissionsPanel'
 import { ViewSubmissionDataDialog } from '@/components/custom/project/submissions/ViewSubmissionDataDialog'
@@ -7,6 +7,7 @@ import { DownloadDetailsDialog } from '@/components/custom/project/submissions/D
 import { PublishedDetailsDialog } from '@/components/custom/project/submissions/PublishedDetailsDialog'
 import { projectService } from '@/services/projectService'
 import { useUser } from '@/components/providers/UserProvider'
+import { policyInfo, type SharingPolicy } from '@/components/custom/project/SharingPolicySelector'
 
 export interface ProjectSubmissionsScreenProps {
   projectId: string
@@ -28,6 +29,36 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   const [downloadData, setDownloadData] = React.useState<any | null>(null)
   const [publishedLoading, setPublishedLoading] = React.useState(false)
   const [publishedData, setPublishedData] = React.useState<any | null>(null)
+
+  const projectQuery = useQuery({
+    queryKey: ['project', projectId, 'details'],
+    queryFn: async () => {
+      try {
+        const project = await projectService.getProject(projectId)
+        return project
+      } catch (error) {
+        console.error('Failed to fetch project details:', error)
+        return null
+      }
+    },
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  })
+
+  const currentPolicy = React.useMemo(() => {
+    const projectData = projectQuery.data
+
+    const policyType = (projectData?.privacy || 'public') as SharingPolicy
+    
+    const policy = policyInfo[policyType]
+    
+    return {
+      icon: policy.icon,
+      title: policy.title,
+      description: policy.description
+    }
+  }, [projectQuery.data])
 
   const submissionsQuery = useQuery({
     queryKey: ['project', projectId, 'analyses'],
@@ -103,9 +134,9 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   }, [qc, projectId])
   
   const handleUpload = (payload: { 
-    name: string
+    name?: string
     notes?: string
-    technology: string
+    technology?: string
     files?: FileList | null
     genomicFormat?: 'single' | 'multi'
     analysisId?: string
@@ -116,8 +147,8 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     if (payload.analysisId && !payload.error) {
       const persistentSubmission: SubmissionRow = {
         id: payload.analysisId,
-        name: payload.name,
-        technology: payload.technology,
+        name: payload.name || 'Untitled Submission',
+        technology: payload.technology || 'Unknown',
         createdAt: new Date().toISOString(),
         modifiedBy: currentUser?.name || 'Unknown',
         status: 'draft',
@@ -229,14 +260,17 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   }
   
   const rows = (submissionsQuery.data ?? []) as SubmissionRow[]
+  const pathogenId = projectQuery.data?.pathogen
   
   return (
     <div className="py-1">
       
       <ProjectSubmissionsPanel
         projectId={projectId}
+        pathogenId={pathogenId}
         rows={rows}
         loading={false}
+        policy={currentPolicy}
         onUpload={handleUpload}
         onViewData={(sid) => fetchViewData(sid)}
         onDownloadDetails={(sid) => fetchDownloadDetails(sid)}

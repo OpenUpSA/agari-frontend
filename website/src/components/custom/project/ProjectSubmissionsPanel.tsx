@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { NewUploadDialog } from '@/components/custom/project/submissions/NewUploadDialog'
-import { Package, Plus, FileText, ChevronDown } from 'lucide-react'
+import { Package, Plus, FileText, ChevronDown, Info, AlertCircle, CheckCircle } from 'lucide-react'
 
 export type SubmissionRow = {
   id: string
@@ -15,12 +15,28 @@ export type SubmissionRow = {
   totalFiles?: number
 }
 
+type PolicyType = {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  description: string
+}
+
 export interface ProjectSubmissionsPanelProps {
   projectId: string
   pathogenId?: string
   rows?: SubmissionRow[]
   loading?: boolean
-  onUpload?: (payload: { name: string; notes?: string; technology: string; files?: FileList | null; genomicFormat?: 'single' | 'multi'; analysisId?: string; studyId?: string }) => void
+  policy?: PolicyType
+  onUpload?: (payload: { 
+    name?: string;
+    notes?: string; 
+    technology?: string;
+    files?: FileList | null; 
+    genomicFormat?: 'single' | 'multi'; 
+    analysisId?: string; 
+    studyId?: string;
+    error?: string;
+  }) => void
   onViewData?: (submissionId: string) => void
   onDownloadDetails?: (submissionId: string) => void
   onPublishedDetails?: (submissionId: string) => void
@@ -33,6 +49,7 @@ export function ProjectSubmissionsPanel({
   pathogenId,
   rows = [],
   loading = false,
+  policy,
   onUpload,
   onViewData,
   onDownloadDetails,
@@ -46,17 +63,16 @@ export function ProjectSubmissionsPanel({
   const [sortDropdownOpen, setSortDropdownOpen] = React.useState(false)
 
   const handleUploadComplete = (payload: { 
-    name: string; 
+    name?: string;
     notes?: string; 
-    technology: string; 
+    technology?: string;
     files?: FileList | null; 
     genomicFormat?: 'single' | 'multi'; 
     analysisId?: string;
     studyId?: string;
     error?: string;
   }) => {
-    // Call the upload callback
-    onUpload?.(payload)
+    onUpload?.(payload as any)
     
     setUploadDialogOpen(false)
     
@@ -99,6 +115,20 @@ export function ProjectSubmissionsPanel({
 
   return (
     <div className="space-y-6">
+      {policy && (
+        <div className="flex items-start gap-4 p-4 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+          <policy.icon className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mt-1" />
+          <div>
+            <h3 className="font-semibold text-base text-slate-900 dark:text-slate-50">
+              {policy.title}
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              {policy.description}
+            </p>
+          </div>
+        </div>
+      )}
+      
       <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-slate-900 w-full"
            style={{ marginLeft: 0, marginRight: 0 }}>
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">

@@ -23,6 +23,9 @@ export function usePermissions() {
     
     canCreateSubmission: (projectId: string) => 
       ready && (
+        data.user.roles?.includes('system-admin') ||
+        data.user.roles?.includes('agari-org-owner') ||
+        data.user.roles?.includes('agari-org-admin') ||
         data.permissions.submit_to_study?.some(role => 
           data.user.roles?.includes(role)
         ) ||
@@ -41,7 +44,12 @@ export function usePermissions() {
     canCreateProject: (orgId: string) => 
       ready && 
       data.user.organisation_id?.includes(orgId) &&
-      data.permissions.create_project?.some(role => data.user.roles?.includes(role)),
+      (
+        data.user.roles?.includes('system-admin') ||
+        data.user.roles?.includes('agari-org-owner') ||
+        data.user.roles?.includes('agari-org-admin') ||
+        data.permissions.create_project?.some(role => data.user.roles?.includes(role))
+      ),
     
     canViewProject: (projectId: string) => 
       ready && (

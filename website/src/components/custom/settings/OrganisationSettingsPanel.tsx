@@ -42,29 +42,7 @@ const settingsNav = [
   { id: 'activity', title: 'Activity Log', icon: Activity },
 ];
 
-const initialMembers: ProjectMember[] = [
-  {
-    id: '1',
-    name: 'Max Theiler',
-    email: 'owner@nicd.ac.za',
-    role: 'Owner',
-    status: 'Active'
-  },
-  {
-    id: '2',
-    name: 'Allan MacLeod Cormack',
-    email: 'admin@nicd.ac.za',
-    role: 'Organisation Admin',
-    status: 'Active'
-  },
-  {
-    id: '3',
-    name: 'Aaron Klug',
-    email: 'contributor1@lab.bio',
-    role: 'Mixed',
-    status: 'Active'
-  }
-];
+const initialMembers: ProjectMember[] = [];
 
 export function OrganisationSettingsPanel({
   initial,

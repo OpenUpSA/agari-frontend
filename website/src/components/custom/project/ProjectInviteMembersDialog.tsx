@@ -104,16 +104,17 @@ export function ProjectInviteMembersDialog({
           
           const backendRole = roleMap[invitation.role]
           
-          await folioApi.assignUserRole({
-            user_id: inviteResponse.user_id,
-            attributes: {
-              organisation_id: ['system']
-            }
-          })
-          
           await folioApi.addUserToProject(projectId, {
             user_id: inviteResponse.user_id,
             role: backendRole
+          })
+          
+          const attributeKey = backendRole as 'project-admin' | 'project-contributor' | 'project-viewer'
+          await folioApi.assignUserRole({
+            user_id: inviteResponse.user_id,
+            attributes: {
+              [attributeKey]: [projectId]
+            }
           })
           
           await authService.inviteUserWithRole(
@@ -133,7 +134,7 @@ export function ProjectInviteMembersDialog({
       }
 
       if (errors.length > 0 && results.length === 0) {
-        throw new Error(`Failed to send all invitations:\n${errors.join('\n')}`)
+        throw new Error(`Failed to send invitations:\n${errors.join('\n')}`)
       }
       
       return { 
@@ -165,9 +166,6 @@ export function ProjectInviteMembersDialog({
         }
         onSuccess?.(data.invited, role)
       }
-      
-      resetState()
-      onOpenChange(false)
     },
     onError: (error) => {
       setIsProcessing(false)
@@ -231,6 +229,10 @@ export function ProjectInviteMembersDialog({
     }
     
     mutation.mutate({ invitations })
+    
+    toast.info(`Sending ${invitations.length} invitation${invitations.length > 1 ? 's' : ''}...`)
+    resetState()
+    onOpenChange(false)
   }
 
   const handleMemberToggle = (memberId: string, checked: boolean) => {

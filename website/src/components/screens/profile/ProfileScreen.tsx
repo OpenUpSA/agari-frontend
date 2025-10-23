@@ -1,19 +1,45 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useUser } from '@/components/providers/UserProvider'
+import { useOnboardingStore } from '@/hooks/useOnboardingStore'
+import { folioApi } from '@/utils/apiClient'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Crown } from 'lucide-react'
+import { toast } from 'sonner'
 
 export function ProfileScreen() {
   const { currentUser } = useUser()
+  const onboardingStore = useOnboardingStore()
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [userBio, setUserBio] = useState<string>('')
+  const [isLoadingBio, setIsLoadingBio] = useState(true)
   const [editForm, setEditForm] = useState({
     name: currentUser?.name || '',
     email: currentUser?.email || '',
-    about: getAboutText()
+    about: ''
   })
+
+  useEffect(() => {
+    const fetchUserBio = async () => {
+      if (!currentUser?.id) return
+      
+      try {
+        const response = await folioApi.getUser(currentUser.id)
+        const userData = await response.json()
+        setUserBio(userData.bio || '')
+      } catch (error) {
+        console.error('Failed to fetch user bio:', error)
+        setUserBio('')
+      } finally {
+        setIsLoadingBio(false)
+      }
+    }
+    
+    fetchUserBio()
+  }, [currentUser?.id])
 
   // Early return if no user is loaded
   if (!currentUser) {
@@ -27,16 +53,51 @@ export function ProfileScreen() {
   }
 
   const handleEditProfile = () => {
+    if (!currentUser) return
+    
     setEditForm({
       name: currentUser.name,
       email: currentUser.email,
-      about: getAboutText()
+      about: userBio
     })
     setIsEditDialogOpen(true)
   }
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
+    if (!currentUser?.id) {
+      toast.error('User ID not available')
+      return
+    }
+    
     setIsEditDialogOpen(false)
+    
+    toast.loading('Saving profile...', { id: 'profile-save' })
+    
+    try {
+      const nameParts = editForm.name.trim().split(' ')
+      const firstName = nameParts[0] || ''
+      const surname = nameParts.slice(1).join(' ') || ''
+      
+      await onboardingStore.setProfileAsync({
+        firstName,
+        surname,
+        email: editForm.email
+      })
+      
+      await folioApi.updateUserProfile(currentUser.id, {
+        name: firstName,
+        surname: surname,
+        bio: editForm.about,
+        email: editForm.email
+      })
+      
+      setUserBio(editForm.about)
+      
+      toast.success('Profile updated successfully', { id: 'profile-save' })
+    } catch (error) {
+      console.error('Failed to save profile:', error)
+      toast.error('Failed to update profile', { id: 'profile-save' })
+    }
   }
 
   const handleCancelEdit = () => {
@@ -51,11 +112,9 @@ export function ProfileScreen() {
     return 'National Institute for Communicable Diseases'
   }
 
-  function getAboutText() {
-    if (currentUser?.name === 'Max Theiler') {
-      return 'South African-American virologist and physician. He was awarded the Nobel Prize in Physiology or Medicine in 1951 for developing a vaccine against yellow fever.'
-    }
-    return 'No additional information available.'
+  const getAboutText = () => {
+    if (isLoadingBio) return 'Loading...'
+    return userBio || 'No additional information available.'
   }
 
   return (
@@ -173,11 +232,11 @@ export function ProfileScreen() {
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleCancelEdit}>
+            <Button type="button" variant="outline" onClick={handleCancelEdit} disabled={isSaving}>
               Cancel
             </Button>
-            <Button type="button" onClick={handleSaveProfile} className="bg-green-800 hover:bg-green-900 text-white">
-              Save Changes
+            <Button type="button" onClick={handleSaveProfile} className="bg-green-800 hover:bg-green-900 text-white" disabled={isSaving}>
+              {isSaving ? 'Saving...' : 'Save Changes'}
             </Button>
           </DialogFooter>
         </DialogContent>

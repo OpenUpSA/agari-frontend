@@ -70,12 +70,8 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
         setLoading(true);
         setError(null);
         
-        const [usersResponse, invitationsResponse] = await Promise.all([
-          folioApi.listProjectUsers(projectId),
-          folioApi.listProjectInvitations(projectId).catch(() => null)
-        ]);
+        const usersResponse = await folioApi.listProjectUsers(projectId);
         
-
         let confirmedUsers: ProjectMember[] = [];
         if (usersResponse.ok) {
           const usersData = await usersResponse.json();
@@ -107,22 +103,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           confirmedUsers = [...admins, ...contributors, ...viewers];
         }
 
-        let pendingInvitations: ProjectMember[] = [];
-        if (invitationsResponse && invitationsResponse.ok) {
-          const invitationsData = await invitationsResponse.json();
-          const invitationsList = invitationsData.invitations || invitationsData || [];
-          pendingInvitations = Array.isArray(invitationsList) ? invitationsList.map((invite: any) => ({
-            id: invite.id || invite.invitation_id,
-            name: invite.name || invite.email?.split('@')[0] || 'Pending User',
-            email: invite.email,
-            role: invite.role,
-            status: 'Pending'
-          })) : [];
-        }
-
-        const allMembers = [...confirmedUsers, ...pendingInvitations];
-        
-        setMembers(allMembers);
+        setMembers(confirmedUsers);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load members');
       } finally {

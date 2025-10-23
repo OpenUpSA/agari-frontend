@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Plus, ArrowRight } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 
 export type OrgMember = {
   id: string;
@@ -23,6 +24,7 @@ export function MembersSection({
   onInviteMembers,
   onManageMember 
 }: MembersSectionProps) {
+  const navigate = useNavigate();
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
@@ -65,6 +67,10 @@ export function MembersSection({
     setOpenDropdown(null);
   };
 
+  const handleGoToProjects = () => {
+    navigate({ to: '/projects' });
+  };
+
   return (
     <section id="members" className="scroll-mt-24">
       <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
@@ -82,7 +88,11 @@ export function MembersSection({
                   To grant a user access to one or more specific projects, go to the Projects section and add them from within a project's settings.
                 </p>
               </div>
-              <Button variant="default" className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit">
+              <Button 
+                variant="default" 
+                className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
+                onClick={handleGoToProjects}
+              >
                 <ArrowRight className="mr-2 h-4 w-4" />
                 Go to Projects
               </Button>

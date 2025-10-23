@@ -2,13 +2,10 @@ import * as React from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { DialogShell } from '@/components/custom'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/custom/Spinner'
 import { FileText, Upload, Download, X, Files, File } from 'lucide-react'
-import { authService } from '@/services/authService'
 import { folioApi } from '@/utils/apiClient'
 import { useQuery } from '@tanstack/react-query'
 import { analysisService, ValidationError } from '@/services/analysisService'
@@ -18,20 +15,21 @@ export interface NewUploadDialogProps {
   onOpenChange: (v: boolean) => void
   projectId: string
   pathogenId?: string
+  isOverwrite?: boolean
+  submissionName?: string
+  submissionId?: string
+  studyId?: string
+  technology?: string
+  genomicFormat?: 'single' | 'multi'
   onSubmit?: (payload: {
-    name: string
-    notes?: string
-    technology: string
+    name?: string
     files?: FileList | null
-    genomicFormat?: 'single' | 'multi'
     analysisId?: string
     studyId?: string
     error?: string
   }) => void
   submitting?: boolean
 }
-
-const technologies = ['Illumina', 'Oxford Nanopore', 'PacBio', 'Unknown']
 
 const ProgressBar: React.FC<{ currentStep: 1 | 2 | 'uploading' }> = ({ currentStep }) => {
   return (
@@ -53,57 +51,62 @@ export function NewUploadDialog({
   onOpenChange,
   projectId,
   pathogenId,
+  isOverwrite = false,
+  submissionName = '',
+  submissionId,
+  studyId,
+  technology = 'Unknown',
+  genomicFormat: initialGenomicFormat = 'multi',
   onSubmit,
   submitting = false,
 }: NewUploadDialogProps) {
   const navigate = useNavigate()
   const [currentStep, setCurrentStep] = React.useState<1 | 2 | 'uploading'>(1)
-  const [genomicFormat, setGenomicFormat] = React.useState<'single' | 'multi' | ''>('')
-  const [name, setName] = React.useState('')
-  const [notes, setNotes] = React.useState('')
-  const [technology, setTechnology] = React.useState('Unknown')
+  const [genomicFormat, setGenomicFormat] = React.useState<'single' | 'multi' | ''>(
+    isOverwrite ? initialGenomicFormat : ''
+  )
+  const [title, setTitle] = React.useState(submissionName)
   const [files, setFiles] = React.useState<FileList | null>(null)
   const [progress, setProgress] = React.useState(0)
   const [progressStep, setProgressStep] = React.useState('')
   const [uploading, setUploading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [validationErrors, setValidationErrors] = React.useState<Array<{ field: string; message: string }>>([])
-  
-  const { data: pathogens } = useQuery({
-    queryKey: ['pathogens'],
-    queryFn: () => folioApi.listPathogens(),
-    enabled: open && !!pathogenId,
-  })
-  
-  const pathogenName = pathogens?.find((p: any) => p.id === pathogenId)?.name
-  
-  const getTemplateForPathogen = (name: string | undefined) => {
-    if (!name) return null
+  const [titleError, setTitleError] = React.useState<string | null>(null)
+  const [fileError, setFileError] = React.useState<string | null>(null) 
+
+  const getTemplateForPathogenId = (id: string | undefined) => {
+    if (!id) return null
     
-    const filename = name.toLowerCase().replace(/\s+/g, '_')
+    const pathogenTemplateMap: Record<string, string> = {
+      'cholera': 'cholera',
+      'mpox': 'mpox',
+      'klebsiella': 'klebsiella_pneumoniae',
+      'klebsiella_pneumoniae': 'klebsiella_pneumoniae',
+    }
+    
+    const templateName = pathogenTemplateMap[id.toLowerCase()]
+    if (!templateName) return null
     
     return {
-      url: `/templates/${filename}_metadata_template.tsv`,
-      filename: `${filename}_metadata_template.tsv`
+      url: `/templates/${templateName}_metadata_template.xlsx`,
+      filename: `${templateName}_metadata_template.xlsx`
     }
   }
   
-  const template = getTemplateForPathogen(pathogenName)
-  
+  const template = getTemplateForPathogenId(pathogenId)
   const templateUrl = template?.url
-  const templateFilename = template?.filename
+  const templateFilename = template?.filename || 'metadata_template.xlsx'
 
   const hasTsvFile = React.useMemo(() => {
     if (!files) return false
     return Array.from(files).some(file => file.name.toLowerCase().endsWith('.tsv'))
   }, [files])
-  
+
   const reset = () => {
     setCurrentStep(1)
-    setGenomicFormat('')
-    setName('')
-    setNotes('')
-    setTechnology('Unknown')
+    setGenomicFormat(isOverwrite ? initialGenomicFormat : '')
+    setTitle(isOverwrite ? submissionName : '')
     setFiles(null)
     setProgress(0)
     setProgressStep('')
@@ -111,6 +114,13 @@ export function NewUploadDialog({
     setError(null)
     setValidationErrors([])
   }
+
+  React.useEffect(() => {
+    if (open) {
+      setGenomicFormat(isOverwrite ? initialGenomicFormat : '')
+      setTitle(isOverwrite ? submissionName : '')
+    }
+  }, [open, isOverwrite, initialGenomicFormat, submissionName])
 
   const handleCancel = () => {
     if (uploading) return
@@ -122,20 +132,21 @@ export function NewUploadDialog({
   const handleBack = () => setCurrentStep(1)
 
   const handleSubmit = async () => {
-    if (!name.trim() || !genomicFormat || !files || files.length === 0 || !hasTsvFile) {
+    if (!files || files.length === 0 || !hasTsvFile || !genomicFormat || !title.trim()) {
       return
     }
 
     setCurrentStep('uploading')
     setUploading(true)
     setProgress(0)
-  
+    setError(null)
+
     try {
       const result = await analysisService.submitAnalysisMetadata({
         studyId: projectId,
-        name: name.trim(),
+        name: title.trim(),
         files,
-        technology,
+        technology: technology || 'Unknown',
         genomicFormat: genomicFormat as 'single' | 'multi',
         onProgress: (progressValue: number, step: string) => {
           setProgress(progressValue)
@@ -145,11 +156,8 @@ export function NewUploadDialog({
   
       if (result.analysisId && result.studyId) {
         onSubmit?.({
-          name: name.trim(),
-          notes: notes.trim() || undefined,
-          technology,
+          name: title.trim(),
           files,
-          genomicFormat: genomicFormat as 'single' | 'multi',
           analysisId: result.analysisId,
           studyId: result.studyId,
         })
@@ -176,7 +184,7 @@ export function NewUploadDialog({
         to: '/projects/$id/submissions',
         params: { id: projectId }
       })
-  
+
     } catch (error) {
       if (error instanceof ValidationError) {
         console.error('Validation errors:', error.fieldErrors)
@@ -187,15 +195,11 @@ export function NewUploadDialog({
         setError(errorMessage)
         
         onSubmit?.({
-          name: name.trim(),
-          notes: notes.trim() || undefined,
-          technology,
           files,
-          genomicFormat: genomicFormat as 'single' | 'multi',
           error: errorMessage,
         })
       }
-    
+      
       setCurrentStep(2)
       setUploading(false)
       setProgress(0)
@@ -205,12 +209,45 @@ export function NewUploadDialog({
 
   const isStep1Valid = genomicFormat !== ''
 
+  const dialogTitle = React.useMemo(() => {
+    if (currentStep === 'uploading') {
+      return isOverwrite ? 'Overwriting Submission' : 'Creating Submission'
+    }
+    return isOverwrite ? 'Overwrite Submission' : 'New Submission'
+  }, [currentStep, isOverwrite])
+
+  const submitButtonText = React.useMemo(() => {
+    if (submitting || uploading) return 'Uploading…'
+    return isOverwrite ? 'Save Changes' : 'Create Submission'
+  }, [submitting, uploading, isOverwrite])
+
+  const addFilesToState = (newFiles: File[]) => {
+    const currentFilesArray = files ? Array.from(files) : []
+    const currentTsvFiles = currentFilesArray.filter(f => f.name.toLowerCase().endsWith('.tsv'))
+    const newTsvFiles = newFiles.filter(f => f.name.toLowerCase().endsWith('.tsv'))
+    
+    if (currentTsvFiles.length + newTsvFiles.length > 1) {
+      setFileError('Only one TSV file is allowed. Please remove the existing TSV file before adding a new one.')
+      return
+    }
+    
+    const dt = new DataTransfer()
+    currentFilesArray.forEach(file => dt.items.add(file))
+    newFiles.forEach(file => dt.items.add(file))
+    setFiles(dt.files)
+    
+    const hasTsv = Array.from(dt.files).some(f => f.name.toLowerCase().endsWith('.tsv'))
+    if (hasTsv) {
+      setFileError(null)
+    }
+  }
+
   return (
     <DialogShell
       open={open}
-      onOpenChange={(v) => !uploading && onOpenChange(v)}
-      title={currentStep === 'uploading' ? 'Creating Submission' : 'New Submission'}
-      busy={submitting || uploading}
+      onOpenChange={(v) => currentStep !== 'uploading' && onOpenChange(v)}
+      title={dialogTitle}
+      busy={submitting}
       maxWidthClassName="sm:max-w-3xl"
       footer={
         currentStep === 'uploading' ? null : (
@@ -234,12 +271,28 @@ export function NewUploadDialog({
                   Back
                 </Button>
                 <Button
-                  onClick={handleSubmit}
-                  disabled={!name.trim() || !files || files.length === 0 || !hasTsvFile || submitting || uploading}
+                  onClick={() => {
+                    let hasError = false
+                    
+                    if (!title.trim()) {
+                      setTitleError('Title is required.')
+                      hasError = true
+                    }
+                    
+                    if (!files || files.length === 0 || !hasTsvFile) {
+                      setFileError('A metadata TSV file is required.')
+                      hasError = true
+                    }
+                    
+                    if (!hasError) {
+                      handleSubmit()
+                    }
+                  }}
+                  disabled={submitting || uploading}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
-                  {submitting || uploading ? 'Creating…' : 'Create Submission'}
+                  {submitButtonText}
                 </Button>
               </>
             )}
@@ -254,7 +307,7 @@ export function NewUploadDialog({
               <ProgressBar currentStep={currentStep} />
             </div>
           )}
-          
+
           {currentStep === 2 && validationErrors.length > 0 && (
             <div className="pb-4">
               <div className="bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md p-4">
@@ -285,295 +338,284 @@ export function NewUploadDialog({
               </div>
             </div>
           )}
-          
-            <div className={currentStep === 'uploading' ? 'py-4' : 'space-y-6'}>
 
+          <div className={currentStep === 'uploading' ? 'py-4' : 'space-y-6'}>
             {currentStep === 1 && (
-                <div className="space-y-6 pt-6">
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Genomic Information Format</h3>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">How is your genomic sequence data formatted?</p>
+              <div className="space-y-6 pt-6">
+                <div className="space-y-1">
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Genomic Information Format</h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">How is your genomic sequence data formatted?</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div
+                    onClick={() => setGenomicFormat('single')}
+                    className={`relative flex flex-col p-4 rounded-lg border-2 cursor-pointer transition-colors h-full ${
+                      genomicFormat === 'single'
+                        ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20'
+                        : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500'
+                    }`}
+                  >
+                    <Files className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
+                    <h3 className="font-semibold text-base mb-1">Single Genome FASTAs</h3>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      One or more FASTA files, one genome per FASTA file. (e.g. bacterial genomes)
+                    </p>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div
-                      onClick={() => setGenomicFormat('single')}
-                      className={`relative flex flex-col p-4 rounded-lg border-2 cursor-pointer transition-colors h-full ${
-                        genomicFormat === 'single'
-                          ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20'
-                          : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500'
-                      }`}
-                    >
-                      <Files className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
-                      <h3 className="font-semibold text-base mb-1">Single Genome FASTAs</h3>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        One or more FASTA files, one genome per FASTA file. (e.g. bacterial genomes)
-                      </p>
-                    </div>
-
-                    <div
-                      onClick={() => setGenomicFormat('multi')}
-                      className={`relative flex flex-col p-4 rounded-lg border-2 cursor-pointer transition-colors h-full ${
-                        genomicFormat === 'multi'
-                          ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20'
-                          : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500'
-                      }`}
-                    >
-                      <File className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
-                      <h3 className="font-semibold text-base mb-1">Multi-genome FASTAs</h3>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Multiple genomes per file, one genome per record. (e.g. viral genomes)
-                      </p>
-                    </div>
+                  <div
+                    onClick={() => setGenomicFormat('multi')}
+                    className={`relative flex flex-col p-4 rounded-lg border-2 cursor-pointer transition-colors h-full ${
+                      genomicFormat === 'multi'
+                        ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20'
+                        : 'border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500'
+                    }`}
+                  >
+                    <File className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
+                    <h3 className="font-semibold text-base mb-1">Multi-genome FASTAs</h3>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      Multiple genomes per file, one genome per record. (e.g. viral genomes)
+                    </p>
                   </div>
                 </div>
-              )}
-              {currentStep === 2 && (
-                <div className="space-y-6 pt-6">
+              </div>
+            )}
+
+            {currentStep === 2 && (
+              <div className="space-y-6 pt-6">
                 {error && (
-                <div className="bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md p-4">
-                  <div className="flex items-start justify-between mb-2">
-                    <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                      {error.includes('already been uploaded') || error.includes('Duplicate') ? 'Duplicate Files' : 'Upload Error'}
-                    </h4>
-                    <button
-                      onClick={() => setError(null)}
-                      className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <p className="text-sm text-gray-700 dark:text-gray-300">{error}</p>
-                </div>
-              )}
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70" htmlFor="submission-title">
-                      Title
-                    </label>
-                    <Input
-                      id="submission-title"
-                      value={name}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
-                      placeholder="e.g. Q1 2024 Cholera Samples"
-                      disabled={submitting || uploading}
-                      className="flex h-10 w-full rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-50 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-gray-500 dark:placeholder:text-gray-400 focus-visible:bg-slate-50 dark:focus-visible:bg-slate-200 dark:focus-visible:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-                    />
-                  </div>
-
-                  {/* Metadata download & file upload */}
-                  <div className="bg-gray-100 dark:bg-gray-800 p-4 rounded-lg flex items-center justify-between">
-                    <div className="space-y-1">
-                      <h4 className="font-semibold text-gray-900 dark:text-gray-100">Metadata Template</h4>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Download our XLSX template. Please export as a TSV file before uploading.
-                      </p>
+                  <div className="bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md p-4">
+                    <div className="flex items-start justify-between mb-2">
+                      <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        {error.includes('already been uploaded') || error.includes('Duplicate') ? 'Duplicate Files' : 'Upload Error'}
+                      </h4>
+                      <button
+                        onClick={() => setError(null)}
+                        className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                    <a
-                      href={templateUrl}
-                      download={templateFilename}
-                      className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:border-gray-800 dark:bg-slate-900 dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-50 h-9 rounded-md px-3"
-                    >
-                      <Download className="mr-2 h-4 w-4" />
-                      Download
-                    </a>
+                    <p className="text-sm text-gray-700 dark:text-gray-300">{error}</p>
                   </div>
+                )}
+                
+                <div className="space-y-2">
+                  <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70" htmlFor="submission-title">
+                    Title
+                  </label>
+                  <Input
+                    id="submission-title"
+                    value={title}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                      setTitle(e.target.value)
+                      if (e.target.value.trim()) {
+                        setTitleError(null)
+                      }
+                    }}
+                    placeholder="e.g. Q1 2024 Cholera Samples"
+                    disabled={submitting || uploading}
+                    className={`flex h-10 w-full rounded-md border ${titleError ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'} bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-50 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus-visible:bg-slate-50 dark:focus-visible:bg-slate-200 dark:focus-visible:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50`}
+                  />
+                  {titleError && (
+                    <p className="text-sm text-red-500">{titleError}</p>
+                  )}
+                </div>
 
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                      Upload Files
-                    </label>
-                    <div
-                      className="relative border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors border-gray-300 dark:border-gray-600 hover:border-green-500"
-                      onClick={() => document.getElementById('file-upload-input')?.click()}
-                      onDragEnter={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                      }}
-                      onDragOver={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        e.dataTransfer.dropEffect = 'copy'
-                      }}
-                      onDragLeave={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                      }}
-                      onDrop={(e: React.DragEvent<HTMLDivElement>) => {
-                        e.preventDefault()
-                        e.stopPropagation()
+                <div className="bg-gray-100 dark:bg-gray-800 p-4 rounded-lg flex items-center justify-between">
+                  <div className="space-y-1">
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-100">Metadata Template</h4>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      Download our XLSX template. Please export as a TSV file before uploading.
+                    </p>
+                  </div>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    disabled={!templateUrl}
+                    onClick={() => {
+                      if (templateUrl) {
+                        const link = document.createElement('a')
+                        link.href = templateUrl
+                        link.download = templateFilename
+                        document.body.appendChild(link)
+                        link.click()
+                        document.body.removeChild(link)
+                      }
+                    }}
+                  >
+                    <Download className="mr-2 h-4 w-4" />
+                    Download
+                  </Button>
+                </div>
 
-                        const droppedFiles = e.dataTransfer.files
-                        if (droppedFiles.length === 0) return
-
-                        const filesArray = Array.from(droppedFiles)
-                        const validFiles = filesArray.filter((file) => {
-                          const name = file.name.toLowerCase()
-                          return name.endsWith('.tsv') || name.endsWith('.fasta') || name.endsWith('.fa')
-                        })
-
-                        if (validFiles.length > 0) {
-                          const dt = new DataTransfer()
-
-                          // Add existing files first
-                          if (files) {
-                            Array.from(files).forEach((file) => dt.items.add(file))
-                          }
-
-                          // Add new valid files
-                          validFiles.forEach((file) => dt.items.add(file))
-
-                          setFiles(dt.files)
+                <div className="space-y-2">
+                  <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">Upload Files</label>
+                  <div 
+                    className="relative border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors border-gray-300 dark:border-gray-600 hover:border-green-500" 
+                    onClick={() => document.getElementById('file-upload-input')?.click()}
+                    onDragEnter={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      e.dataTransfer.dropEffect = 'copy'
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      
+                      const droppedFiles = e.dataTransfer.files
+                      if (droppedFiles.length === 0) return
+                      
+                      const filesArray = Array.from(droppedFiles)
+                      const validFiles = filesArray.filter(file => {
+                        const name = file.name.toLowerCase()
+                        return name.endsWith('.tsv') || name.endsWith('.fasta') || name.endsWith('.fa')
+                      })
+                      
+                      if (validFiles.length > 0) {
+                        addFilesToState(validFiles)
+                      }
+                    }}
+                  >
+                    <input
+                      id="file-upload-input"
+                      type="file"
+                      multiple
+                      accept=".tsv,.fasta,.fa"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          addFilesToState(Array.from(e.target.files))
+                          e.target.value = ''
                         }
                       }}
-                    >
-                      <input
-                        id="file-upload-input"
-                        type="file"
-                        multiple
-                        accept=".tsv,.fasta,.fa"
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                          if (e.target.files && e.target.files.length > 0) {
-                            const dt = new DataTransfer()
-                            if (files) {
-                              Array.from(files).forEach((file) => dt.items.add(file))
-                            }
-                            Array.from(e.target.files).forEach((file) => dt.items.add(file))
-                            setFiles(dt.files)
-                            e.target.value = ''
-                          }
-                        }}
-                        disabled={submitting || uploading}
-                        className="sr-only"
-                      />
-                      <div className="flex flex-col items-center justify-center text-gray-500 dark:text-gray-400">
-                        <Upload className="h-12 w-12 mb-3" />
-                        <p className="font-semibold text-gray-700 dark:text-gray-300">
-                          Drag & drop files or click to browse
-                        </p>
-                        <p className="text-xs mt-1">
-                          Supports .tsv for metadata and .fasta/.fa for sequences.
-                        </p>
-                      </div>
+                      disabled={submitting}
+                      className="sr-only"
+                    />
+                    <div className="flex flex-col items-center justify-center text-gray-500 dark:text-gray-400">
+                      <Upload className="h-12 w-12 mb-3" />
+                      <p className="font-semibold text-gray-700 dark:text-gray-300">
+                        Drag & drop files or click to browse
+                      </p>
+                      <p className="text-xs mt-1">
+                        One TSV file required. Multiple FASTA/FA files allowed.
+                      </p>
                     </div>
-
-                    {files && files.length > 0 && (
-                      <div className="pt-2 space-y-2">
-                        {(() => {
-                          const filesArray = Array.from(files)
-                          const metadataFiles = filesArray.filter((file) => file.name.toLowerCase().endsWith('.tsv'))
-                          const sequenceFiles = filesArray.filter(
-                            (file) => file.name.toLowerCase().endsWith('.fasta') || file.name.toLowerCase().endsWith('.fa')
-                          )
-
-                          return (
-                            <>
-                              {metadataFiles.map((file, index) => (
-                                <div
-                                  key={`metadata-${index}`}
-                                  className="flex items-center justify-between p-3 rounded-lg bg-slate-100 dark:bg-slate-800"
-                                >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <FileText className="h-6 w-6 text-blue-500 flex-shrink-0" />
-                                    <div className="min-w-0">
-                                      <p className="font-semibold text-sm text-gray-800 dark:text-gray-200">Metadata File</p>
-                                      <p className="text-xs text-gray-600 dark:text-gray-400 truncate" title={file.name}>
-                                        {file.name}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <button
-                                    onClick={() => {
-                                      const newFiles = filesArray.filter((f) => f !== file)
-                                      const dt = new DataTransfer()
-                                      newFiles.forEach((f) => dt.items.add(f))
-                                      setFiles(dt.files.length > 0 ? dt.files : null)
-                                    }}
-                                    disabled={submitting || uploading}
-                                    className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"
-                                  >
-                                    <X className="h-4 w-4" />
-                                    <span className="sr-only">Remove metadata file</span>
-                                  </button>
-                                </div>
-                              ))}
-
-                              {sequenceFiles.map((file, index) => (
-                                <div
-                                  key={`sequence-${index}`}
-                                  className="flex items-center justify-between p-3 rounded-lg bg-slate-100 dark:bg-slate-800"
-                                >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <svg
-                                      xmlns="http://www.w3.org/2000/svg"
-                                      width="24"
-                                      height="24"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      className="lucide lucide-dna h-6 w-6 text-green-500 flex-shrink-0"
-                                    >
-                                      <path d="m10 16 1.5 1.5"></path>
-                                      <path d="m14 8-1.5-1.5"></path>
-                                      <path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"></path>
-                                      <path d="m16.5 10.5 1 1"></path>
-                                      <path d="m17 6-2.891-2.891"></path>
-                                      <path d="M2 15c6.667-6 13.333 0 20-6"></path>
-                                      <path d="m20 9 .891.891"></path>
-                                      <path d="M3.109 14.109 4 15"></path>
-                                      <path d="m6.5 12.5 1 1"></path>
-                                      <path d="m7 18 2.891 2.891"></path>
-                                      <path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"></path>
-                                    </svg>
-                                    <div className="min-w-0">
-                                      <p className="font-semibold text-sm text-gray-800 dark:text-gray-200">Sequence File</p>
-                                      <p className="text-xs text-gray-600 dark:text-gray-400 truncate" title={file.name}>
-                                        {file.name}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <button
-                                    onClick={() => {
-                                      const newFiles = filesArray.filter((f) => f !== file)
-                                      const dt = new DataTransfer()
-                                      newFiles.forEach((f) => dt.items.add(f))
-                                      setFiles(dt.files.length > 0 ? dt.files : null)
-                                    }}
-                                    disabled={submitting || uploading}
-                                    className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"
-                                  >
-                                    <X className="h-4 w-4" />
-                                    <span className="sr-only">Remove sequence file</span>
-                                  </button>
-                                </div>
-                              ))}
-                            </>
-                          )
-                        })()}
-                      </div>
-                    )}
                   </div>
 
-                  {uploading && (
-                    <div className="space-y-2">
-                      <Progress value={progress} className="h-2 rounded-lg" />
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{progressStep}</p>
+                  {fileError && (
+                    <p className="text-sm text-red-500 mt-2">{fileError}</p>
+                  )}
+
+                  {files && files.length > 0 && (
+                    <div className="pt-2 space-y-2">
+                      {(() => {
+                        const filesArray = Array.from(files)
+                        const metadataFiles = filesArray.filter(file => file.name.toLowerCase().endsWith('.tsv'))
+                        const sequenceFiles = filesArray.filter(file => 
+                          file.name.toLowerCase().endsWith('.fasta') || file.name.toLowerCase().endsWith('.fa')
+                        )
+                        
+                        return (
+                          <>
+                            {metadataFiles.map((file, index) => (
+                              <div key={`metadata-${index}`} className="flex items-center justify-between p-3 rounded-lg bg-slate-100 dark:bg-slate-800">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <FileText className="h-6 w-6 text-blue-500 flex-shrink-0" />
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-sm text-gray-800 dark:text-gray-200">
+                                      Metadata File
+                                    </p>
+                                    <p className="text-xs text-gray-600 dark:text-gray-400 truncate" title={file.name}>
+                                      {file.name}
+                                    </p>
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={() => {
+                                    const newFiles = filesArray.filter(f => f !== file)
+                                    const dt = new DataTransfer()
+                                    newFiles.forEach(f => dt.items.add(f))
+                                    setFiles(dt.files.length > 0 ? dt.files : null)
+                                    setFileError(null)
+                                  }}
+                                  disabled={submitting}
+                                  className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"
+                                >
+                                  <X className="h-4 w-4" />
+                                  <span className="sr-only">Remove metadata file</span>
+                                </button>
+                              </div>
+                            ))}
+                            
+                            {sequenceFiles.map((file, index) => (
+                              <div key={`sequence-${index}`} className="flex items-center justify-between p-3 rounded-lg bg-slate-100 dark:bg-slate-800">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-dna h-6 w-6 text-green-500 flex-shrink-0">
+                                    <path d="m10 16 1.5 1.5"></path>
+                                    <path d="m14 8-1.5-1.5"></path>
+                                    <path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"></path>
+                                    <path d="m16.5 10.5 1 1"></path>
+                                    <path d="m17 6-2.891-2.891"></path>
+                                    <path d="M2 15c6.667-6 13.333 0 20-6"></path>
+                                    <path d="m20 9 .891.891"></path>
+                                    <path d="M3.109 14.109 4 15"></path>
+                                    <path d="m6.5 12.5 1 1"></path>
+                                    <path d="m7 18 2.891 2.891"></path>
+                                    <path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"></path>
+                                  </svg>
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-sm text-gray-800 dark:text-gray-200">
+                                      Sequence File
+                                    </p>
+                                    <p className="text-xs text-gray-600 dark:text-gray-400 truncate" title={file.name}>
+                                      {file.name}
+                                    </p>
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={() => {
+                                    const newFiles = filesArray.filter(f => f !== file)
+                                    const dt = new DataTransfer()
+                                    newFiles.forEach(f => dt.items.add(f))
+                                    setFiles(dt.files.length > 0 ? dt.files : null)
+                                  }}
+                                  disabled={submitting}
+                                  className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"
+                                >
+                                  <X className="h-4 w-4" />
+                                  <span className="sr-only">Remove sequence file</span>
+                                </button>
+                              </div>
+                            ))}
+                          </>
+                        )
+                      })()}
                     </div>
                   )}
                 </div>
-              )}
+              </div>
+            )}
 
             {currentStep === 'uploading' && (
               <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-center py-12">
                 <Spinner className="h-12 w-12 mb-6" color="secondary" />
-                <h3 className="text-xl font-semibold mb-3">Uploading and processing...</h3>
+                <h3 className="text-xl font-semibold mb-3">
+                  {isOverwrite ? 'Overwriting submission...' : 'Uploading and processing...'}
+                </h3>
                 <p className="text-gray-500 dark:text-gray-400 mb-8">
                   Please wait while your files are being processed.
                 </p>
-                <div className="w-full max-w-sm">
+                <div className="w-full max-w-sm space-y-2">
                   <Progress value={progress} className="h-2" />
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{progressStep}</p>
                 </div>
               </div>
             )}
@@ -583,3 +625,4 @@ export function NewUploadDialog({
     </DialogShell>
   )
 }
+

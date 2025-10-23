@@ -31,7 +31,7 @@ export function OrganisationConfigurationSection({
   saving, 
   onSave,
   currentUser = { id: '1' },
-  orgOwner = { id: '1', name: 'Max Theiler', email: 'owner@nicd.ac.za' },
+  orgOwner = { id: '1', name: '', email: '' },
   pendingNewOwnerEmail,
   onAssignNewOwner,
   onCancelOwnerChange
@@ -75,7 +75,7 @@ export function OrganisationConfigurationSection({
   };
 
   const handleOpenUrlDialog = () => {
-    setTempUrl(currentOrg.url || 'nicd.ac.za');
+    setTempUrl(currentOrg.url || '');
     setIsUrlDialogOpen(true);
   };
 
@@ -140,7 +140,7 @@ export function OrganisationConfigurationSection({
                 <div className="flex-1">
                   <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100">Organisation full name</h4>
                   <p className="text-sm text-gray-700 dark:text-gray-300">
-                    {currentOrg.name || 'National Institute for Communicable Diseases'}
+                    {currentOrg.name || ''}
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={handleOpenNameDialog} disabled={saving}>
@@ -154,7 +154,7 @@ export function OrganisationConfigurationSection({
                 <div className="flex-1">
                   <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100">Organisation abbreviation</h4>
                   <p className="text-sm text-gray-700 dark:text-gray-300">
-                    {currentOrg.slug || 'NICD South Africa'}
+                    {currentOrg.slug || ''}
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={handleOpenAbbreviationDialog} disabled={saving}>
@@ -167,7 +167,7 @@ export function OrganisationConfigurationSection({
               <div className="flex justify-between items-start">
                 <div className="flex-1">
                   <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100">Organisation URL</h4>
-                  <p className="text-sm text-gray-700 dark:text-gray-300">{currentOrg.url || 'nicd.ac.za'}</p>
+                  <p className="text-sm text-gray-700 dark:text-gray-300">{currentOrg.url || ''}</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={handleOpenUrlDialog} disabled={saving}>
                   Edit
@@ -180,7 +180,7 @@ export function OrganisationConfigurationSection({
                 <div className="flex-1">
                   <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100">About</h4>
                   <p className="text-sm text-gray-500 dark:text-gray-400 max-w-prose leading-relaxed">
-                    {currentOrg.description || 'The National Institute for Communicable Diseases (NICD) is a national public health institute of South Africa, providing reference microbiology, virology, epidemiology, surveillance and public health research to support the government\'s response to communicable disease threats.'}
+                    {currentOrg.description || ''}
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={handleOpenAboutDialog} disabled={saving}>
@@ -209,17 +209,19 @@ export function OrganisationConfigurationSection({
                   </div>
                 ) : (
                   <div className="flex flex-col items-start justify-between gap-4 border-t border-gray-200 bg-slate-50 p-4 sm:flex-row sm:items-center dark:border-gray-700 dark:bg-slate-800/50">
-                    <div className="flex items-center space-x-4">
-                      <div className="relative w-10 h-10 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center">
-                        <span className="text-sm text-zinc-500">
-                          {getInitials(orgOwner.name)}
-                        </span>
+                    {orgOwner?.email && (
+                      <div className="flex items-center space-x-4">
+                        <div className="relative w-10 h-10 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center">
+                          <span className="text-sm text-zinc-500">
+                            {getInitials(orgOwner.name)}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="font-medium text-gray-900 dark:text-gray-50">{orgOwner.name}</p>
+                          <p className="text-sm text-gray-500 dark:text-gray-400">{orgOwner.email}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-medium text-gray-900 dark:text-gray-50">{orgOwner.name}</p>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">{orgOwner.email}</p>
-                      </div>
-                    </div>
+                    )}
                     <Button 
                       variant="destructive" 
                       onClick={() => setIsOwnerDialogOpen(true)}

@@ -72,7 +72,7 @@ class StudyService {
       studyId: studyId,
       name: studyData.name,
       description: studyData.description,
-      organization: 'NICD South Africa',
+      organization: '',
       info: {
         projectType: "genomics",
         region: studyData.region || "South Africa",
@@ -89,7 +89,7 @@ class StudyService {
         studyId: studyId,
         name: studyData.name,
         description: studyData.description,
-        organization: 'NICD South Africa',
+        organization: '',
         info: requestData.info,
         createdAt: data?.createdAt || new Date().toISOString(),
         status: 'active'
@@ -254,7 +254,7 @@ class StudyService {
 
   async unpublishAnalysis(studyId: string, analysisId: string): Promise<any> {
     try {
-      const response = await songApi.unpublishAnalysis(studyId, analysisId);
+      const response = await songApi.unpublishStudyAnalysis(studyId, analysisId);
       const data = await response.json();
       return data;
     } catch (error) {
@@ -264,10 +264,10 @@ class StudyService {
 
   async getUserInfo(): Promise<any> {
     const userInfo = {
-      username: 'current-user',
-      organisation_id: ['NICD South Africa'],
-      email: 'user@nicd.ac.za',
-      roles: ['user']
+      username: '',
+      organisation_id: [],
+      email: '',
+      roles: []
     };
     
     return userInfo;

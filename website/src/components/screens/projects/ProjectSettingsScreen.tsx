@@ -11,6 +11,7 @@ import { type SharingPolicy } from '@/components/custom/project/SharingPolicySel
 import { projectService } from '@/services/projectService';
 import { toast } from 'sonner';
 import { useUserPrefs } from '@/hooks/useUserPrefs';
+import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton';
 
 
 const ErrorMessage = ({ message }: { message: string }) => (
@@ -29,15 +30,18 @@ export function ProjectSettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchProjectData = async () => {
       if (!studyId) {
         setError('No study ID provided');
+        setIsLoading(false);
         return;
       }
 
       try {
+        setIsLoading(true);
         setError(null);
 
         const studyResponse = await projectService.getProject(studyId);
@@ -59,7 +63,7 @@ export function ProjectSettingsScreen() {
             timestamp: analysis.createdAt || new Date().toISOString(),
             action: analysis.status === 'published' ? 'Published' : 'Uploaded',
             userName: analysis.info?.submittedBy || 'System User',
-            userEmail: 'system@nicd.ac.za',
+            userEmail: '',
             projectId: studyId,
             projectTitle: projectData.title,
             submissionId: analysis.analysisId,
@@ -70,9 +74,11 @@ export function ProjectSettingsScreen() {
           console.warn('Could not fetch activity log:', activityError);
         }
 
+        setIsLoading(false);
       } catch (error) {
         console.error('Failed to fetch project data:', error);
         setError('Failed to load project data. Please check if the study exists and try again.');
+        setIsLoading(false);
       }
     };
 
@@ -105,8 +111,7 @@ export function ProjectSettingsScreen() {
     try {
       await projectService.updateProject(project.id, {
         name: data.title,
-        description: data.description,
-        organization: 'NICD South Africa'
+        description: data.description
       });
       
       setProject(prev => prev ? { 
@@ -148,6 +153,17 @@ export function ProjectSettingsScreen() {
   };
 
   if (error) return <ErrorMessage message={error} />;
+  
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-neutral-50">
+        <div className="pl-0 pr-6 py-2">
+          <SettingsSkeleton />
+        </div>
+      </div>
+    );
+  }
+  
   if (!project) return null;
 
   return (

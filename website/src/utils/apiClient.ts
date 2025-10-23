@@ -22,7 +22,7 @@ const getErrorMessage = (error: unknown): string => {
 };
 
 export const makeAuthenticatedRequest = async (url: string, options: RequestInit = {}) => {
-  const token = authService.getToken();
+  let token = authService.getToken();
   if (!token) throw new Error('No authentication token available');
   
   const existingHeaders = (options.headers as Record<string, string>) || {};
@@ -41,10 +41,29 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   }
   
   try {
-    const response = await fetch(url, { ...options, headers });
+    let response = await fetch(url, { ...options, headers });
     
     if (response.status === 401) {
-      throw new Error('Authentication failed. Please login again.');
+      
+      try {
+        token = await authService.refreshAccessToken();
+        
+        headers.Authorization = `Bearer ${token}`;
+        response = await fetch(url, { ...options, headers });
+        
+        if (response.status === 401) {
+          throw new Error('Authentication failed after token refresh. Please login again.');
+        }
+      } catch (refreshError) {
+        console.error('Token refresh failed:', refreshError);
+        
+        authService.logout();
+        if (typeof window !== 'undefined') {
+          window.location.href = '/login';
+        }
+        
+        throw new Error('Session expired. Please login again.');
+      }
     }
     
     return response;
@@ -85,11 +104,12 @@ export const songApi = {
   getAnalysis: (studyId: string, analysisId: string) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/${analysisId}`),
   
-  submitAnalysis: (studyId: string, data: any) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/submit/${studyId}/`, {
+  submitAnalysis: (projectId: string, studyId: string, data: any) => {
+    return makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/submit/${projectId}/${studyId}/?allowDuplicates=true`, {
       method: 'POST',
       body: JSON.stringify(data),
-    }),
+    });
+  },
   
   publishAnalysis: (studyId: string, analysisId: string) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/publish/${analysisId}`, {
@@ -178,6 +198,7 @@ export const folioApi = {
       }),
     }),
 
+  // Projects
   createProject: (data: any) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`, {
       method: 'POST',
@@ -223,20 +244,7 @@ removeUserFromProject: (projectId: string, userId: string) =>
     method: 'DELETE',
   }),
 
-createProjectInvitation: (projectId: string, data: { email: string; role: string; expires_at?: string }) =>
-  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  }),
-
-listProjectInvitations: (projectId: string) =>
-  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations`),
-
-cancelProjectInvitation: (projectId: string, invitationId: string) =>
-  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations/${invitationId}`, {
-    method: 'DELETE',
-  }),
-
+  // Pathogens
   listPathogens: async () => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`);
     const data = await response.json();
@@ -256,6 +264,7 @@ cancelProjectInvitation: (projectId: string, invitationId: string) =>
     return response.json();
   },
 
+  // Studies
   createStudy: (data: any) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/`, {
       method: 'POST',
@@ -302,13 +311,106 @@ cancelProjectInvitation: (projectId: string, invitationId: string) =>
       body: formData,
     }),
 
+  // Users
   getUserInfo: () =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/whoami`, {
       method: 'GET',
     }),
 
+  updateUserProfile: async (userId: string, data: { 
+    name?: string; 
+    surname?: string; 
+    title?: string;
+    bio?: string;
+    email?: string;
+  }) => {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to update user profile: ${errorText}`);
+    }
+    return response.json();
+  },
+
+  acceptTerms: async (userId: string) => {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ accepted_terms: true }),
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to accept terms: ${errorText}`);
+    }
+    return response.json();
+  },
+
+  getUser: (userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'GET',
+    }),
+
+  updateUser: (userId: string, data: any) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
   getFileUploadUrl: (studyId: string, analysisId: string, fileId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}/files/${fileId}/upload-url`),
+
+  // Organisations
+  listOrganisations: () =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/`, {
+      method: 'GET',
+    }),
+
+  createOrganisation: (data: {
+    name: string;
+    abbreviation?: string;
+    description?: string;
+    country?: string;
+    city?: string;
+    address?: string;
+    website?: string;
+    contact_email?: string;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  getOrganisation: (orgId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {
+      method: 'GET',
+    }),
+
+  updateOrganisation: (orgId: string, data: {
+    name?: string;
+    abbreviation?: string;
+    description?: string;
+    country?: string;
+    city?: string;
+    address?: string;
+    website?: string;
+    contact_email?: string;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  deleteOrganisation: (orgId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {
+      method: 'DELETE',
+    }),
+
+  listOrganisationMembers: (orgId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+      method: 'GET',
+    }),
 };
 
 export const arrangerApi = {
