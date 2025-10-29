@@ -9,6 +9,7 @@ if (typeof window !== 'undefined' && window.self !== window.top) {
 import { LoginScreen } from '@/components/screens/LoginScreen'
 import { MagicLinkCallback } from '@/components/screens/login/MagicLinkCallback'
 import { createFileRoute } from '@tanstack/react-router'
+import { useState, useEffect } from 'react'
 
 export const Route = createFileRoute('/')({
   validateSearch: () => ({}),
@@ -16,13 +17,19 @@ export const Route = createFileRoute('/')({
 })
 
 function RouteComponent() {
-  if (typeof window !== 'undefined') {
+  const [hasCode, setHasCode] = useState<boolean | null>(null)
+  
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const code = params.get('code')
-    
-    if (code) {
-      return <MagicLinkCallback />
-    }
+    setHasCode(params.has('code'))
+  }, [])
+  
+  if (hasCode === null) {
+    return <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />
+  }
+  
+  if (hasCode) {
+    return <MagicLinkCallback />
   }
   
   return <LoginScreen />

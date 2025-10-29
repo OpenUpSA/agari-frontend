@@ -6,7 +6,7 @@ function ProjectLayout() {
   const { id } = useParams({ from: '/projects/$id/_layout' })
 
   return (
-    <div className="px-2 py-6">
+    <div>
       <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
         Project
       </h1>

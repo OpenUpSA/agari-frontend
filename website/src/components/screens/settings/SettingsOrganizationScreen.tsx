@@ -169,7 +169,7 @@ export function SettingsOrganizationScreen() {
   if (userQuery.isLoading || orgQuery.isLoading) {
     return (
       <div className="min-h-screen bg-neutral-50">
-        <div className="container mx-auto py-6">
+        <div className="max-w-[1440px] mx-auto px-6 py-6">
           <div className="mb-8">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
             <InlineLoading>Loading organization settings…</InlineLoading>
@@ -183,7 +183,7 @@ export function SettingsOrganizationScreen() {
   if (orgQuery.isError || userQuery.isError) {
     return (
       <div className="min-h-screen bg-neutral-50">
-        <div className="container mx-auto py-6">
+        <div className="max-w-[1440px] mx-auto px-6 py-6">
           <div className="mb-8">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
             <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -228,7 +228,7 @@ export function SettingsOrganizationScreen() {
   
   return (
     <div className="min-h-screen bg-neutral-50">
-      <div className="container mx-auto py-6">
+      <div className="max-w-[1440px] mx-auto px-6 py-6">
         <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">

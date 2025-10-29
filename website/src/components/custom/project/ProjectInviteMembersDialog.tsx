@@ -6,8 +6,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Search, Shield, Pencil, Eye } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Search, Shield, Pencil, Eye, ChevronDown } from 'lucide-react'
 import { authService } from '@/services/authService'
 import { folioApi } from '@/utils/apiClient'
 import { toast } from 'sonner'
@@ -84,7 +84,7 @@ export function ProjectInviteMembersDialog({
   })
 
   const mutation = useMutation({
-    mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[] }) => {
+    mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[]; capturedRole: InviteRole }) => {
       const results = []
       const errors = []
       
@@ -96,33 +96,31 @@ export function ProjectInviteMembersDialog({
       
       for (const invitation of payload.invitations) {
         try {
-          const inviteResponse = await authService.inviteUserWithRole(
-            invitation.email,
-            false,
-            projectId
-          )
+          const createUserResponse = await folioApi.createUser({
+            email: invitation.email,
+            redirect_uri: window.location.origin,
+            send_email: false
+          })
+          
+          if (!createUserResponse.ok) {
+            throw new Error(`Failed to create user: ${createUserResponse.statusText}`)
+          }
+          
+          const userData = await createUserResponse.json()
+          const userId = userData.user_id
           
           const backendRole = roleMap[invitation.role]
-          
-          await folioApi.addUserToProject(projectId, {
-            user_id: inviteResponse.user_id,
-            role: backendRole
+
+          const addUserResponse = await folioApi.addUserToProject(projectId, {
+            user_id: userId,
+            role: backendRole,
+            redirect_uri: window.location.origin,
+            send_email: true
           })
           
-          const attributeKey = backendRole as 'project-admin' | 'project-contributor' | 'project-viewer'
-          await folioApi.assignUserRole({
-            user_id: inviteResponse.user_id,
-            attributes: {
-              [attributeKey]: [projectId]
-            }
-          })
-          
-          await authService.inviteUserWithRole(
-            invitation.email,
-            true,
-            projectId,
-            invitation.role
-          )
+          if (!addUserResponse.ok) {
+            throw new Error(`Failed to add user to project: ${addUserResponse.statusText}`)
+          }
           
           results.push(invitation.email)
           
@@ -134,45 +132,52 @@ export function ProjectInviteMembersDialog({
       }
 
       if (errors.length > 0 && results.length === 0) {
-        throw new Error(`Failed to send invitations:\n${errors.join('\n')}`)
+        throw new Error(`Failed to send all invitations:\n${errors.join('\n')}`)
       }
       
       return { 
         success: true, 
         invited: results,
-        errors: errors.length > 0 ? errors : undefined
+        errors: errors.length > 0 ? errors : undefined,
+        role: payload.capturedRole
       }
     },
     onSuccess: (data) => {
-      setIsProcessing(false)
-      
       if (data.invited.length > 0) {
-        if (data.errors && data.errors.length > 0) {
-          toast.warning(`${data.invited.length} invitation${data.invited.length > 1 ? 's' : ''} sent successfully, ${data.errors.length} failed`)
-        } else {
-          toast(
-            <div className="flex items-start">
-              <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <path d="m9 11 3 3L22 4"></path>
-                </svg>
-              </div>
-              <div className="ml-3 flex-1">
-                <p className="text-sm font-semibold">Invitations sent successfully.</p>
-              </div>
-            </div>
-          )
-        }
-        onSuccess?.(data.invited, role)
+        resetState()
+        handleClose(false)
+        
+        setTimeout(() => {
+          if (data.errors && data.errors.length > 0) {
+            toast.warning(`${data.invited.length} invitation${data.invited.length > 1 ? 's' : ''} sent successfully, ${data.errors.length} failed`)
+          } else {
+            toast(
+              <div className="flex items-start">
+                <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <path d="m9 11 3 3L22 4"></path>
+                  </svg>
+                </div>
+                <div className="ml-3 flex-1">
+                  <p className="text-sm font-semibold">Invitations sent successfully!</p>
+                </div>
+              </div>,
+              { duration: 2000 }
+            )
+          }
+          
+          onSuccess?.(data.invited, data.role)
+        }, 300)
       }
     },
     onError: (error) => {
-      setIsProcessing(false)
-      
       console.error('Invitation mutation failed:', error)
       const errorMessage = error instanceof Error ? error.message : 'Failed to send invitations'
       toast.error(errorMessage)
+    },
+    onSettled: () => {
+      setIsProcessing(false)
     }
   })
 
@@ -185,11 +190,11 @@ export function ProjectInviteMembersDialog({
     setIsProcessing(false)
   }
 
-  const handleClose = (newOpenState: boolean) => {
-    if (!newOpenState && !mutation.isPending) {
+  const handleClose = (open: boolean) => {
+    if (!open && !mutation.isPending) {
       resetState()
     }
-    onOpenChange(newOpenState)
+    onOpenChange(open)
   }
 
   const onSubmit = () => {
@@ -228,11 +233,8 @@ export function ProjectInviteMembersDialog({
       return
     }
     
-    mutation.mutate({ invitations })
-    
-    toast.info(`Sending ${invitations.length} invitation${invitations.length > 1 ? 's' : ''}...`)
-    resetState()
-    onOpenChange(false)
+    const capturedRole = role
+    mutation.mutate({ invitations, capturedRole })
   }
 
   const handleMemberToggle = (memberId: string, checked: boolean) => {
@@ -293,42 +295,36 @@ export function ProjectInviteMembersDialog({
                 </div>
                 <div className="w-full sm:w-48 flex-shrink-0 flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-gray-900 dark:text-gray-100">New member role</label>
-                  <Select value={role} onValueChange={(value) => setRole(value as InviteRole)} disabled={mutation.isPending}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" className="w-full justify-between" disabled={mutation.isPending}>
                         <span className="flex items-center gap-2">
                           {NewMemberRoleIcon && <NewMemberRoleIcon className="h-4 w-4 text-gray-500 dark:text-gray-400" />}
                           {role}
                         </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="z-[100] w-80 p-3" align="start">
-                      <div className="space-y-2">
-                        {Object.entries(roleInfo).map(([roleName, { icon: Icon, description }]) => (
-                          <SelectItem 
-                            key={roleName} 
-                            value={roleName}
-                            className="p-0 focus:bg-transparent data-[highlighted]:bg-transparent w-full"
-                          >
-                            <div className={`w-full p-3 rounded-md border transition-colors cursor-pointer min-h-[80px] flex ${role === roleName ? 'border-green-800 bg-green-50' : 'border-gray-200 hover:border-gray-300'}`}>
-                              <div className="flex items-start gap-3 w-full">
-                                <div className={`flex items-center justify-center w-4 h-4 border-2 rounded-full mt-0.5 flex-shrink-0 ${role === roleName ? 'border-green-800 bg-green-800' : 'border-gray-300'}`}>
-                                  {role === roleName && (
-                                    <div className="w-2 h-2 bg-white rounded-full"></div>
-                                  )}
-                                </div>
-                                <Icon className="h-5 w-5 mt-0.5 text-gray-600 flex-shrink-0" />
-                                <div className="flex-1 min-w-0">
-                                  <p className="font-medium text-gray-900">{roleName}</p>
-                                  <p className="text-sm text-gray-500 leading-tight">{description}</p>
-                                </div>
+                        <ChevronDown className="h-4 w-4 opacity-50" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" sideOffset={2} collisionPadding={10} className="w-72 p-2 space-y-2 z-[100] max-h-[400px] overflow-y-auto">
+                      {Object.entries(roleInfo).map(([roleName, { icon: Icon, description }]) => (
+                        <DropdownMenuItem
+                          key={roleName}
+                          onSelect={() => setRole(roleName as InviteRole)}
+                          className="p-0 focus:bg-transparent dark:focus:bg-transparent hover:bg-transparent dark:hover:bg-transparent rounded-md transition-none h-auto cursor-pointer"
+                        >
+                          <div className={`w-full text-left p-3 rounded-md border-2 transition-colors ${role === roleName ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20' : 'border-gray-200 dark:border-gray-700'} hover:bg-gray-100/50 dark:hover:bg-gray-800/50`}>
+                            <div className="flex items-start gap-3">
+                              <Icon className="h-5 w-5 mt-0.5 text-gray-600 dark:text-gray-400" />
+                              <div>
+                                <p className="font-medium text-gray-900 dark:text-gray-50">{roleName}</p>
+                                <p className="text-sm text-gray-500 dark:text-gray-400">{description}</p>
                               </div>
                             </div>
-                          </SelectItem>
-                        ))}
-                      </div>
-                    </SelectContent>
-                  </Select>
+                          </div>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             </div>
@@ -379,47 +375,37 @@ export function ProjectInviteMembersDialog({
                                 <p className="text-sm text-gray-500 dark:text-gray-400">{member.email}</p>
                               </div>
                             </div>
-                            <div className="w-full sm:w-40 sm:flex-shrink-0">
-                              <Select 
-                                value={memberRole} 
-                                onValueChange={(value) => handleMemberRoleChange(member.id, value as InviteRole)} 
-                                disabled={!isAdded || mutation.isPending}
-                              >
-                                <SelectTrigger className="w-full" size="sm">
-                                  <SelectValue>
+                            <div className="w-full sm:w-48 sm:flex-shrink-0">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="outline" size="sm" className="w-full justify-between" disabled={!isAdded || mutation.isPending}>
                                     <span className="flex items-center gap-2">
                                       {RoleIcon && <RoleIcon className="h-4 w-4 text-gray-500 dark:text-gray-400" />}
                                       {memberRole}
                                     </span>
-                                  </SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="z-[100] w-80 p-3" align="start">
-                                  <div className="space-y-2">
-                                    {Object.entries(roleInfo).map(([roleName, { icon: Icon, description }]) => (
-                                      <SelectItem 
-                                        key={roleName} 
-                                        value={roleName}
-                                        className="p-0 focus:bg-transparent data-[highlighted]:bg-transparent w-full"
-                                      >
-                                        <div className={`w-full p-3 rounded-md border transition-colors cursor-pointer min-h-[80px] flex ${memberRole === roleName ? 'border-green-800 bg-green-50' : 'border-gray-200 hover:border-gray-300'}`}>
-                                          <div className="flex items-start gap-3 w-full">
-                                            <div className={`flex items-center justify-center w-4 h-4 border-2 rounded-full mt-0.5 flex-shrink-0 ${memberRole === roleName ? 'border-green-800 bg-green-800' : 'border-gray-300'}`}>
-                                              {memberRole === roleName && (
-                                                <div className="w-2 h-2 bg-white rounded-full"></div>
-                                              )}
-                                            </div>
-                                            <Icon className="h-5 w-5 mt-0.5 text-gray-600 flex-shrink-0" />
-                                            <div className="flex-1 min-w-0">
-                                              <p className="font-medium text-gray-900">{roleName}</p>
-                                              <p className="text-sm text-gray-500 leading-tight">{description}</p>
-                                            </div>
+                                    <ChevronDown className="h-4 w-4 opacity-50" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" sideOffset={2} collisionPadding={10} className="w-72 p-2 space-y-2 z-[100] max-h-[400px] overflow-y-auto">
+                                  {Object.entries(roleInfo).map(([roleName, { icon: Icon, description }]) => (
+                                    <DropdownMenuItem
+                                      key={roleName}
+                                      onSelect={() => handleMemberRoleChange(member.id, roleName as InviteRole)}
+                                      className="p-0 focus:bg-transparent dark:focus:bg-transparent hover:bg-transparent dark:hover:bg-transparent rounded-md transition-none h-auto cursor-pointer"
+                                    >
+                                      <div className={`w-full text-left p-3 rounded-md border-2 transition-colors ${memberRole === roleName ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20' : 'border-gray-200 dark:border-gray-700'} hover:bg-gray-100/50 dark:hover:bg-gray-800/50`}>
+                                        <div className="flex items-start gap-3">
+                                          <Icon className="h-5 w-5 mt-0.5 text-gray-600 dark:text-gray-400" />
+                                          <div>
+                                            <p className="font-medium text-gray-900 dark:text-gray-50">{roleName}</p>
+                                            <p className="text-sm text-gray-500 dark:text-gray-400">{description}</p>
                                           </div>
                                         </div>
-                                      </SelectItem>
-                                    ))}
-                                  </div>
-                                </SelectContent>
-                              </Select>
+                                      </div>
+                                    </DropdownMenuItem>
+                                  ))}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
                           </div>
                         </div>

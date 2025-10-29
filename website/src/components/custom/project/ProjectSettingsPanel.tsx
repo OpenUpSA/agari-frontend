@@ -69,6 +69,7 @@ export function ProjectSettingsPanel({
   const navigate = useNavigate();
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
   const [logSearchTerm, setLogSearchTerm] = useState('');
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy | undefined>(
     project?.privacy ?? undefined
   );
@@ -104,21 +105,9 @@ export function ProjectSettingsPanel({
   };
 
   const handleMembersInvited = (invitedData: { emails: string[]; role: string }) => {
-    const newMembers: ProjectMember[] = invitedData.emails.map((email, index) => ({
-      id: `pending-${Date.now()}-${index}`,
-      name: email.split('@')[0],
-      email: email,
-      role: invitedData.role as ProjectMember['role'],
-      status: 'Pending'
-    }));
-    
-    const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
-    const existingPending = localStorage.getItem(pendingKey);
-    const currentPending = existingPending ? JSON.parse(existingPending) : [];
-    const updatedPending = [...currentPending, ...newMembers];
-    localStorage.setItem(pendingKey, JSON.stringify(updatedPending));
-    
-    setLocalMembers(prev => [...prev, ...newMembers]);
+    setTimeout(() => {
+      setRefreshTrigger(prev => prev + 1);
+    }, 3000);
     onMembersInvited?.();
   };
 
@@ -128,7 +117,7 @@ export function ProjectSettingsPanel({
   };
 
   const handleDownloadLog = () => {
-    console.log('Download log requested');
+    console.log('Download log must be wired up here');
   };
 
   const handleDeleteProject = async () => {
@@ -187,7 +176,7 @@ export function ProjectSettingsPanel({
 
   return (
     <>
-      <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
+     <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
         {/* Navigation Sidebar */}
         <nav className="md:w-56">
           <div className="sticky top-24 space-y-1">
@@ -228,7 +217,8 @@ export function ProjectSettingsPanel({
           <section id="members" className="scroll-mt-24">
             <ProjectMembersSection 
               projectId={project?.id}
-              onInviteMembers={() => setIsInviteDialogOpen(true)} 
+              onInviteMembers={() => setIsInviteDialogOpen(true)}
+              refreshTrigger={refreshTrigger}
             />
           </section>
           

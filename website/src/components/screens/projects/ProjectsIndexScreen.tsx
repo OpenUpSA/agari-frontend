@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { usePermissions } from '@/hooks/usePermissions'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Spinner, FullScreenLoader } from '@/components/custom/Spinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,7 +53,6 @@ const fetchOrganization = async (): Promise<Organization | null> => {
     }
     
     if (!userInfo.organisation_id || !Array.isArray(userInfo.organisation_id) || userInfo.organisation_id.length === 0) {
-      console.log('User has no organization assigned yet');
       return null;
     }
     
@@ -95,20 +95,39 @@ const fetchOrganization = async (): Promise<Organization | null> => {
   }
 }
 
-const fetchProjects = async (): Promise<Project[]> => {
-  const projects = await projectService.listProjects();
+const fetchProjects = async (params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  organisation_id?: string;
+  pathogen_id?: string;
+}): Promise<{
+  projects: Project[];
+  pagination: {
+    page: number;
+    limit: number;
+    total_count: number;
+    total_pages: number;
+    has_next: boolean;
+    has_prev: boolean;
+  };
+}> => {
+  const { projects, pagination } = await projectService.listProjects(params);
 
-  return projects.map((project: any) => ({
-    id: project.id,
-    name: project.name,
-    pathogen: project.pathogen || 'Unknown',
-    description: project.description,
-    organization: project.organization || 'Unknown',
-    privacy: mapPrivacy(project.privacy),
-    status: project.status || 'active',
-    owner: project.owner || project.created_by || project.creator || 'Unknown',
-    createdAt: project.createdAt
-  }));
+  return {
+    projects: projects.map((project: any) => ({
+      id: project.id,
+      name: project.name,
+      pathogen: project.pathogen || 'Unknown',
+      description: project.description,
+      organization: project.organization || 'Unknown',
+      privacy: mapPrivacy(project.privacy),
+      status: project.status || 'active',
+      owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
+      createdAt: project.createdAt
+    })),
+    pagination
+  };
 };
 
 const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-private' => {
@@ -123,6 +142,23 @@ const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-p
     default:
       return 'Public';
   }
+};
+
+const getAssignedProjectIds = (userAttributes: Record<string, string[]> | undefined): Set<string> => {
+  const projectIds = new Set<string>();
+  
+  if (!userAttributes) return projectIds;
+  
+  const projectRoleKeys = ['project-admin', 'project-contributor', 'project-viewer'];
+  
+  projectRoleKeys.forEach(roleKey => {
+    const projectList = userAttributes[roleKey];
+    if (Array.isArray(projectList)) {
+      projectList.forEach(projectId => projectIds.add(projectId));
+    }
+  });
+  
+  return projectIds;
 };
 
 const PaginationControls: React.FC<{
@@ -213,20 +249,43 @@ export function ProjectsIndexScreen() {
     setPagination(p => ({ ...p, pageIndex: 0 }))
   }, [activeTab, searchQuery, selectedPathogen])
 
-  const { data: orgData, isLoading: orgLoading } = useQuery({
-    queryKey: ['organization'],
-    queryFn: fetchOrganization,
-    retry: 1,
-    staleTime: 10 * 60 * 1000,
-    refetchOnMount: 'always',
-  })
-
-  const { data: projects = [], isLoading: projectsLoading } = useQuery({
-    queryKey: ['projects'],
-    queryFn: fetchProjects,
-    retry: 1,
+  const { data: projectsData, isLoading: projectsLoading } = useQuery({
+    queryKey: ['projects', 'all'],
+    queryFn: () => fetchProjects({ limit: 1000 }),
     staleTime: 5 * 60 * 1000,
   })
+
+  const { data: orgData } = useQuery({
+    queryKey: ['organization'],
+    queryFn: fetchOrganization,
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const { data: userInfo } = useQuery({
+    queryKey: ['user-info'],
+    queryFn: async () => {
+      const response = await folioApi.getUserInfo()
+      if (!response.ok) throw new Error('Failed to fetch user info')
+      return await response.json()
+    },
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const { data: pathogenIds } = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: async () => {
+      const pathogens = await folioApi.listPathogens()
+      const pathogenArray = Array.isArray(pathogens) ? pathogens : pathogens.pathogens || []
+      const map = new Map<string, string>()
+      pathogenArray.forEach((p: any) => {
+        map.set(p.name, p.id)
+      })
+      return map
+    },
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const allProjects = projectsData?.projects || []
 
   const createProjectMutation = useMutation({
     mutationFn: async (data: ProjectDetailsForm) => {
@@ -239,7 +298,7 @@ export function ProjectsIndexScreen() {
         privacy: data.privacy
       })
     },
-    onSuccess: (projectResponse) => {
+    onSuccess: async (projectResponse) => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
       setIsCreateDialogOpen(false)
       
@@ -257,6 +316,14 @@ export function ProjectsIndexScreen() {
         </div>
       );
       
+      await new Promise(resolve => setTimeout(resolve, 500))
+      
+      try {
+        await projectService.getProject(projectResponse.id)
+      } catch (error) {
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
+      
       navigate({ 
         to: '/projects/$id/settings', 
         params: { id: projectResponse.id } 
@@ -267,29 +334,30 @@ export function ProjectsIndexScreen() {
     }
   })
 
-  const displayedProjects = projects.filter(project => {
+  const filteredProjects = allProjects.filter(project => {
     if (activeTab === 'assigned') {
-      return permissions.canViewProject(project.id)
+      const assignedProjectIds = getAssignedProjectIds(userInfo?.attributes)
+      if (!assignedProjectIds.has(project.id)) return false
+    } else if (activeTab === 'my-org') {
+      if (orgData && project.organization !== orgData.name) return false
     }
-    if (activeTab === 'my-org') {
-      return project.organization === orgData?.name
+
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase()
+      const matchesName = project.name.toLowerCase().includes(query)
+      const matchesDescription = project.description?.toLowerCase().includes(query)
+      const matchesPathogen = project.pathogen.toLowerCase().includes(query)
+      if (!matchesName && !matchesDescription && !matchesPathogen) return false
     }
+
+    if (selectedPathogen !== 'all' && project.pathogen !== selectedPathogen) {
+      return false
+    }
+
     return true
   })
  
-  const availablePathogens = Array.from(new Set(displayedProjects.map(p => p.pathogen))).sort()
-
-  const filteredProjects = displayedProjects.filter(project => {
-    const matchesSearch = searchQuery.trim() === '' || 
-      project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.pathogen.toLowerCase().includes(searchQuery.toLowerCase())
-    
-    const matchesPathogen = selectedPathogen === 'all' || 
-      project.pathogen.toLowerCase().trim() === selectedPathogen.toLowerCase().trim()
-    
-    return matchesSearch && matchesPathogen
-  })
+  const availablePathogens = Array.from(new Set(allProjects.map((p: Project) => p.pathogen))).sort()
 
   const pinnedProjectsList = filteredProjects
     .filter(p => pinnedProjects.has(p.id))
@@ -307,16 +375,13 @@ export function ProjectsIndexScreen() {
       return dateB - dateA
     })
 
-  const allProjects = [...pinnedProjectsList, ...unpinnedProjectsList]
+  const allSortedProjects = [...pinnedProjectsList, ...unpinnedProjectsList]
 
-  const paginate = (projects: Project[]) => {
-    const start = pagination.pageIndex * pagination.pageSize
-    const end = start + pagination.pageSize
-    return projects.slice(start, end)
-  }
-
-  const paginatedProjects = paginate(allProjects)
-  const pageCount = Math.ceil(allProjects.length / pagination.pageSize)
+  const totalFiltered = allSortedProjects.length
+  const pageCount = Math.ceil(totalFiltered / pagination.pageSize)
+  const startIndex = pagination.pageIndex * pagination.pageSize
+  const endIndex = startIndex + pagination.pageSize
+  const sortedProjects = allSortedProjects.slice(startIndex, endIndex)
 
   const handleTogglePin = (projectId: string, event: React.MouseEvent) => {
     event.preventDefault()
@@ -423,20 +488,26 @@ export function ProjectsIndexScreen() {
         return 'Search projects...'
     }
   }
-
-  if (orgLoading || projectsLoading) {
-    return null
+  if (projectsLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-green-800 dark:border-green-700"></div>
+          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading projects...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <div className="bg-white dark:bg-slate-900 border-gray-200 dark:border-gray-800">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1440px] mx-auto px-6">
           <div className="py-6 flex justify-between items-center">
             <div>
-              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Projects</h1>
+              <h1 className="text-[21px] font-semibold leading-[21px] tracking-[-0.525px] text-gray-900 dark:text-gray-50">Projects</h1>
             </div>
-            {orgData && permissions.canCreateProject(orgData.id) && (
+            {orgData && permissions.canCreateProject(orgData.id) && !(activeTab === 'assigned' && filteredProjects.length === 0) && (
               <Button 
                 onClick={() => setIsCreateDialogOpen(true)}
                 className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
@@ -449,34 +520,40 @@ export function ProjectsIndexScreen() {
             )}
           </div>
           
-          <Tabs 
-            defaultValue="assigned"
-            value={activeTab} 
-            onValueChange={(value) => setActiveTab(value as 'assigned' | 'my-org' | 'all')}
-          >
-            <TabsList className="bg-transparent p-0">
-              <TabsTrigger value="assigned">
-                Assigned to me
-              </TabsTrigger>
-              <TabsTrigger value="my-org">
-                {orgData?.name || ''}
-              </TabsTrigger>
-              <TabsTrigger value="all">
-                All Projects
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="border-b border-gray-200 dark:border-gray-800">
+            <Tabs 
+              defaultValue="assigned"
+              value={activeTab} 
+              onValueChange={(value) => setActiveTab(value as 'assigned' | 'my-org' | 'all')}
+            >
+              <TabsList className="bg-transparent p-0 h-auto border-b-0">
+                <TabsTrigger value="assigned">
+                  Assigned to me
+                </TabsTrigger>
+                
+                {orgData && (
+                  <TabsTrigger value="my-org">
+                    {orgData.name || 'NICD'}
+                  </TabsTrigger>
+                )}
+                
+                <TabsTrigger value="all">
+                  All Projects
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
       </div>
       
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {displayedProjects.length > 0 && (
+      <div className="max-w-[1440px] mx-auto px-6 py-7">
+        {filteredProjects.length > 0 && (
           <div className="mb-6 flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               <Input
                 placeholder={getSearchPlaceholder()}
-                className="pl-9 h-10"
+                className="pl-9 h-10 placeholder:text-gray-400"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -513,7 +590,7 @@ export function ProjectsIndexScreen() {
         )}
 
         <div>
-          {renderProjectGrid(paginatedProjects)}
+          {renderProjectGrid(sortedProjects)}
           <PaginationControls
             pageIndex={pagination.pageIndex}
             pageCount={pageCount}

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Crown } from 'lucide-react'
+import { Crown, Shield, Eye, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function ProfileScreen() {
@@ -40,17 +40,6 @@ export function ProfileScreen() {
     
     fetchUserBio()
   }, [currentUser?.id])
-
-  // Early return if no user is loaded
-  if (!currentUser) {
-    return (
-      <div className="container mx-auto px-4 sm:px-2 lg:px-8 py-8">
-        <div className="text-center">
-          <p className="text-gray-500 dark:text-gray-400">Loading user profile...</p>
-        </div>
-      </div>
-    )
-  }
 
   const handleEditProfile = () => {
     if (!currentUser) return
@@ -108,19 +97,52 @@ export function ProfileScreen() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase()
   }
 
-  const getOrganizationName = () => {
-    return 'National Institute for Communicable Diseases'
-  }
-
   const getAboutText = () => {
     if (isLoadingBio) return 'Loading...'
     return userBio || 'No additional information available.'
   }
 
+  const getRoleBadge = (role: string) => {
+    switch (role) {
+      case 'Owner':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50">
+            <Crown className="h-3.5 w-3.5" />
+            Owner
+          </span>
+        )
+      case 'Organisation Admin':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50">
+            <Shield className="h-3.5 w-3.5" />
+            Organisation Admin
+          </span>
+        )
+      case 'Contributor':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
+            <Pencil className="h-3.5 w-3.5" />
+            Contributor
+          </span>
+        )
+      case 'Viewer':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/50">
+            <Eye className="h-3.5 w-3.5" />
+            Viewer
+          </span>
+        )
+      default:
+        return null
+    }
+  }
+
+  if (!currentUser) return null
+
   return (
     <>
       <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
-        <div className="container mx-auto px-4 sm:px-2 lg:px-8">
+        <div className="max-w-[1440px] mx-auto px-6">
           <div className="py-6 flex justify-between items-start">
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">User Profile</h1>
@@ -135,51 +157,35 @@ export function ProfileScreen() {
           </div>
         </div>
       </div>
-      <div className="container mx-auto px-4 sm:px-2 lg:px-8 py-8">
+      <div className="max-w-[1440px] mx-auto px-6 py-8">
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-8">
           <div className="flex items-start gap-6">
-            <div className="w-24 h-24 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center text-2xl font-semibold text-gray-600 dark:text-gray-300 flex-shrink-0">
+            <div className="w-32 h-32 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-base font-semibold text-gray-600 dark:text-gray-300 flex-shrink-0">
               {getInitials(currentUser.name)}
             </div>
             <div className="flex-1">
-              <div className="space-y-4">
+              <div className="space-y-2">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{currentUser.name}</h2>
                   <p className="text-gray-500 dark:text-gray-400 mt-1">{currentUser.email}</p>
                 </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{getOrganizationName()}</h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  {currentUser.role === 'Owner' && (
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400">
-                      <Crown className="w-4 h-4 mr-1" />
-                      Owner
-                    </div>
-                  )}
-                  {currentUser.role === 'Admin' && (
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400">
-                      Admin
-                    </div>
-                  )}
-                  {(currentUser.role as string) === 'Contributor' && (
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400">
-                      Contributor
-                    </div>
-                  )}
-                  {(currentUser.role as string) === 'Viewer' && (
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-400">
-                      Viewer
-                    </div>
-                  )}
-                  {!['Owner', 'Admin', 'Contributor', 'Viewer'].includes(currentUser.role as string) && (
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-400">
-                      {currentUser.role}
-                    </div>
-                  )}
-                </div>
-                <div className="pt-4">
-                  <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-2">About</h4>
+                
+                {currentUser.organizationName && (
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                      {currentUser.organizationName}
+                    </h3>
+                  </div>
+                )}
+                
+                {currentUser.role && (
+                  <div className="flex items-center gap-2">
+                    {getRoleBadge(currentUser.role)}
+                  </div>
+                )}
+                
+                <div className="pt-2">
+                  <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 mb-2">About</h4>
                   <p className="text-sm text-gray-600 dark:text-gray-400 max-w-2xl">
                     {getAboutText()}
                   </p>
@@ -227,7 +233,7 @@ export function ProfileScreen() {
                 value={editForm.about} 
                 onChange={(e) => setEditForm(prev => ({ ...prev, about: e.target.value }))} 
                 placeholder="Tell us about yourself..."
-                rows={4}
+                rows={6}
               />
             </div>
           </div>

@@ -20,6 +20,7 @@ interface ProjectMembersSectionProps {
   onManageRole?: (memberId: string) => void;
   onDisableUser?: (memberId: string) => void;
   onDeleteUser?: (memberId: string) => void;
+  refreshTrigger?: number;
 }
 
 const getRoleDescription = (role: string): string => {
@@ -47,7 +48,8 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   onInviteMembers,
   onManageRole = () => {},
   onDisableUser = () => {},
-  onDeleteUser = () => {}
+  onDeleteUser = () => {},
+  refreshTrigger = 0
 }) => {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,7 +114,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     };
 
     fetchMembers();
-  }, [projectId]);
+  }, [projectId, refreshTrigger]);
 
   const handleManageRole = (member: ProjectMember) => {
     setManageRoleDialog({ open: true, member });

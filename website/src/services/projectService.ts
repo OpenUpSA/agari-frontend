@@ -21,9 +21,10 @@ export interface ProjectResponse {
   createdAt?: string;
   updatedAt?: string;
   status?: string;
+  owner?: string;
   info?: {
     projectType: string;
-    region: string;
+    region?: string;
     pathogen?: string;
     pathogenId?: string;
     privacy?: string;
@@ -47,9 +48,44 @@ export interface UserResponse {
   [key: string]: unknown;
 }
 
+export interface PaginationResponse {
+  page: number;
+  limit: number;
+  total_count: number;
+  total_pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
 class ProjectService {
   private generateStudyId(projectId: string): string {
     return projectId;
+  }
+
+  private async getUserAssignedProjectIds(): Promise<Set<string>> {
+    try {
+      const response = await folioApi.getUserInfo();
+      if (!response.ok) {
+        console.warn('Failed to fetch user info for assigned projects');
+        return new Set();
+      }
+      
+      const userInfo = await response.json();
+      const attributes = userInfo.attributes || {};
+      const projectIds = new Set<string>();
+      
+      ['project-admin', 'project-contributor', 'project-viewer'].forEach(role => {
+        const roleProjects = attributes[role];
+        if (Array.isArray(roleProjects)) {
+          roleProjects.forEach(id => projectIds.add(id));
+        }
+      });
+      
+      return projectIds;
+    } catch (error) {
+      console.error('Failed to get user assigned projects:', error);
+      return new Set();
+    }
   }
 
   async createProject(projectData: {
@@ -103,13 +139,14 @@ class ProjectService {
         description: project.description,
         organization: project.organisation_id || '',
         pathogen: pathogenName,
-        region: projectData.region || "South Africa",
+        region: project.region || projectData.region,
         privacy: project.privacy || projectData.privacy,
         createdAt: project.created_at || new Date().toISOString(),
         status: 'active',
+        owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
         info: {
           projectType: "genomics",
-          region: projectData.region || "South Africa",
+          region: project.region || projectData.region,
           pathogen: pathogenName,
           pathogenId: project.pathogen_id,
           privacy: project.privacy || projectData.privacy
@@ -125,66 +162,127 @@ class ProjectService {
       const response = await folioApi.getProject(projectId);
       
       if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error(`Project '${projectId}' not found`);
+        if (response.status === 404 || response.status === 403) {
+          
+          try {
+            const assignedProjectIds = await this.getUserAssignedProjectIds();
+
+            if (assignedProjectIds.has(projectId)) {
+
+              const listResponse = await folioApi.listProjects({ limit: 1000 });
+              
+              if (listResponse.ok) {
+                const listData = await listResponse.json();
+                const projects = listData.projects || [];
+                const project = projects.find((p: any) => p.id === projectId);
+                
+                if (project) {
+                  return await this.enrichProjectData(project, projectId);
+                }
+              }
+              
+              throw new Error(
+                `You have permission to access this project, but it's not being returned by the backend. ` +
+                `This is a backend bug that needs to be fixed.`
+              );
+            }
+          } catch (fallbackError) {
+            console.error('Fallback failed:', fallbackError);
+          }
+          
+          if (response.status === 404) {
+            throw new Error(`Project '${projectId}' not found`);
+          }
+          if (response.status === 403) {
+            throw new Error(`Access denied to project '${projectId}'`);
+          }
         }
-        if (response.status === 403) {
-          throw new Error(`Access denied to project '${projectId}'`);
-        }
+        
         const errorText = await response.text();
         throw new Error(`Failed to fetch project: ${response.status} ${errorText}`);
       }
       
       const data = await response.json();
+      return await this.enrichProjectData(data, projectId);
       
-      let pathogenName = 'Unknown Pathogen';
-      if (data.pathogen_id) {
-        try {
-          const pathogenData = await folioApi.getPathogen(data.pathogen_id);
-          pathogenName = pathogenData?.name || 'Unknown Pathogen';
-        } catch (error) {
-          pathogenName = 'Unknown Pathogen';
-        }
-      }
-      
-      return {
-        id: data.id || projectId,
-        name: data.name || 'Untitled Project',
-        description: data.description || '',
-        organization: data.organisation_id || '',
-        pathogen: pathogenName,
-        region: "South Africa",
-        privacy: data.privacy,
-        createdAt: data.created_at,
-        status: data.deleted_at ? 'deleted' : 'active',
-        info: {
-          projectType: "genomics",
-          region: "South Africa",
-          pathogen: pathogenName,
-          pathogenId: data.pathogen_id,
-          privacy: data.privacy
-        }
-      };
     } catch (error) {
       throw error;
     }
   }
 
-  async listProjects(): Promise<ProjectResponse[]> {
+  private async enrichProjectData(project: any, projectId: string): Promise<ProjectResponse> {
+    let pathogenName = 'Unknown Pathogen';
+    if (project.pathogen_id) {
+      try {
+        const pathogenData = await folioApi.getPathogen(project.pathogen_id);
+        pathogenName = pathogenData?.name || 'Unknown Pathogen';
+      } catch (error) {
+        pathogenName = 'Unknown Pathogen';
+      }
+    }
+    
+    return {
+      id: project.id || projectId,
+      name: project.name || 'Untitled Project',
+      description: project.description || '',
+      organization: project.organisation_id || '',
+      pathogen: pathogenName,
+      region: project.region,
+      privacy: project.privacy,
+      createdAt: project.created_at,
+      status: project.deleted_at ? 'deleted' : 'active',
+      owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
+      info: {
+        projectType: "genomics",
+        region: project.region,
+        pathogen: pathogenName,
+        pathogenId: project.pathogen_id,
+        privacy: project.privacy
+      }
+    };
+  }
+
+  async listProjects(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    organisation_id?: string;
+    pathogen_id?: string;
+  }): Promise<{
+    projects: ProjectResponse[];
+    pagination: PaginationResponse;
+  }> {
     try {
-      const response = await folioApi.listProjects();
+      const response = await folioApi.listProjects(params);
       
       if (!response.ok) {
-        const errorText = await response.text();
-        return [];
+        return {
+          projects: [],
+          pagination: {
+            page: 1,
+            limit: 20,
+            total_count: 0,
+            total_pages: 0,
+            has_next: false,
+            has_prev: false
+          }
+        };
       }
       
       const data = await response.json();
       
-      const projects = Array.isArray(data) ? data : data.projects || data.data || [];
+      const projects = data.projects || [];
+      const pagination = data.pagination || {
+        page: 1,
+        limit: 20,
+        total_count: projects.length,
+        total_pages: 1,
+        has_next: false,
+        has_prev: false
+      };
       
       if (projects.length === 0) {
-        return [];
+        return { projects: [], pagination };
       }
       
       const pathogenIds = [...new Set(projects.map((p: any) => p.pathogen_id).filter(Boolean))];
@@ -204,6 +302,11 @@ class ProjectService {
       }
       
       for (const orgId of organisationIds) {
+        if (!orgId || orgId === 'null') {
+          organisationMap.set(orgId, 'Unknown');
+          continue;
+        }
+        
         try {
           const orgResponse = await folioApi.getOrganisation(orgId as string);
           if (orgResponse.ok) {
@@ -218,7 +321,7 @@ class ProjectService {
         }
       }
       
-      return projects.map((project: any) => {
+      const enrichedProjects = projects.map((project: any) => {
         const pathogenName = pathogenMap.get(project.pathogen_id) || 'Unknown Pathogen';
         const organisationName = organisationMap.get(project.organisation_id) || 'Unknown';
         
@@ -228,21 +331,37 @@ class ProjectService {
           description: project.description || '',
           organization: organisationName,
           pathogen: pathogenName,
-          region: "South Africa",
+          region: project.region,
           privacy: project.privacy,
           createdAt: project.created_at,
           status: project.deleted_at ? 'deleted' : 'active',
+          owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
           info: {
             projectType: "genomics",
-            region: "South Africa",
+            region: project.region,
             pathogen: pathogenName,
             pathogenId: project.pathogen_id,
             privacy: project.privacy
           }
         };
       });
+      
+      return {
+        projects: enrichedProjects,
+        pagination
+      };
     } catch (error) {
-      return [];
+      return {
+        projects: [],
+        pagination: {
+          page: 1,
+          limit: 20,
+          total_count: 0,
+          total_pages: 0,
+          has_next: false,
+          has_prev: false
+        }
+      };
     }
   }
 
@@ -281,13 +400,14 @@ class ProjectService {
         description: data.description || requestData.description,
         organization: data.organisation_id || currentProject.organization,
         pathogen: currentProject.pathogen,
-        region: currentProject.region,
+        region: data.region || currentProject.region,
         privacy: data.privacy || updateData.privacy || currentProject.privacy,
         createdAt: data.created_at || currentProject.createdAt,
         status: data.deleted_at ? 'deleted' : 'active',
+        owner: data.user_id || data.owner || currentProject.owner,
         info: {
           projectType: currentProject.info?.projectType || "genomics",
-          region: currentProject.info?.region || "South Africa",
+          region: data.region || currentProject.info?.region,
           pathogen: currentProject.info?.pathogen,
           pathogenId: currentProject.info?.pathogenId,
           privacy: data.privacy || updateData.privacy || currentProject.privacy
@@ -455,7 +575,7 @@ class ProjectService {
       description: study.description || studyData.description,
       project_id: projectId,
       created_at: study.created_at || new Date().toISOString()
-    }
+    };
   }
 
   async listStudiesForProject(projectId: string): Promise<any[]> {
@@ -494,11 +614,12 @@ class ProjectService {
   async getProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
     return await analysisService.getAnalysis(studyId, analysisId);
   }
-  async publishProjectAnalysis(studyId: string, analysisId: string) {
+
+  async publishProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
     return await analysisService.publishAnalysis(studyId, analysisId);
   }
 
-  async unpublishProjectAnalysis(studyId: string, analysisId: string) {
+  async unpublishProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
     return await analysisService.unpublishAnalysis(studyId, analysisId);
   }
 }

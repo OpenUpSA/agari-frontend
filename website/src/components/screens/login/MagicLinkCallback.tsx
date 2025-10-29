@@ -1,22 +1,19 @@
 import { useEffect, useState, useRef } from "react";
 import { authService } from "@/services/authService";
-import { Spinner } from "@/components/custom";
-import { getOnboardingSnapshot } from "@/hooks/useOnboardingStore"
+import { useQueryClient } from '@tanstack/react-query'
+import { getOnboardingSnapshot } from '@/hooks/useOnboardingStore'
+import { folioApi } from '@/utils/apiClient'
 
 export function MagicLinkCallback() {
-  const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('processing')
   const [errorMessage, setErrorMessage] = useState<string>('')
   const hasExchangedCode = useRef(false);
-
-  const loggingMessage = 'Logging you in...'
-  const [infoMessage, setInfoMessage] = useState(loggingMessage)
+  const errorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
-    
-    if (code)
-      setStatus('processing')
     
     if (hasExchangedCode.current) 
       return
@@ -35,117 +32,163 @@ export function MagicLinkCallback() {
         return
       }
 
-      // setInfoMessage(loggingMessage)
       setStatus('processing')
 
       const codeKey = `auth_code_used_${code}`;
       sessionStorage.setItem(codeKey, 'true');
       try {
-        let resolvedEmail = ''
-        let projectRole = ''
-        let projectId = ''
         const tokenResponse = await authService.exchangeCodeForToken(code)
+        
+        let resolvedEmail = ''
+        let shouldSkipOnboarding = false
+        
         try {
           const payload = JSON.parse(atob(tokenResponse.access_token.split('.')[1]))
           resolvedEmail = payload.email || payload.preferred_username || 'User'
           localStorage.setItem('agari_login_email', resolvedEmail)
         } catch (decodeError) {
-          console.warn('Could not decode token for email:', decodeError)
           resolvedEmail = localStorage.getItem('agari_login_email') || 'User'
-          localStorage.setItem('agari_login_email', resolvedEmail)
         }
+      
+        try {
+          await authService.refreshAccessToken()
+        } catch (refreshError) {
+          console.warn('Token refresh warning:', refreshError)
+        }
+
+        try {
+          const { user } = await authService.getUserPermissions()
+          if (user.accepted_terms) {
+            shouldSkipOnboarding = true
+          }
+        } catch (error) {
+          console.warn('Get user permissions warning:', error)
+        }
+
+        const onboardingSnapshot = getOnboardingSnapshot(resolvedEmail)
+        const hasCompletedOnboardingLocally = onboardingSnapshot.completed === true
+
+        let hasCompletedOnboarding = 
+          hasCompletedOnboardingLocally || 
+          localStorage.getItem('agari_onboarding_complete') === 'true'
 
         window.history.replaceState({}, document.title, window.location.pathname)
         localStorage.setItem('agari_fresh_login', 'true')
 
-        const onboarding = getOnboardingSnapshot(resolvedEmail)
         let target = ''
+
+        const pendingInviteStr = localStorage.getItem('agari_pending_invite')
+        let acceptedInviteProjectId = null
         
-        if (onboarding.progress.completed) {
+        if (pendingInviteStr) {
           try {
-            const permissionsData = await authService.getUserPermissions()
-            const projectAttributes = permissionsData.user.attributes
- 
-            const adminProjects = projectAttributes['project-admin'] || []
-            const contributorProjects = projectAttributes['project-contributor'] || []
-            const viewerProjects = projectAttributes['project-viewer'] || []
+            const pendingInvite = JSON.parse(pendingInviteStr)
+            const { token } = pendingInvite
             
-            const allProjects = [...new Set([...adminProjects, ...contributorProjects, ...viewerProjects])]
+            const { folioApi } = await import('@/utils/apiClient')
+            const data = await folioApi.acceptProjectInvite(token)
             
-            if (allProjects.length === 1) {
-              const singleProjectId = allProjects[0]
+            localStorage.removeItem('agari_pending_invite')
+            acceptedInviteProjectId = data.project_id
+            
+            try {
+              await authService.refreshAccessToken()
+              await authService.getUserPermissions()
+            } catch (refreshError) {
+              console.error('Failed to refresh permissions:', refreshError)
+              throw new Error('Could not refresh permissions after accepting invite')
+            }
+            
+            await queryClient.invalidateQueries({ queryKey: ['user-info'] })
+            await queryClient.invalidateQueries({ queryKey: ['projects'] })
+            await queryClient.invalidateQueries({ queryKey: ['organization'] })
+            
+            await Promise.all([
+              queryClient.refetchQueries({ queryKey: ['user-info'] }),
+              queryClient.refetchQueries({ queryKey: ['projects'] })
+            ])
+            
+            await new Promise(resolve => setTimeout(resolve, 500))
+            
+          } catch (inviteError) {
+            console.error('Failed to accept project invite:', inviteError)
+            localStorage.removeItem('agari_pending_invite')
+            acceptedInviteProjectId = null
+          }
+        }
+        
+        if (!hasCompletedOnboarding && !shouldSkipOnboarding) {
+          try {
+            const { user } = await authService.getUserPermissions()
+            if (user.user_id) {
+              const userResponse = await folioApi.getUser(user.user_id)
+              const userData = await userResponse.json()
               
-              if (adminProjects.includes(singleProjectId)) {
-                target = `/projects/${singleProjectId}/settings`
-              } else if (contributorProjects.includes(singleProjectId)) {
-                target = `/projects/${singleProjectId}/submissions`
-              } else if (viewerProjects.includes(singleProjectId)) {
-                target = `/projects/${singleProjectId}/isolates`
-              } else {
-                target = '/projects'
+              if (userData.name && userData.surname) {
+                localStorage.setItem('agari_onboarding_complete', 'true')
+                shouldSkipOnboarding = true
+                hasCompletedOnboarding = true
               }
+            }
+          } catch (error) {
+            console.warn('Failed to check user profile:', error)
+          }
+          
+          if (!hasCompletedOnboarding) {
+            if (acceptedInviteProjectId) {
+              localStorage.setItem('agari_redirect_after_onboarding', `/projects/${acceptedInviteProjectId}`)
+            }
+            target = '/create-account'
+          } else {
+            if (acceptedInviteProjectId) {
+              target = `/projects/${acceptedInviteProjectId}`
             } else {
               target = '/projects'
             }
-          } catch (error) {
-            console.warn('Failed to fetch permissions for redirect, defaulting to /projects:', error)
-            target = '/projects'
           }
         } else {
-          try {
-            const permissionsData = await authService.getUserPermissions()
-            const projectAttributes = permissionsData.user.attributes
-            
-            const adminProjects = projectAttributes['project-admin'] || []
-            const contributorProjects = projectAttributes['project-contributor'] || []
-            const viewerProjects = projectAttributes['project-viewer'] || []
-            const allProjects = [...new Set([...adminProjects, ...contributorProjects, ...viewerProjects])]
-            
-            if (allProjects.length === 1) {
-              const singleProjectId = allProjects[0]
-              localStorage.setItem('agari_invited_project_id', singleProjectId)
-              
-              if (adminProjects.includes(singleProjectId)) {
-                localStorage.setItem('agari_invited_project_role', 'project-admin')
-              } else if (contributorProjects.includes(singleProjectId)) {
-                localStorage.setItem('agari_invited_project_role', 'project-contributor')
-              } else if (viewerProjects.includes(singleProjectId)) {
-                localStorage.setItem('agari_invited_project_role', 'project-viewer')
-              }
-            }
-          } catch (error) {
-            console.warn('Failed to fetch permissions for storing project info:', error)
+          if (acceptedInviteProjectId) {
+            target = `/projects/${acceptedInviteProjectId}`
+          } else {
+            target = '/projects'
           }
-          
-          target = onboarding.progress.termsStarted ? '/create-account/terms' : '/create-account'
         }
         
         window.location.href = target
       } catch (error) {
-        console.error('Magic link callback error:', error)
-        setStatus('error')
-        setErrorMessage(
-          error instanceof Error 
-            ? error.message 
-            : 'Authentication failed. Please try logging in again.'
-        )
+
+        errorTimeoutRef.current = setTimeout(() => {
+          setStatus('error')
+          setErrorMessage(
+            error instanceof Error 
+              ? error.message 
+              : 'Authentication failed. Please try logging in again.'
+          )
+        }, 1000)
       }
     }
     handleCallback()
-  }, [])
+    return () => {
+      if (errorTimeoutRef.current) {
+        clearTimeout(errorTimeoutRef.current)
+      }
+    }
+  }, [queryClient])
 
-  if (status === 'idle') {
-    return null
+  if (status === 'idle' || status === 'processing') {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />
+    )
   }
 
   if (status === 'error') {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50">
-        <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8 m-4">
+        <div className="max-w-md w-full bg-white dark:bg-gray-900 rounded-lg shadow-lg p-8 m-4">
           <div className="text-center">
-            <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
+            <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 dark:bg-red-900/20 mb-4">
               <svg 
-                className="h-6 w-6 text-red-600" 
+                className="h-6 w-6 text-red-600 dark:text-red-400" 
                 fill="none" 
                 stroke="currentColor" 
                 viewBox="0 0 24 24"
@@ -158,10 +201,10 @@ export function MagicLinkCallback() {
                 />
               </svg>
             </div>
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-50 mb-2">
               Authentication Failed
             </h2>
-            <p className="text-gray-600 mb-6">
+            <p className="text-gray-600 dark:text-gray-400 mb-6">
               {errorMessage}
             </p>
             <button
@@ -169,7 +212,7 @@ export function MagicLinkCallback() {
                 window.history.replaceState({}, document.title, window.location.pathname)
                 window.location.reload()
               }}
-              className="w-full bg-green-800 hover:bg-green-800/90 text-white font-medium py-2 px-4 rounded-md"
+              className="w-full bg-green-800 hover:bg-green-900 text-white font-medium py-2 px-4 rounded-md transition-colors"
             >
               Try Again
             </button>
@@ -179,12 +222,5 @@ export function MagicLinkCallback() {
     )
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50">
-      <div className="bg-white rounded-lg shadow-lg p-8 text-center space-y-4">
-        <Spinner size="lg" />
-        <p className="text-sm text-gray-600">{infoMessage}</p>
-      </div>
-    </div>
-  )
+  return null
 }

@@ -13,6 +13,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as AcceptInviteProjectRouteImport } from './routes/accept-invite-project'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
@@ -47,6 +48,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AcceptInviteProjectRoute = AcceptInviteProjectRouteImport.update({
+  id: '/accept-invite-project',
+  path: '/accept-invite-project',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -142,6 +148,7 @@ const ProjectsIdSubmissionSubmissionIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/accept-invite-project': typeof AcceptInviteProjectRoute
   '/profile': typeof ProfileRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/accept-invite-project': typeof AcceptInviteProjectRoute
   '/profile': typeof ProfileRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
@@ -185,6 +193,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/accept-invite-project': typeof AcceptInviteProjectRoute
   '/profile': typeof ProfileRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
@@ -210,6 +219,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/accept-invite-project'
     | '/profile'
     | '/welcome'
     | '/create-account/terms'
@@ -232,6 +242,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/accept-invite-project'
     | '/profile'
     | '/welcome'
     | '/create-account/terms'
@@ -252,6 +263,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/accept-invite-project'
     | '/profile'
     | '/welcome'
     | '/create-account/terms'
@@ -276,6 +288,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AcceptInviteProjectRoute: typeof AcceptInviteProjectRoute
   ProfileRoute: typeof ProfileRoute
   WelcomeRoute: typeof WelcomeRoute
   CreateAccountTermsRoute: typeof CreateAccountTermsRoute
@@ -307,6 +320,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/accept-invite-project': {
+      id: '/accept-invite-project'
+      path: '/accept-invite-project'
+      fullPath: '/accept-invite-project'
+      preLoaderRoute: typeof AcceptInviteProjectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -484,6 +504,7 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AcceptInviteProjectRoute: AcceptInviteProjectRoute,
   ProfileRoute: ProfileRoute,
   WelcomeRoute: WelcomeRoute,
   CreateAccountTermsRoute: CreateAccountTermsRoute,

@@ -25,6 +25,18 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   let token = authService.getToken();
   if (!token) throw new Error('No authentication token available');
   
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    const now = Math.floor(Date.now() / 1000);
+    const expiresAt = payload.exp;
+    
+    if (now >= expiresAt - 30) {
+      token = await authService.refreshAccessToken();
+    }
+  } catch (tokenCheckError) {
+    console.warn('Failed to check token expiry:', tokenCheckError);
+  }
+  
   const existingHeaders = (options.headers as Record<string, string>) || {};
   
   const hasExplicitContentType = Object.keys(existingHeaders).some(
@@ -40,8 +52,17 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     headers['Content-Type'] = 'application/json';
   }
   
+  const fetchWithTimeout = (url: string, options: RequestInit, timeout = 5000) => {
+    return Promise.race([
+      fetch(url, options),
+      new Promise<Response>((_, reject) =>
+        setTimeout(() => reject(new Error('Request timeout')), timeout)
+      )
+    ]);
+  };
+  
   try {
-    let response = await fetch(url, { ...options, headers });
+    let response = await fetchWithTimeout(url, { ...options, headers });
     
     if (response.status === 401) {
       
@@ -49,19 +70,14 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
         token = await authService.refreshAccessToken();
         
         headers.Authorization = `Bearer ${token}`;
-        response = await fetch(url, { ...options, headers });
+        response = await fetchWithTimeout(url, { ...options, headers });
         
         if (response.status === 401) {
           throw new Error('Authentication failed after token refresh. Please login again.');
         }
       } catch (refreshError) {
         console.error('Token refresh failed:', refreshError);
-        
         authService.logout();
-        if (typeof window !== 'undefined') {
-          window.location.href = '/login';
-        }
-        
         throw new Error('Session expired. Please login again.');
       }
     }
@@ -204,9 +220,26 @@ export const folioApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  
-  listProjects: () => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`),
+
+  listProjects: (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    organisation_id?: string;
+    pathogen_id?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.page) queryParams.append('page', params.page.toString());
+    if (params?.limit) queryParams.append('limit', params.limit.toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.organisation_id) queryParams.append('organisation_id', params.organisation_id);
+    if (params?.pathogen_id) queryParams.append('pathogen_id', params.pathogen_id);
+    
+    const queryString = queryParams.toString();
+    return makeAuthenticatedRequest(
+      `${API_ENDPOINTS.FOLIO}/projects/${queryString ? `?${queryString}` : ''}`
+    );
+  },
   
   getProject: (projectId: string) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`),
@@ -227,7 +260,7 @@ export const folioApi = {
       method: 'POST',
     }),
   
-addUserToProject: (projectId: string, data: { user_id: string; role: string }) =>
+addUserToProject: (projectId: string, data: { user_id: string; role: string; redirect_uri?: string; send_email?: boolean }) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
     method: 'POST',
     body: JSON.stringify(data),
@@ -236,6 +269,9 @@ addUserToProject: (projectId: string, data: { user_id: string; role: string }) =
 listProjectUsers: (projectId: string) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
 
+listProjectInvitations: (projectId: string) =>
+  makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations`),
+
 listAllUsers: () =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`),
 
@@ -243,6 +279,22 @@ removeUserFromProject: (projectId: string, userId: string) =>
   makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
     method: 'DELETE',
   }),
+
+acceptProjectInvite: async (token: string) => {
+  const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/project/${token}/accept`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ message: 'Failed to accept invite' }));
+    throw new Error(error.message || `Failed to accept project invite: ${response.status}`);
+  }
+
+  return response.json();
+},
 
   // Pathogens
   listPathogens: async () => {
@@ -312,6 +364,17 @@ removeUserFromProject: (projectId: string, userId: string) =>
     }),
 
   // Users
+
+  createUser: (data: {
+    email: string;
+    redirect_uri: string;
+    send_email: boolean;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   getUserInfo: () =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/whoami`, {
       method: 'GET',
@@ -323,6 +386,7 @@ removeUserFromProject: (projectId: string, userId: string) =>
     title?: string;
     bio?: string;
     email?: string;
+    accepted_terms?: boolean;
   }) => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
       method: 'PUT',

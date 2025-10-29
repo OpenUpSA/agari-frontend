@@ -7,8 +7,8 @@ import { SettingsAccessDeniedScreen } from '@/components/screens/settings/Settin
 function SettingsLayout() {
   const { currentUser } = useUser()
   const canAccess =
-    currentUser.role === 'Owner' ||
-    (currentUser.role === 'Admin' && currentUser.roleType === 'all_projects')
+    currentUser?.role === 'Owner' ||
+    currentUser?.role === 'Organisation Admin'
 
   if (!canAccess) {
     return <SettingsAccessDeniedScreen />

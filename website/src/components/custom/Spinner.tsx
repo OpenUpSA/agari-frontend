@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { cn } from "@/utils/utils";
 
-type SpinnerSize = "sm" | "md" | "lg";
+type SpinnerSize = "sm" | "md" | "lg" | "xl";
 type SpinnerColor = "primary" | "secondary" | "white" | "black";
 
 interface SpinnerProps extends React.SVGProps<SVGSVGElement> {
@@ -14,6 +14,7 @@ const sizeMap = {
   sm: "h-4 w-4",
   md: "h-6 w-6", 
   lg: "h-8 w-8",
+  xl: "h-12 w-12",
 };
 
 const colorMap = {
@@ -51,5 +52,39 @@ export const Spinner: React.FC<SpinnerProps> = ({
     >
       <path d="M21 12a9 9 0 1 1-6.219-8.56" />
     </svg>
+  );
+};
+
+interface LoadingStateProps {
+  message?: string;
+  size?: SpinnerSize;
+  color?: SpinnerColor;
+}
+
+export const LoadingState: React.FC<LoadingStateProps> = ({ 
+  message = 'Loading...', 
+  size = 'lg',
+  color = 'primary'
+}) => {
+  return (
+    <div className="flex items-center justify-center min-h-[400px]">
+      <div className="text-center">
+        <Spinner size={size} color={color} />
+        <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">{message}</p>
+      </div>
+    </div>
+  );
+};
+
+export const FullScreenLoader: React.FC<{ message?: string }> = ({ 
+  message = 'Loading...' 
+}) => {
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+      <div className="text-center">
+        <Spinner size="xl" color="primary" />
+        <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">{message}</p>
+      </div>
+    </div>
   );
 };

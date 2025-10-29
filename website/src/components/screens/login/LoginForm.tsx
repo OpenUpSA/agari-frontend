@@ -65,14 +65,14 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
   const isValid = username.trim().length > 0;
 
   return (
-    <div className="mt-8">
+    <div className="space-y-4">
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="relative">
           <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
           <Input
             type="email"
             placeholder="Email"
-            className="pl-10 h-12 bg-gray-50 border-gray-200"
+            className="pl-10 h-10 bg-white border-gray-300"
             value={username}
             onChange={(e) => {
               setUsername(e.target.value);
@@ -92,7 +92,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
 
         <Button 
           type="submit"
-          className="w-full h-10 bg-green-800 hover:bg-green-800/90 text-gray-50 font-medium"
+          className="w-full h-10 bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50 font-medium"
           disabled={!isValid || mutation.isPending}
         >
           {mutation.isPending ? "Sending link..." : "Continue"}

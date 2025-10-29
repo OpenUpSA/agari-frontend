@@ -73,30 +73,43 @@ export function NewUploadDialog({
   const [error, setError] = React.useState<string | null>(null)
   const [validationErrors, setValidationErrors] = React.useState<Array<{ field: string; message: string }>>([])
   const [titleError, setTitleError] = React.useState<string | null>(null)
-  const [fileError, setFileError] = React.useState<string | null>(null) 
+  const [fileError, setFileError] = React.useState<string | null>(null)
 
-  const getTemplateForPathogenId = (id: string | undefined) => {
-    if (!id) return null
+  const getTemplateForPathogenName = (name: string | undefined) => {
+    if (!name) return null
     
-    const pathogenTemplateMap: Record<string, string> = {
+    const pathogenTemplateMap: Record<string, string | string[]> = {
       'cholera': 'cholera',
       'mpox': 'mpox',
       'klebsiella': 'klebsiella_pneumoniae',
       'klebsiella_pneumoniae': 'klebsiella_pneumoniae',
+      'klebsiella pneumoniae': 'klebsiella_pneumoniae',
+      'covid-19': 'SARS-CoV-2_template_2',
+      'covid19': 'SARS-CoV-2_template_2',
+      'sars-cov-2': 'SARS-CoV-2_template_2',
+      'malaria': ['malaria_human_template', 'malaria_vector_template'],
     }
     
-    const templateName = pathogenTemplateMap[id.toLowerCase()]
+    const templateName = pathogenTemplateMap[name.toLowerCase()]
     if (!templateName) return null
     
-    return {
+    // Handle multiple templates (malaria)
+    if (Array.isArray(templateName)) {
+      return templateName.map(t => ({
+        url: `/templates/${t}.xlsx`,
+        filename: `${t}.xlsx`
+      }))
+    }
+    
+    return [{
       url: `/templates/${templateName}_metadata_template.xlsx`,
       filename: `${templateName}_metadata_template.xlsx`
-    }
+    }]
   }
   
-  const template = getTemplateForPathogenId(pathogenId)
-  const templateUrl = template?.url
-  const templateFilename = template?.filename || 'metadata_template.xlsx'
+  const templates = getTemplateForPathogenName(pathogenId)
+  const templateUrl = templates?.[0]?.url
+  const templateFilename = templates?.[0]?.filename || 'metadata_template.xlsx'
 
   const hasTsvFile = React.useMemo(() => {
     if (!files) return false
@@ -434,13 +447,15 @@ export function NewUploadDialog({
                     size="sm" 
                     disabled={!templateUrl}
                     onClick={() => {
-                      if (templateUrl) {
-                        const link = document.createElement('a')
-                        link.href = templateUrl
-                        link.download = templateFilename
-                        document.body.appendChild(link)
-                        link.click()
-                        document.body.removeChild(link)
+                      if (templates) {
+                        templates.forEach(template => {
+                          const link = document.createElement('a')
+                          link.href = template.url
+                          link.download = template.filename
+                          document.body.appendChild(link)
+                          link.click()
+                          document.body.removeChild(link)
+                        })
                       }
                     }}
                   >
@@ -615,7 +630,6 @@ export function NewUploadDialog({
                 </p>
                 <div className="w-full max-w-sm space-y-2">
                   <Progress value={progress} className="h-2" />
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{progressStep}</p>
                 </div>
               </div>
             )}
@@ -625,4 +639,3 @@ export function NewUploadDialog({
     </DialogShell>
   )
 }
-

@@ -81,7 +81,7 @@ class AnalysisService {
     }
   }
 
-  private getSchemaForPathogenName(pathogenName?: string): { name: string; version: number } {
+  private getSchemaForPathogenName(pathogenName?: string, malariaSchemaType?: 'human' | 'vector'): { name: string; version: number } {
     if (!pathogenName) {
       throw new Error('Pathogen name is required to determine schema')
     }
@@ -89,15 +89,24 @@ class AnalysisService {
     const normalizedName = pathogenName.toLowerCase().trim()
     
     if (normalizedName.includes('mpox') || normalizedName.includes('monkeypox')) {
-      return { name: 'mpox_schema', version: 2 }
+      return { name: 'mpox_schema', version: 3 }
     }
     
     if (normalizedName.includes('cholera') || normalizedName.includes('vibrio cholerae')) {
-      return { name: 'cholera_schema', version: 2 }
+      return { name: 'cholera_schema', version: 3 }
     }
     
     if (normalizedName.includes('klebsiella')) {
-      return { name: 'klebsiella_schema', version: 2 }
+      return { name: 'klebsiella_schema', version: 3 }
+    }
+  
+    if (normalizedName.includes('covid') || normalizedName.includes('sars-cov-2')) {
+      return { name: 'sars_cov_schema', version: 3 }
+    }
+  
+    if (normalizedName.includes('malaria') || normalizedName.includes('plasmodium')) {
+      const schemaType = malariaSchemaType || 'human';
+      return { name: `malaria_${schemaType}_schema`, version: 3 }
     }
 
     throw new Error(`No schema found for pathogen: ${pathogenName}. Please ensure a schema exists for this pathogen.`)
@@ -246,9 +255,10 @@ class AnalysisService {
     files: FileList;
     technology: string;
     genomicFormat: 'single' | 'multi';
+    malariaSchemaType?: 'human' | 'vector';
     skipPublish?: boolean;
     onProgress?: (progress: number, step: string) => void;
-  }) {
+  }){
     const { onProgress } = data;
     onProgress?.(5, 'Finding or creating study...');
     
@@ -309,7 +319,7 @@ class AnalysisService {
     const pathogenData = await this.getPathogenData(project.info?.pathogenId);
     const pathogenName = pathogenData?.name;
     
-    const schemaInfo = this.getSchemaForPathogenName(pathogenName);
+    const schemaInfo = this.getSchemaForPathogenName(pathogenName, data.malariaSchemaType);
 
     const analysisPayload: any = {
       studyId: data.studyId,

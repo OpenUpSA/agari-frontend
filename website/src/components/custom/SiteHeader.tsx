@@ -35,7 +35,9 @@ export function SiteHeader() {
     setIsProjectsRoute(pathname === '/projects')
   }, [pathname])
 
-  const canSeeSettings = currentUser?.role === 'Owner' || (currentUser?.role === 'Admin' && currentUser?.roleType === 'all_projects')
+  const canSeeSettings = 
+  currentUser?.role === 'Owner' || 
+  currentUser?.role === 'Organisation Admin'
 
   React.useEffect(() => {
     const onResize = () => {
@@ -63,7 +65,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900">
-      <div className="container mx-auto">
+      <div className="max-w-[1440px] mx-auto px-6">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-center gap-6">
           <Link to="/pathogen/cholera" aria-label="Homepage">

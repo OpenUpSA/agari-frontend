@@ -123,6 +123,7 @@ class AuthService {
         'project-viewer'?: string[];
         'study-contributor'?: string[];
       };
+      accepted_terms?: boolean;
     };
     permissions: {
       manage_project_users: string[];
@@ -201,6 +202,55 @@ class AuthService {
     }
 
     return await response.json();
+  }
+
+  async acceptTerms(): Promise<void> {
+    const token = this.getToken();
+    if (!token) throw new Error('No token available');
+    
+    try {
+      const userInfoResponse = await fetch(`${serviceUrls.folio}/info/whoami`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      
+      if (!userInfoResponse.ok) {
+        throw new Error('Failed to get user info');
+      }
+      
+      const userInfo = await userInfoResponse.json();
+      
+      const getUserResponse = await fetch(`${serviceUrls.folio}/users/${userInfo.user_id}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      
+      if (!getUserResponse.ok) {
+        throw new Error('Failed to get user data');
+      }
+      
+      const userData = await getUserResponse.json();
+
+      const response = await fetch(`${serviceUrls.folio}/users/${userInfo.user_id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          ...userData,
+          accepted_terms: true
+        })
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Unknown error');
+        console.error('Accept terms response:', response.status, errorText);
+        throw new Error(`Failed to save terms acceptance: ${response.status} - ${errorText}`);
+      }
+      
+    } catch (error) {
+      console.error('Accept terms error:', error);
+      throw error;
+    }
   }
 
   async inviteUserWithRole(
@@ -393,6 +443,52 @@ class AuthService {
     return this.safeGetItem(this.tokenKey);
   }
 
+  storeAccessToken(accessToken: string): void {
+    this.safeSetItem(this.tokenKey, accessToken);
+    const expiryTime = Date.now() + (3600 * 1000);
+    this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
+  }
+
+  async refreshAccessToken(): Promise<string> {
+    const refreshToken = this.safeGetItem(this.refreshTokenKey);
+    if (!refreshToken) {
+      throw new Error('No refresh token available');
+    }
+
+    const url = `${this.keycloakConfig.baseUrl}/token`;
+    
+    const formData = new URLSearchParams({
+      client_id: this.keycloakConfig.clientId,
+      client_secret: this.keycloakConfig.clientSecret,
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken
+    });
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Accept': 'application/json'
+        },
+        body: formData
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const error = data as KeycloakErrorResponse;
+        throw new Error(error.error_description || 'Token refresh failed');
+      }
+
+      this.setToken(data);
+      return data.access_token;
+    } catch (error) {
+      this.clearToken();
+      throw error;
+    }
+  }
+
   isAuthenticated(): boolean {
     const token = this.getToken();
     return !!token;
@@ -417,19 +513,14 @@ class AuthService {
   debugToken(): void {
     const token = this.getToken();
     if (token) {
-      console.log('Token length:', token.length);
-      console.log('Token preview:', token.substring(0, 50) + '...');
-      console.log('Token parts (should be 3):', token.split('.').length);
       
       // Check if it's a valid JWT structure
       try {
         const header = JSON.parse(atob(token.split('.')[0]));
-        console.log('JWT header:', header);
       } catch (e) {
         console.error('Invalid JWT header:', e);
       }
     } else {
-      console.log('No token found');
     }
   }
 }
