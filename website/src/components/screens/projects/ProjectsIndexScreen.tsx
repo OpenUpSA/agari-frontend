@@ -13,7 +13,6 @@ import { toast } from 'sonner'
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { usePermissions } from '@/hooks/usePermissions'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Spinner, FullScreenLoader } from '@/components/custom/Spinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -120,11 +119,11 @@ const fetchProjects = async (params: {
       name: project.name,
       pathogen: project.pathogen || 'Unknown',
       description: project.description,
-      organization: project.organization || 'Unknown',
+      organization: project.organisation_id || project.organization || 'Unknown',
       privacy: mapPrivacy(project.privacy),
       status: project.status || 'active',
       owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
-      createdAt: project.createdAt
+      createdAt: project.created_at || project.createdAt
     })),
     pagination
   };
@@ -133,10 +132,13 @@ const fetchProjects = async (params: {
 const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-private' => {
   if (!privacy) return 'Public';
   
-  switch (privacy.toLowerCase()) {
+  const normalized = privacy.toLowerCase();
+  
+  switch (normalized) {
     case 'private':
       return 'Private';
     case 'semi-private':
+    case 'semiprivate':
       return 'Semi-private';
     case 'public':
     default:
@@ -271,20 +273,14 @@ export function ProjectsIndexScreen() {
     staleTime: 10 * 60 * 1000,
   })
 
-  const { data: pathogenIds } = useQuery({
+  const { data: pathogensData } = useQuery({
     queryKey: ['pathogens'],
-    queryFn: async () => {
-      const pathogens = await folioApi.listPathogens()
-      const pathogenArray = Array.isArray(pathogens) ? pathogens : pathogens.pathogens || []
-      const map = new Map<string, string>()
-      pathogenArray.forEach((p: any) => {
-        map.set(p.name, p.id)
-      })
-      return map
-    },
-    staleTime: 0,
+    queryFn: () => folioApi.listPathogens(),
+    staleTime: 5 * 60 * 1000,
     refetchOnMount: 'always',
   })
+
+  const pathogens = Array.isArray(pathogensData) ? pathogensData : (pathogensData?.pathogens || [])
 
   const allProjects = projectsData?.projects || []
 
@@ -300,7 +296,6 @@ export function ProjectsIndexScreen() {
       })
     },
     onSuccess: async (projectResponse) => {
-      queryClient.invalidateQueries({ queryKey: ['projects'] })
       setIsCreateDialogOpen(false)
       
       toast(
@@ -341,6 +336,15 @@ export function ProjectsIndexScreen() {
       if (!assignedProjectIds.has(project.id)) return false
     } else if (activeTab === 'my-org') {
       if (orgData && project.organization !== orgData.name) return false
+    } else if (activeTab === 'all') {
+      const assignedProjectIds = getAssignedProjectIds(userInfo?.attributes)
+      const isAssignedToUser = assignedProjectIds.has(project.id)
+      const isFromUserOrg = orgData && project.organization === orgData.name
+      const isPublic = project.privacy === 'Public'
+      
+      if (!isPublic && !isFromUserOrg && !isAssignedToUser) {
+        return false
+      }
     }
 
     if (searchQuery.trim()) {
@@ -358,7 +362,7 @@ export function ProjectsIndexScreen() {
     return true
   })
  
-  const availablePathogens = pathogenIds ? Array.from(pathogenIds.keys()).sort() : []
+  const availablePathogens = pathogens.map((p: any) => p.name).filter(Boolean).sort()
 
   const pinnedProjectsList = filteredProjects
     .filter(p => pinnedProjects.has(p.id))
@@ -575,7 +579,7 @@ export function ProjectsIndexScreen() {
                     All Pathogens
                   </span>
                 </DropdownMenuItem>
-                {availablePathogens.map((pathogen) => (
+                {availablePathogens.map((pathogen: string) => (
                   <DropdownMenuItem 
                     key={pathogen} 
                     onClick={() => setSelectedPathogen(pathogen)}

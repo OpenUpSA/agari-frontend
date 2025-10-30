@@ -140,6 +140,8 @@ export function NewUploadDialog({
     setUploading(false)
     setError(null)
     setValidationErrors([])
+    setTitleError(null)
+    setFileError(null)
   }
 
   React.useEffect(() => {
@@ -159,12 +161,28 @@ export function NewUploadDialog({
   const handleBack = () => setCurrentStep(1)
 
   const handleSubmit = async () => {
+    if (!title.trim()) {
+      setTitleError('Title is required')
+      return
+    }
+
+    if (!hasTsvFile) {
+      setFileError('At least one TSV file is required')
+      return
+    }
+
+    if (!hasFastaFiles) {
+      setFileError('At least one FASTA file (.fasta or .fa) is required')
+      return
+    }
     
     setCurrentStep('uploading')
     setUploading(true)
     setProgress(0)
     setError(null)
     setValidationErrors([])
+    setTitleError(null)
+    setFileError(null)
   
     try {
       const result = await analysisService.submitAnalysisMetadata({
@@ -215,13 +233,13 @@ export function NewUploadDialog({
         console.error('Validation errors:', error.fieldErrors)
         setValidationErrors(error.fieldErrors)
       } else {
-        const errorMessage = error instanceof Error ? error.message : 'Upload failed'
         console.error('Upload error:', error)
-        setError(errorMessage)
+        
+        const userFriendlyError = 'There was an error with your submission. Please try again later.'
         
         onSubmit?.({
           files,
-          error: errorMessage,
+          error: userFriendlyError,
         })
       }
       
@@ -261,6 +279,7 @@ export function NewUploadDialog({
     newFiles.forEach(file => dt.items.add(file))
     setFiles(dt.files)
     setFileError(null)
+    setValidationErrors([])
   }
 
   return (
@@ -293,7 +312,7 @@ export function NewUploadDialog({
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={submitting || uploading || !title.trim() || !hasTsvFile || !hasFastaFiles || !genomicFormat}
+                  disabled={submitting || uploading}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
@@ -388,23 +407,6 @@ export function NewUploadDialog({
 
             {currentStep === 2 && (
               <div className="space-y-6 pt-6">
-                {error && (
-                  <div className="bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md p-4">
-                    <div className="flex items-start justify-between mb-2">
-                      <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                        {error.includes('already been uploaded') || error.includes('Duplicate') ? 'Duplicate Files' : 'Upload Error'}
-                      </h4>
-                      <button
-                        onClick={() => setError(null)}
-                        className="text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <p className="text-sm text-gray-700 dark:text-gray-300">{error}</p>
-                  </div>
-                )}
-                
                 <div className="space-y-2">
                   <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70" htmlFor="submission-title">
                     Title
@@ -551,6 +553,7 @@ export function NewUploadDialog({
                                     newFiles.forEach(f => dt.items.add(f))
                                     setFiles(dt.files.length > 0 ? dt.files : null)
                                     setFileError(null)
+                                    setValidationErrors([])
                                   }}
                                   disabled={submitting}
                                   className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"
@@ -592,6 +595,7 @@ export function NewUploadDialog({
                                     const dt = new DataTransfer()
                                     newFiles.forEach(f => dt.items.add(f))
                                     setFiles(dt.files.length > 0 ? dt.files : null)
+                                    setValidationErrors([])
                                   }}
                                   disabled={submitting}
                                   className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"

@@ -51,37 +51,95 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   if (!hasExplicitContentType && !(options.body instanceof FormData) && !(options.body instanceof URLSearchParams)) {
     headers['Content-Type'] = 'application/json';
   }
+
+  const isFinalizeEndpoint = url.includes('/upload/finalise') && options.method === 'POST';
+  const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
+  const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
+
+  let timeout = 5000;
+  let maxRetries = 1;
+  let retryDelay = 2000;
   
-  const fetchWithTimeout = (url: string, options: RequestInit, timeout = 5000) => {
+  if (isFinalizeEndpoint) {
+    timeout = 60000;
+    maxRetries = 3;
+    retryDelay = 5000;
+  } else if (isPartFinalizeEndpoint) {
+    timeout = 30000;
+    maxRetries = 3;
+    retryDelay = 3000;
+  } else if (isPublishEndpoint) {
+    timeout = 45000;
+    maxRetries = 2;
+    retryDelay = 3000;
+  }
+  
+  const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {
     return Promise.race([
       fetch(url, options),
       new Promise<Response>((_, reject) =>
-        setTimeout(() => reject(new Error('Request timeout')), timeout)
+        setTimeout(() => reject(new Error('Request timeout')), timeoutMs)
       )
     ]);
   };
-  
-  try {
-    let response = await fetchWithTimeout(url, { ...options, headers });
-    
-    if (response.status === 401) {
-      
+
+  const fetchWithRetry = async (url: string, options: RequestInit, timeoutMs = timeout, maxRetriesCount = maxRetries, retryDelayMs = retryDelay) => {
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= maxRetriesCount; attempt++) {
       try {
-        token = await authService.refreshAccessToken();
-        
-        headers.Authorization = `Bearer ${token}`;
-        response = await fetchWithTimeout(url, { ...options, headers });
-        
-        if (response.status === 401) {
-          throw new Error('Authentication failed after token refresh. Please login again.');
+        if (maxRetriesCount > 1) {
         }
-      } catch (refreshError) {
-        console.error('Token refresh failed:', refreshError);
-        authService.logout();
-        throw new Error('Session expired. Please login again.');
+        const response = await fetchWithTimeout(url, options, timeoutMs);
+
+        if (response.status === 401) {
+          try {
+            const newToken = await authService.refreshAccessToken();
+            (options.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
+            const retryResponse = await fetchWithTimeout(url, options, timeoutMs);
+            
+            if (retryResponse.status === 401) {
+              throw new Error('Authentication failed after token refresh. Please login again.');
+            }
+            
+            return retryResponse;
+          } catch (refreshError) {
+            authService.logout();
+            throw new Error('Session expired. Please login again.');
+          }
+        }
+        
+        return response;
+      } catch (error) {
+        lastError = error as Error;
+        
+        if (maxRetriesCount > 1) {
+          console.warn(`Request attempt ${attempt}/${maxRetriesCount} failed:`, {
+            url,
+            error: getErrorMessage(error),
+            attempt
+          });
+        }
+
+        if (error instanceof Error) {
+          if (error.message.includes('403') || 
+              error.message.includes('400') || error.message.includes('404')) {
+            throw error;
+          }
+        }
+
+        if (attempt < maxRetriesCount) {
+          const delay = retryDelayMs * attempt;
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
       }
     }
-    
+
+    throw lastError || new Error(`Max retries exceeded for ${url}`);
+  };
+  
+  try {
+    const response = await fetchWithRetry(url, { ...options, headers }, timeout, maxRetries, retryDelay);
     return response;
   } catch (error) {
     console.error('Request failed:', { 

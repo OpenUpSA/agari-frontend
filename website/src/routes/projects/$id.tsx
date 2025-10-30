@@ -85,7 +85,10 @@ function ProjectLayout() {
 
             {/* Tabs */}
             <div className="mb-6">
-              <ProjectTabs projectId={id} />
+              <ProjectTabs 
+                projectId={id} 
+                projectOrgId={project.organization}
+              />
             </div>
           </>
         )}

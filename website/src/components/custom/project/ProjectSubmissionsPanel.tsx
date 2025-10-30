@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { NewUploadDialog } from '@/components/custom/project/submissions/NewUploadDialog'
 import { Package, Plus, FileText, ChevronDown, Info, AlertCircle, CheckCircle } from 'lucide-react'
+import { toast } from 'sonner'
 
 export type SubmissionRow = {
   id: string
@@ -76,9 +77,15 @@ export function ProjectSubmissionsPanel({
   }) => {
     onUpload?.(payload as any)
     
+    if (payload.error) {
+      toast.error('Upload Failed', {
+        description: payload.error,
+      })
+      return
+    }
     setUploadDialogOpen(false)
     
-    if (payload.analysisId && !payload.error) {
+    if (payload.analysisId) {
       onRefresh?.()
     }
   }
@@ -99,7 +106,12 @@ export function ProjectSubmissionsPanel({
   const sortedRows = React.useMemo(() => {
     if (!rows.length) return rows
 
-    const sorted = [...rows].sort((a, b) => {
+    const filteredRows = rows.filter(row => 
+      row.status !== 'failed' && 
+      !(row.status === 'draft' && (row.fileCount || 0) === 0)
+    )
+
+    const sorted = [...filteredRows].sort((a, b) => {
       const dateA = new Date(a.createdAt).getTime()
       const dateB = new Date(b.createdAt).getTime()
 
