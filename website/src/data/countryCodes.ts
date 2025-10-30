@@ -102,6 +102,7 @@ export const countryCodes: { [key: string]: string } = {
   "Republic of the Congo": "cg",
   "Congo": "cg", // Alternative name
   "Democratic Republic of the Congo": "cd",
+  "Democratic Republic of Congo": "cd",
   "DR Congo": "cd", // Alternative name
   "DRC": "cd", // Alternative name
   "Sao Tome and Principe": "st",

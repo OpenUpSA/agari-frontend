@@ -78,7 +78,7 @@ export function NewUploadDialog({
   const getTemplateForPathogenName = (name: string | undefined) => {
     if (!name) return null
     
-    const pathogenTemplateMap: Record<string, string | string[]> = {
+    const pathogenTemplateMap: Record<string, string> = {
       'cholera': 'cholera',
       'mpox': 'mpox',
       'klebsiella': 'klebsiella_pneumoniae',
@@ -87,18 +87,24 @@ export function NewUploadDialog({
       'covid-19': 'SARS-CoV-2_template_2',
       'covid19': 'SARS-CoV-2_template_2',
       'sars-cov-2': 'SARS-CoV-2_template_2',
-      'malaria': ['malaria_human_template', 'malaria_vector_template'],
+      'malaria_human': 'malaria_human_template',
+      'malaria-human': 'malaria_human_template',
+      'malaria human': 'malaria_human_template',
+      'malaria - human': 'malaria_human_template',
+      'malaria_vector': 'malaria_vector_template',
+      'malaria-vector': 'malaria_vector_template',
+      'malaria vector': 'malaria_vector_template',
+      'malaria - vector': 'malaria_vector_template',
     }
     
     const templateName = pathogenTemplateMap[name.toLowerCase()]
     if (!templateName) return null
     
-    // Handle multiple templates (malaria)
-    if (Array.isArray(templateName)) {
-      return templateName.map(t => ({
-        url: `/templates/${t}.xlsx`,
-        filename: `${t}.xlsx`
-      }))
+    if (templateName === 'malaria_human_template' || templateName === 'malaria_vector_template' || templateName === 'SARS-CoV-2_template_2') {
+      return [{
+        url: `/templates/${templateName}.xlsx`,
+        filename: `${templateName}.xlsx`
+      }]
     }
     
     return [{
@@ -114,6 +120,14 @@ export function NewUploadDialog({
   const hasTsvFile = React.useMemo(() => {
     if (!files) return false
     return Array.from(files).some(file => file.name.toLowerCase().endsWith('.tsv'))
+    }, [files])
+
+    const hasFastaFiles = React.useMemo(() => {
+    if (!files) return false
+    return Array.from(files).some(file => {
+      const name = file.name.toLowerCase()
+      return name.endsWith('.fasta') || name.endsWith('.fa')
+    })
   }, [files])
 
   const reset = () => {
@@ -145,20 +159,18 @@ export function NewUploadDialog({
   const handleBack = () => setCurrentStep(1)
 
   const handleSubmit = async () => {
-    if (!files || files.length === 0 || !hasTsvFile || !genomicFormat || !title.trim()) {
-      return
-    }
-
+    
     setCurrentStep('uploading')
     setUploading(true)
     setProgress(0)
     setError(null)
-
+    setValidationErrors([])
+  
     try {
       const result = await analysisService.submitAnalysisMetadata({
         studyId: projectId,
         name: title.trim(),
-        files,
+        files: files!,
         technology: technology || 'Unknown',
         genomicFormat: genomicFormat as 'single' | 'multi',
         onProgress: (progressValue: number, step: string) => {
@@ -248,11 +260,7 @@ export function NewUploadDialog({
     currentFilesArray.forEach(file => dt.items.add(file))
     newFiles.forEach(file => dt.items.add(file))
     setFiles(dt.files)
-    
-    const hasTsv = Array.from(dt.files).some(f => f.name.toLowerCase().endsWith('.tsv'))
-    if (hasTsv) {
-      setFileError(null)
-    }
+    setFileError(null)
   }
 
   return (
@@ -284,29 +292,13 @@ export function NewUploadDialog({
                   Back
                 </Button>
                 <Button
-                  onClick={() => {
-                    let hasError = false
-                    
-                    if (!title.trim()) {
-                      setTitleError('Title is required.')
-                      hasError = true
-                    }
-                    
-                    if (!files || files.length === 0 || !hasTsvFile) {
-                      setFileError('A metadata TSV file is required.')
-                      hasError = true
-                    }
-                    
-                    if (!hasError) {
-                      handleSubmit()
-                    }
-                  }}
-                  disabled={submitting || uploading}
+                  onClick={handleSubmit}
+                  disabled={submitting || uploading || !title.trim() || !hasTsvFile || !hasFastaFiles || !genomicFormat}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
                   {submitButtonText}
-                </Button>
+              </Button>
               </>
             )}
           </>
@@ -447,15 +439,14 @@ export function NewUploadDialog({
                     size="sm" 
                     disabled={!templateUrl}
                     onClick={() => {
-                      if (templates) {
-                        templates.forEach(template => {
-                          const link = document.createElement('a')
-                          link.href = template.url
-                          link.download = template.filename
-                          document.body.appendChild(link)
-                          link.click()
-                          document.body.removeChild(link)
-                        })
+                      if (templates && templates[0]) {
+                        const template = templates[0]
+                        const link = document.createElement('a')
+                        link.href = template.url
+                        link.download = template.filename
+                        document.body.appendChild(link)
+                        link.click()
+                        document.body.removeChild(link)
                       }
                     }}
                   >

@@ -20,43 +20,39 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
             const analyses = await projectService.getStudyAnalyses(study.study_id)
             
             for (const analysis of analyses) {
-              if (analysis.analysisState === 'PUBLISHED') {
-                if (analysis.samples && Array.isArray(analysis.samples) && analysis.samples.length > 0) {
-                  analysis.samples.forEach((sample: any, index: number) => {
-                    allCases.push({
-                      id: `${analysis.analysisId}-${sample.isolate_id || sample.submitterSampleId || index}`,
-                      isolateId: sample.isolate_id || sample.submitterSampleId || 'Unknown',
-                      studyId: analysis.study_id || sample.study_id || study.study_id,
-                      collectionDate: sample.sample_collection_date || '',
-                      country: (sample.geo_loc_name_country || 'Unknown').replace(/_/g, ' '),
-                      lineageName: sample.lineage_name || 'Unknown',
-                      subjectAge: sample.host_age || 0,
-                    })
-                  })
-                } else {
-                  allCases.push({
-                    id: `${analysis.analysisId}-${analysis.isolate_id || Date.now()}`,
-                    isolateId: analysis.isolate_id || 'Unknown',
-                    studyId: analysis.study_id || study.study_id,
-                    collectionDate: analysis.sample_collection_date || '',
-                    country: (analysis.geo_loc_name_country || 'Unknown').replace(/_/g, ' '),
-                    lineageName: analysis.lineage_name || 'Unknown',
-                    subjectAge: analysis.host_age || 0,
-                  })
-                }
+              if (analysis.analysisState !== 'PUBLISHED') {
+                continue
+              }
+              
+              if (analysis.samples && Array.isArray(analysis.samples) && analysis.samples.length > 0) {
+                analysis.samples.forEach((sample: any, index: number) => {
+                  const caseRow = {
+                    id: `${analysis.analysisId}-${sample.isolate_id || index}`,
+                    isolateId: sample.isolate_id || sample.specimen_collector_sample_id || 'Unknown',
+                    studyId: sample.studyId || analysis.studyId || analysis.study_id || study.study_id,
+                    collectionDate: sample.sample_collection_date || '',
+                    country: (sample.geo_loc_name_country || 'Unknown').replace(/_/g, ' '),
+                    lineageName: sample.lineage_clade_name || sample.lineage_name || sample.lineage || 'Unknown',
+                    subjectAge: sample.host_age || 0,
+                  }
+                  allCases.push(caseRow)
+                })
               }
             }
           } catch (error) {
+            console.error(`Error processing study ${study.study_id}:`, error)
             continue
           }
         }
         
         return allCases
       } catch (error) {
+        console.error('Error in query function:', error)
         return []
       }
     },
-    staleTime: 30000,
+    staleTime: 0,
+    refetchOnMount: 'always',
     retry: 2,
   })
 

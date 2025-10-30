@@ -6,6 +6,7 @@ import { Package, Plus, FileText, ChevronDown, Info, AlertCircle, CheckCircle } 
 
 export type SubmissionRow = {
   id: string
+  analysisId?: string
   name: string
   technology: string
   createdAt: string
@@ -13,6 +14,7 @@ export type SubmissionRow = {
   status: 'processing' | 'ready' | 'failed' | 'published' | 'draft'
   fileCount?: number
   totalFiles?: number
+  error?: string
 }
 
 type PolicyType = {

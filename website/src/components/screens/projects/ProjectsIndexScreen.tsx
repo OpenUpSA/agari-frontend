@@ -282,7 +282,8 @@ export function ProjectsIndexScreen() {
       })
       return map
     },
-    staleTime: 10 * 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 
   const allProjects = projectsData?.projects || []
@@ -357,7 +358,7 @@ export function ProjectsIndexScreen() {
     return true
   })
  
-  const availablePathogens = Array.from(new Set(allProjects.map((p: Project) => p.pathogen))).sort()
+  const availablePathogens = pathogenIds ? Array.from(pathogenIds.keys()).sort() : []
 
   const pinnedProjectsList = filteredProjects
     .filter(p => pinnedProjects.has(p.id))

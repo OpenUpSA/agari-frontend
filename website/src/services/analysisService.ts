@@ -10,16 +10,12 @@ export interface AnalysisFile {
   fileMd5sum: string;
 }
 
-interface FolioAnalysisResponse {
+interface SubmissionResponse {
+  submissionId?: string;
+  submission_id?: string;
   analysisId: string;
-  files: Array<{ fileId: string; fileName: string; objectId?: string }>;
-}
-
-interface FolioFileUploadResponse {
-  fileId: string;
-  uploadUrl: string;
-  uploadId?: string;
-  objectId?: string;
+  status?: string;
+  files?: Array<{ fileId: string; fileName: string; objectId?: string }>;
 }
 
 export class ValidationError extends Error {
@@ -207,48 +203,6 @@ class AnalysisService {
     });
   }
 
-  private async parseTSVFile(file: File): Promise<Record<string, any>[]> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const text = event.target?.result as string;
-          const lines = text.trim().split('\n');
-          
-          if (lines.length < 2) {
-            reject(new Error('TSV file must have at least a header row and one data row'));
-            return;
-          }
-          
-          const headers = lines[0].split('\t').map(h => h.trim());
-          
-          const records = [];
-          for (let i = 1; i < lines.length; i++) {
-            const values = lines[i].split('\t');
-            const record: Record<string, any> = {};
-            
-            headers.forEach((header, index) => {
-              const value = values[index]?.trim();
-              if (value && !isNaN(Number(value)) && header.toLowerCase().includes('age')) {
-                record[header] = Number(value);
-              } else {
-                record[header] = value || '';
-              }
-            });
-            
-            records.push(record);
-          }
-          
-          resolve(records);
-        } catch (err) {
-          reject(err);
-        }
-      };
-      reader.onerror = () => reject(new Error('Failed to read TSV file'));
-      reader.readAsText(file);
-    });
-  }
-
   async submitAnalysisMetadata(data: {
     studyId: string;
     name: string;
@@ -258,219 +212,301 @@ class AnalysisService {
     malariaSchemaType?: 'human' | 'vector';
     skipPublish?: boolean;
     onProgress?: (progress: number, step: string) => void;
-  }){
+  }) {
     const { onProgress } = data;
-    onProgress?.(5, 'Finding or creating study...');
     
-    const projectId = data.studyId;
-    const { projectService } = await import('@/services/projectService');
-    
-    const project = await projectService.getProject(projectId);
-    
-    const studies = await projectService.listStudiesForProject(projectId);
-    
-    let actualStudyId: string;
-    if (studies.length > 0) {
-      actualStudyId = studies[0].id;
-    } else {
-      const newStudy = await projectService.createStudyForProject(projectId, {
-        name: `Study for ${data.name}`,
-        description: `Study description for analysis: ${data.name}`
-      });
-      actualStudyId = newStudy.id;
-    }
-    
-    data.studyId = projectId;
+    try {
+      onProgress?.(5, 'Preparing submission...');
 
-    onProgress?.(15, 'Calculating checksums...');
-
-    const filesPayload: AnalysisFile[] = [];
-    let metadataRecords: Record<string, any>[] = [];
-
-    for (let i = 0; i < data.files.length; i++) {
-      const file = data.files[i];
-      const hash = await this.calculateMD5(file);
+      const projectId = data.studyId;
+      const { projectService } = await import('@/services/projectService');
+      const project = await projectService.getProject(projectId);
       
-      if (file.name.toLowerCase().endsWith('.tsv')) {
+      onProgress?.(10, 'Verifying project study...');
+      let studies = await projectService.listStudiesForProject(projectId);
+      
+      let actualStudyId: string;
+      
+      if (studies.length === 0) {;
+        
         try {
-          metadataRecords = await this.parseTSVFile(file);
+          const newStudy = await projectService.createStudyForProject(projectId, {
+            name: `${project.name} Study`,
+            description: `Study for project ${project.name}`
+          });
+          actualStudyId = newStudy.study_id;
         } catch (error) {
-          console.error('Failed to parse TSV:', error);
-          throw new Error(`Failed to parse TSV file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+          console.error('Failed to create study:', error);
+          throw new Error(`Failed to create study for project. Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        }
+      } else {
+        actualStudyId = studies[0].study_id;
+      }
+  
+      onProgress?.(15, 'Calculating checksums...');
+
+      const filesArray = Array.from(data.files);
+      const tsvFile = filesArray.find(f => f.name.toLowerCase().endsWith('.tsv'));
+      const fastaFiles = filesArray.filter(f => {
+        const name = f.name.toLowerCase();
+        return name.endsWith('.fasta') || name.endsWith('.fa');
+      });
+
+      if (!tsvFile) {
+        throw new Error('TSV file is required');
+      }
+
+      if (fastaFiles.length === 0) {
+        throw new Error('At least one FASTA file is required');
+      }
+
+      const fastaFilesWithMd5: Array<AnalysisFile> = [];
+      for (const file of fastaFiles) {
+        const hash = await this.calculateMD5(file);
+        fastaFilesWithMd5.push({
+          fileName: file.name,
+          fileType: this.determineFileType(file.name),
+          fileSize: file.size,
+          fileAccess: 'open',
+          dataType: 'Sequencing Reads',
+          fileMd5sum: hash,
+        });
+      }
+
+      onProgress?.(40, 'Creating submission...');
+
+      const pathogenData = await this.getPathogenData(project.info?.pathogenId);
+const pathogenName = pathogenData?.name;
+const schemaInfo = this.getSchemaForPathogenName(pathogenName, data.malariaSchemaType);
+
+const metadataObject = {
+  studyId: actualStudyId,
+  submissionName: data.name,
+  analysisType: {
+    name: schemaInfo.name,
+    version: schemaInfo.version
+  },
+  files: fastaFilesWithMd5
+};
+
+const formData = new FormData();
+formData.append('submissionName', data.name);
+formData.append('studyId', actualStudyId);
+formData.append('metadata', JSON.stringify(metadataObject));
+formData.append('file', tsvFile);
+
+      const submissionResponse = await folioApi.createSubmission(projectId, formData);
+
+      if (submissionResponse.status === 409) {
+        throw new Error(`This file has already been uploaded to this project. Duplicate files are not allowed.`);
+      }
+
+      if (!submissionResponse.ok) {
+        const errorText = await submissionResponse.text();
+        console.error('Submission failed with error text:', errorText);
+        
+        try {
+          const errorJson = JSON.parse(errorText);
+          
+          if (errorJson.errorId === 'schema.violation' && errorJson.message) {
+            const fieldErrors = this.parseSONGValidationErrors(errorJson);
+            
+            if (fieldErrors.length > 0) {
+              throw new ValidationError(
+                errorJson.message,
+                errorJson.errorId,
+                errorJson.httpStatusCode,
+                fieldErrors
+              );
+            }
+          }
+        } catch (error) {
+          if (error instanceof ValidationError) {
+            throw error;
+          }
+        }
+        
+        throw new Error(`Submission failed: ${submissionResponse.status} - ${errorText}`);
+      }
+
+      const responseText = await submissionResponse.text();
+
+      let submissionResult: any;
+      try {
+        submissionResult = JSON.parse(responseText);
+      } catch (error) {
+        console.error('Failed to parse submission response:', error);
+        throw new Error('Invalid response from server');
+      }
+
+      const submissionId = submissionResult.submissionId || submissionResult.submission_id;
+      const analysisId = submissionResult.analysisId;
+
+      if (!submissionId) {
+        console.error('Response missing submission ID:', submissionResult);
+        throw new Error('No submission ID received from server');
+      }
+
+      onProgress?.(50, 'Retrieving file information...');
+
+      let submissionDetails: any = null;
+      const maxRetries = 12;
+      const retryDelay = 2000;
+
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        
+        const detailsResponse = await folioApi.getSubmission(projectId, submissionId);
+        
+        if (detailsResponse.ok) {
+          submissionDetails = await detailsResponse.json();
+          
+          const filesArray = submissionDetails?.analysis?.files || submissionDetails?.files || [];
+          
+          if (filesArray.length > 0) {
+            
+            const allHaveObjectIds = filesArray.every((f: any) => 
+              f.objectId || f.object_id
+            );
+            
+            if (allHaveObjectIds) {
+              submissionDetails.files = filesArray.map((f: any) => ({
+                ...f,
+                objectId: f.objectId || f.object_id,
+                fileName: f.fileName || f.file_name,
+                fileId: f.fileId || f.file_id
+              }));
+              break;
+            } else {
+            }
+          } else {
+          }
+        } else {
+          const errorText = await detailsResponse.text();
+          console.error(`Attempt ${attempt}: FAILED - Could not fetch submission:`, detailsResponse.status, errorText);
+        }
+        
+        if (attempt < maxRetries) {
+          await new Promise(resolve => setTimeout(resolve, retryDelay));
         }
       }
       
-      filesPayload.push({
-        fileName: file.name,
-        fileType: this.determineFileType(file.name),
-        fileSize: file.size,
-        fileAccess: 'open',
-        dataType: 'Sequencing Reads',
-        fileMd5sum: hash,
-      });
-    }
+      if (!submissionDetails?.files?.length) {
+        console.error('Final submission details:', submissionDetails);
+        throw new Error(`Could not retrieve file information after ${maxRetries} attempts. The submission was created but files cannot be uploaded.`);
+      }
 
-    if (filesPayload.some(f => f.fileType === 'TSV') && metadataRecords.length === 0) {
-      throw new Error('TSV file was uploaded but contained no data rows');
-    }
+      const filesWithoutObjectIds = submissionDetails.files.filter((file: any) => 
+        !file.objectId && !file.object_id
+      );
 
-    onProgress?.(40, 'Submitting metadata...');
+      if (filesWithoutObjectIds.length > 0) {
+        console.error('Files without objectIds:', filesWithoutObjectIds);
+        throw new Error(`Files are missing objectIds needed for upload: ${filesWithoutObjectIds.map((f: any) => f.fileName || f.file_name).join(', ')}`);
+      }
 
-    const pathogenData = await this.getPathogenData(project.info?.pathogenId);
-    const pathogenName = pathogenData?.name;
-    
-    const schemaInfo = this.getSchemaForPathogenName(pathogenName, data.malariaSchemaType);
+      onProgress?.(60, 'Uploading FASTA files...');
 
-    const analysisPayload: any = {
-      studyId: data.studyId,
-      analysisType: {
-        name: schemaInfo.name,
-        version: schemaInfo.version
-      },
-      samples: [],
-      files: filesPayload,
-      experiment: { libraryStrategy: 'WGS', pairedEnd: false, aligned: false },
-      info: { 
-        submittedBy: data.name || 'web-upload', 
-        technology: data.technology, 
-        genomicFormat: data.genomicFormat,
-        pathogenId: project.info?.pathogenId,
-        expectedOrganism: pathogenData?.scientific_name
-      },
-    };
+      for (let i = 0; i < fastaFiles.length; i++) {
+        const file = fastaFiles[i];
+        const fileInfo = submissionDetails.files.find((f: any) => f.fileName === file.name);
+        
+        if (!fileInfo?.objectId) {
+          throw new Error(`No objectId found for file ${file.name}`);
+        }
+        
+        const progress = 60 + (i / fastaFiles.length) * 35;
+        onProgress?.(progress, `Uploading ${file.name}...`);
+        
+        const fileMd5 = fastaFilesWithMd5.find(f => f.fileName === file.name)?.fileMd5sum;
+        if (!fileMd5) {
+          throw new Error(`MD5 not found for file ${file.name}`);
+        }
 
-    if (metadataRecords.length > 0) {
-      analysisPayload.samples = metadataRecords.map((tsvData, index) => {
-        const sample: any = {
-          submitterSampleId: tsvData.isolate_id || tsvData.specimen_collector_sample_id || `sample_${index + 1}`,
-          sampleType: 'DNA'
-        };
-    
-        Object.keys(tsvData).forEach(field => {
-          if (tsvData[field] !== undefined && tsvData[field] !== '') {
-            sample[field] = tsvData[field];
+        const initResponse = await folioApi.initSubmissionUpload(projectId, submissionId, {
+          object_id: fileInfo.objectId,
+          overwrite: true,
+          fileSize: file.size,
+          md5: fileMd5
+        });
+        
+        if (!initResponse.ok) {
+          const errorText = await initResponse.text();
+          throw new Error(`Failed to initialize upload for ${file.name}: ${initResponse.status} - ${errorText}`);
+        }
+        
+        const initData = await initResponse.json();
+        const uploadUrl = initData.parts?.[0]?.url || initData.uploadUrl || initData.upload_url || initData.url;
+        const uploadId = initData.uploadId || initData.upload_id || initData.id;
+        
+        if (!uploadUrl || !uploadId) {
+          console.error('Full init response:', JSON.stringify(initData, null, 2));
+          throw new Error(`Missing uploadUrl or uploadId for ${file.name}`);
+        }
+
+        const uploadResponse = await fetch(uploadUrl, {
+          method: 'PUT',
+          body: file,
+          headers: {
+            'Content-Type': 'application/octet-stream'
           }
         });
         
-        return sample;
-      });
-      
-      const excludedFields = ['analysisType', 'studyId', 'files', 'experiment', 'info', 'samples'];
-      const firstRecord = metadataRecords[0];
-      Object.keys(firstRecord).forEach(field => {
-        if (!excludedFields.includes(field) && firstRecord[field] !== undefined && firstRecord[field] !== '') {
-          analysisPayload[field] = firstRecord[field];
-        }
-      });
-    } else {
-      console.warn('No metadata records found! samples array will be empty');
-    }
-
-    const submissionResponse = await folioApi.submitAnalysis(projectId, data.studyId, analysisPayload);
-    if (submissionResponse.status === 409) {
-      throw new Error(`This file has already been uploaded to this project. Duplicate files are not allowed.`);
-    }
-    
-    if (!submissionResponse.ok) {
-      const errorText = await submissionResponse.text();
-      
-      try {
-        const errorJson = JSON.parse(errorText);
-        if (errorJson.errorId === 'schema.violation') {
-          const fieldErrors = this.parseSONGValidationErrors(errorJson);
-        
-          const errorSummary = fieldErrors.length > 0 
-            ? `Validation failed for ${fieldErrors.length} field${fieldErrors.length > 1 ? 's' : ''}`
-            : 'Schema validation failed';
-          
-          throw new ValidationError(
-            errorSummary,
-            errorJson.errorId,
-            errorJson.httpStatusCode,
-            fieldErrors
-          );
+        if (!uploadResponse.ok) {
+          throw new Error(`Failed to upload ${file.name} to storage: ${uploadResponse.status}`);
         }
         
-        if (errorJson.message) {
-          throw new Error(errorJson.message);
+        const etag = uploadResponse.headers.get('ETag')?.replace(/"/g, '');
+        if (!etag) {
+          throw new Error(`No ETag received for ${file.name}`);
         }
-      } catch (error) {
-        if (error instanceof ValidationError) {
-          throw error;
+
+        const finalizePartResponse = await folioApi.finalizeSubmissionPartUpload(
+          projectId,
+          submissionId,
+          {
+            object_id: fileInfo.objectId,
+            upload_id: uploadId,
+            etag: etag,
+            part_number: 1,
+            md5: fileMd5
+          }
+        );
+        
+        if (!finalizePartResponse.ok) {
+          const errorText = await finalizePartResponse.text();
+          console.error('Finalize part failed:', errorText);
+          throw new Error(`Failed to finalize part for ${file.name}: ${finalizePartResponse.status} - ${errorText}`);
         }
+        
+        const finalizeResponse = await folioApi.finalizeSubmissionUpload(
+          projectId,
+          submissionId,
+          {
+            object_id: fileInfo.objectId,
+            upload_id: uploadId,
+            parts: [{ part_number: 1, etag: etag }]
+          }
+        );
+        
+        if (!finalizeResponse.ok) {
+          const errorText = await finalizeResponse.text();
+          throw new Error(`Failed to finalize upload for ${file.name}: ${finalizeResponse.status} - ${errorText}`);
+        }
+
       }
-      
-      throw new Error(`Analysis submission failed: ${submissionResponse.status} - ${errorText}`);
+
+      onProgress?.(100, 'Upload complete!');
+
+      return { 
+        analysisId: analysisId,
+        submissionId: submissionId,
+        studyId: actualStudyId
+      };
+
+    } catch (error) {
+      console.error('Submission error:', error);
+      throw error;
     }
-    
-    const submissionResult: FolioAnalysisResponse = await submissionResponse.json();
-    if (!submissionResult?.analysisId) {
-      throw new Error('No analysis ID received from server');
-    }
-
-    onProgress?.(50, 'Retrieving file information...');
-
-    let analysisDetails: any = null;
-    const maxRetries = 8;
-    const retryDelay = 3000;
-    
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      analysisDetails = await this.getAnalysis(data.studyId, submissionResult.analysisId);
-      
-      if (analysisDetails?.files?.length > 0 && analysisDetails.files.every((f: any) => f.objectId)) {
-        break;
-      }
-      
-      if (attempt < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-      }
-    }
-    
-    if (!analysisDetails?.files?.length) {
-      throw new Error(`Could not retrieve file information after ${maxRetries} attempts. The analysis was created but files cannot be uploaded.`);
-    }
-
-    const filesWithoutObjectIds = analysisDetails.files.filter((file: any) => !file.objectId);
-    if (filesWithoutObjectIds.length > 0) {
-      throw new Error(`Files are missing objectIds needed for upload.`);
-    }
-
-    onProgress?.(60, 'Uploading files to storage...');
-
-    for (let i = 0; i < data.files.length; i++) {
-      const file = data.files[i];
-      const fileInfo = analysisDetails.files[i];
-      
-      if (!fileInfo?.objectId) {
-        throw new Error(`No objectId found for file ${file.name}`);
-      }
-      
-      const progress = 55 + (i / data.files.length) * 45;
-      onProgress?.(progress, `Uploading ${file.name}...`);
-      
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('object_id', fileInfo.objectId);
-      
-      const uploadResponse = await folioApi.uploadAnalysisFileWithFormData(
-        projectId,
-        actualStudyId,
-        submissionResult.analysisId,
-        formData
-      );
-      
-      if (!uploadResponse.ok) {
-        const errorText = await uploadResponse.text();
-        throw new Error(`File upload failed for ${file.name}: ${uploadResponse.status} - ${errorText}`);
-      }
-    }
-
-    onProgress?.(100, 'Upload complete!');
-
-    return { 
-      analysisId: submissionResult.analysisId, 
-      studyId: data.studyId
-    };
   }
 }
 

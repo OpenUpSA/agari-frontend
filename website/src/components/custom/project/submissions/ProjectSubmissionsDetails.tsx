@@ -1,20 +1,19 @@
 import * as React from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import { ChevronRight, FileText, Calendar, Upload, CheckCircle, ChevronDown, FileClock, Trash2, Download, Rocket, Undo2, RefreshCw } from 'lucide-react'
+import { ChevronRight, FileText, Calendar, Upload, CheckCircle, FileClock, Trash2, Download, Rocket, Undo2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { NewUploadDialog } from './NewUploadDialog'
 import { DeleteSubmissionDialog } from './DeleteSubmissionDialog'
 import { projectService } from '@/services/projectService'
-import { arrangerService } from '@/services/arrangerService'
+import { folioApi } from '@/utils/apiClient'
 import { useUser } from '@/components/providers/UserProvider'
 import { ProjectCasesPanel, type CaseRow } from '@/components/custom/project/ProjectCasesPanel'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 interface SubmissionDetailPageProps {
@@ -117,16 +116,17 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   
   const [loading, setLoading] = React.useState(true)
   const [submission, setSubmission] = React.useState<any>(null)
+  const [submissionData, setSubmissionData] = React.useState<any>(null)
   const [project, setProject] = React.useState<any>(null)
   const [studyData, setStudyData] = React.useState<any>(null)
   const [analyses, setAnalyses] = React.useState<any[]>([])
+  const [submissionErrors, setSubmissionErrors] = React.useState<any[]>([])
   
   // Dialog states
   const [isTitleDialogOpen, setIsTitleDialogOpen] = React.useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
-  const [isReindexing, setIsReindexing] = React.useState(false)
 
   const caseRows: CaseRow[] = React.useMemo(() => {
     const filtered = analyses.filter(record => record.validated)
@@ -137,7 +137,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       studyId: record.study_id || '-',
       collectionDate: record.sample_collection_date || '',
       country: (record.geo_loc_name_country || '').replace(/_/g, ' '),
-      lineageName: record.lineage_name || '-',
+      lineageName: record.lineage_clade_name || record.lineage_name || '-',
       subjectAge: record.host_age || 0,
     }))
     
@@ -153,13 +153,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [submission?.files])
 
   const validSamples = caseRows
-  const samplesWithFasta = analyses.filter((record: any) => record.validated && record.fileMd5sum)
   
   const samplesMissingFasta = hasUploadedFastaFiles 
   ? analyses.filter((record: any) => record.validated && !record.fileMd5sum)
   : []
-  
-  const displayableErrors: any[] = []
+
+  const displayableErrors: any[] = React.useMemo(() => {
+    if (!submissionErrors || submissionErrors.length === 0) return []
+    
+    return submissionErrors.map((error, index) => ({
+      sampleId: error.sample_id || error.isolate_id || error.row || `Error ${index + 1}`,
+      errorDescription: error.message || error.error || error.description || JSON.stringify(error)
+    }))
+  }, [submissionErrors])
+
   const totalRecords = analyses.length
 
   const logEntries: LogEntry[] = React.useMemo(() => {
@@ -171,7 +178,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       .map((n: string) => n[0])
       .join('')
       .toUpperCase()
-      .substring(0, 2)
+      .substring(0, 2) || "SU"
     
     return [
       {
@@ -204,14 +211,51 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         const projectData = await projectService.getProject(projectId)
         setProject(projectData)
         
+        let submissionData: any = null
+        try {
+          const submissionsResponse = await folioApi.listSubmissions(projectId)
+          if (submissionsResponse.ok) {
+            const submissionsData = await submissionsResponse.json()
+            const submissions = Array.isArray(submissionsData) ? submissionsData : submissionsData.submissions || []
+            
+            submissionData = submissions.find((s: any) => 
+              s.analysis_id === submissionId || 
+              s.analysis?.analysisId === submissionId ||
+              s.id === submissionId
+            )
+            
+            if (submissionData) {
+              setSubmissionData(submissionData)
+              
+              if (submissionData.errors) {
+                const errors = Array.isArray(submissionData.errors) 
+                  ? submissionData.errors 
+                  : [submissionData.errors]
+                setSubmissionErrors(errors)
+              } else if (submissionData.error) {
+                setSubmissionErrors([{ message: submissionData.error }])
+              }
+            }
+          }
+        } catch (error) {
+          console.error('Failed to fetch submissions:', error)
+        }
+        
+        const actualAnalysisId = submissionData?.analysis_id || submissionId;
+        
         const specificStudyId = searchParams?.studyId
         
         let analysisData = null
         let studyInfo = null
+        if (submissionData?.analysis) {
+          analysisData = submissionData.analysis
+          const studies = await projectService.listStudiesForProject(projectId)
+          studyInfo = studies.find(s => s.study_id === submissionData.study_id)
+        }
         
-        if (specificStudyId) {
+        if (!analysisData && specificStudyId) {
           try {
-            const directAnalysisResponse = await projectService.getProjectAnalysis(specificStudyId, submissionId)
+            const directAnalysisResponse = await projectService.getProjectAnalysis(specificStudyId, actualAnalysisId)
             if (directAnalysisResponse) {
               analysisData = directAnalysisResponse
               const studies = await projectService.listStudiesForProject(projectId)
@@ -221,7 +265,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             try {
               const studyAnalyses = await projectService.getStudyAnalyses(specificStudyId)
               const foundAnalysis = studyAnalyses.find((a: any) => 
-                a.analysisId === submissionId || a.id === submissionId
+                a.analysisId === actualAnalysisId || a.id === actualAnalysisId
               )
               
               if (foundAnalysis) {
@@ -239,7 +283,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
           for (const study of studies) {
             try {
-              const directAnalysisResponse = await projectService.getProjectAnalysis(study.study_id, submissionId)
+              const directAnalysisResponse = await projectService.getProjectAnalysis(study.study_id, actualAnalysisId)
               if (directAnalysisResponse) {
                 analysisData = directAnalysisResponse
                 studyInfo = study
@@ -255,10 +299,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           return false
         }
         
+        const submissionName = submissionData?.submission_name || 
+                              analysisData.info?.submittedBy || 
+                              analysisData.analysisType?.name || 
+                              'Untitled Submission'
+        
         const enrichedSubmission = {
           ...analysisData,
-          id: submissionId,
-          title: analysisData.info?.submittedBy || analysisData.analysisType?.name || 'Untitled Submission',
+          id: actualAnalysisId,
+          databaseId: submissionData?.id,
+          title: submissionName,
           status: analysisData.analysisState === 'PUBLISHED' ? 'Published' : 'Draft',
           uploadDate: analysisData.createdAt || new Date().toISOString(),
           studyId: studyInfo?.study_id,
@@ -274,6 +324,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         if (analysisData.samples && Array.isArray(analysisData.samples) && analysisData.samples.length > 0) {
           
           const records = analysisData.samples.map((sample: any, index: number) => ({
+            lineage_clade_name: sample.lineage_clade_name,
             isolate_id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
             study_id: analysisData.study_id || sample.study_id,
             specimen_collector_sample_id: sample.specimen_collector_sample_id,
@@ -294,6 +345,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         } else {
           const metadataRecord = {
             isolate_id: analysisData.isolate_id,
+            lineage_clade_name: analysisData.lineage_clade_name, 
             study_id: analysisData.study_id,
             specimen_collector_sample_id: analysisData.specimen_collector_sample_id,
             geo_loc_name_country: analysisData.geo_loc_name_country,
@@ -344,17 +396,25 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }
 
   const handlePublish = async () => {
-    if (!studyData?.study_id) return
+    const actualSubmissionId = submissionData?.id || submission?.databaseId;
+    
+    if (!actualSubmissionId) {
+      return;
+    }
     
     try {
-      await projectService.publishProjectAnalysis(studyData.study_id, submissionId)
+      const response = await folioApi.publishSubmission(projectId, actualSubmissionId);
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to publish: ${errorText}`);
+      }
       
       setSubmission((prev: any) => ({
         ...prev,
         status: 'Published',
         analysisState: 'PUBLISHED'
       }))
-      
       toast(
         <div className="flex items-start">
           <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
@@ -369,21 +429,35 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           </div>
         </div>
       )
-      
-      setTimeout(async () => {
-        queryClient.removeQueries({ 
-          queryKey: ['project', projectId, 'cases']
-        })
+    
+      queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {
+        if (!oldData) return oldData;
         
-        await queryClient.refetchQueries({ 
-          queryKey: ['project', projectId, 'analyses'],
-          type: 'all'
-        })
-        await queryClient.refetchQueries({ 
-          queryKey: ['project', projectId, 'cases'],
-          type: 'all'
-        })
-      }, 1000)
+        const updatedData = oldData.map((submission: any) => {
+          if (submission.id === actualSubmissionId) {
+            return {
+              ...submission,
+              status: 'published',
+              analysisState: 'PUBLISHED',
+              analysis: {
+                ...submission.analysis,
+                analysisState: 'PUBLISHED'
+              }
+            };
+          }
+          return submission;
+        });
+        
+        return updatedData;
+      });
+
+      await queryClient.invalidateQueries({ 
+        queryKey: ['project', projectId, 'cases']
+      })
+      await queryClient.invalidateQueries({ 
+        queryKey: ['project', projectId, 'submissions']
+      })
+      
     } catch (error) {
       console.error('Publish error:', error)
       toast.error('Failed to publish', {
@@ -393,10 +467,19 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }
   
   const handleUnpublish = async () => {
-    if (!studyData?.study_id) return
+    const actualSubmissionId = submissionData?.id || submission?.databaseId;
+    
+    if (!actualSubmissionId) {
+      return;
+    }
     
     try {
-      await projectService.unpublishProjectAnalysis(studyData.study_id, submissionId)
+      const response = await folioApi.unpublishSubmission(projectId, actualSubmissionId);
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to unpublish: ${errorText}`);
+      }
       
       setSubmission((prev: any) => ({
         ...prev,
@@ -419,20 +502,33 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         </div>
       )
       
-      setTimeout(async () => {
-        queryClient.removeQueries({ 
-          queryKey: ['project', projectId, 'cases']
-        })
+      queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {
+        if (!oldData) return oldData;
         
-        await queryClient.refetchQueries({ 
-          queryKey: ['project', projectId, 'analyses'],
-          type: 'all'
-        })
-        await queryClient.refetchQueries({ 
-          queryKey: ['project', projectId, 'cases'],
-          type: 'all'
-        })
-      }, 1000)
+        const updatedData = oldData.map((submission: any) => {
+          if (submission.id === actualSubmissionId) {
+            return {
+              ...submission,
+              status: 'draft',
+              analysisState: 'UNPUBLISHED',
+              analysis: {
+                ...submission.analysis,
+                analysisState: 'UNPUBLISHED'
+              }
+            };
+          }
+          return submission;
+        });
+        
+        return updatedData;
+      });
+      
+      await queryClient.invalidateQueries({ 
+        queryKey: ['project', projectId, 'cases']
+      })
+      await queryClient.invalidateQueries({ 
+        queryKey: ['project', projectId, 'submissions']
+      })
     } catch (error) {
       console.error('Unpublish error:', error)
       toast.error('Failed to unpublish', {

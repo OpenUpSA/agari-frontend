@@ -8,6 +8,7 @@ import { PublishedDetailsDialog } from '@/components/custom/project/submissions/
 import { projectService } from '@/services/projectService'
 import { useUser } from '@/components/providers/UserProvider'
 import { policyInfo, type SharingPolicy } from '@/components/custom/project/SharingPolicySelector'
+import { folioApi } from '@/utils/apiClient'
 
 export interface ProjectSubmissionsScreenProps {
   projectId: string
@@ -61,62 +62,86 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   }, [projectQuery.data])
 
   const submissionsQuery = useQuery({
-    queryKey: ['project', projectId, 'analyses'],
+    queryKey: ['project', projectId, 'submissions'],
     queryFn: async (): Promise<SubmissionRow[]> => {
+      
       try {
-        const studies = await projectService.listStudiesForProject(projectId)
-
-        const allAnalyses: any[] = []
-        for (const study of studies) {
-          try {
-            const analyses = await projectService.getStudyAnalyses(study.study_id)
-            if (analyses && analyses.length > 0) {
-              allAnalyses.push(...analyses.map((a: any) => ({
-                ...a,
-                _studyId: study.study_id
-              })))
-            }
-          } catch (error: any) {
-            if (error?.response?.status === 404) {
-            } else {
-              console.warn('[Submissions] Error fetching analyses for study', study.study_id, ':', error)
-            }
-          }
+        const response = await folioApi.listSubmissions(projectId);
+        
+        if (!response.ok) {
+          return [];
         }
         
-        const fetchedSubmissions = allAnalyses.map((analysis: any) => {
-          const status = analysis.analysisState === 'PUBLISHED' ? 'published' : 'draft'
-          return {
-            id: analysis.analysisId,
-            name: analysis.info?.submittedBy || analysis.analysisType?.name || 'Untitled Submission',
-            technology: analysis.info?.technology || 'Unknown',
-            createdAt: analysis.createdAt || new Date().toISOString(),
-            modifiedBy: currentUser?.name || 'Unknown',
-            status: status as 'published' | 'processing' | 'draft',
-            fileCount: analysis.files?.length || 0,
-            totalFiles: analysis.files?.length || 0,
-          }
-        }) as SubmissionRow[]
+        const data = await response.json();
+        
+        const submissions = Array.isArray(data) ? data : data.submissions || [];
+        
+        const fetchedSubmissions = await Promise.all(
+          submissions.map(async (submission: any) => {
+            const analysis = submission.analysis;
+            
+            let analysisData: any = null;
+            let status: 'published' | 'draft' | 'processing' = 'draft';
+            
+            if (submission.analysis_id) {
+              try {
+                
+                const studies = await projectService.listStudiesForProject(projectId);
+                
+                for (const study of studies) {
+                  try {
+                    analysisData = await projectService.getProjectAnalysis(study.study_id, submission.analysis_id);
+                    if (analysisData) {
+                      break;
+                    }
+                  } catch (error) {
+                  }
+                }
+                
+                if (analysisData?.analysisState === 'PUBLISHED') {
+                  status = 'published';
+                } else {
+                  status = 'draft';
+                }
+                
+              } catch (error) {
+                status = 'draft';
+              }
+            }
+            return {
+              id: submission.id,
+              analysisId: submission.analysis_id || analysis?.analysisId,
+              name: submission.submission_name || 'Untitled Submission',
+              technology: 'Unknown',
+              createdAt: submission.created_at || new Date().toISOString(),
+              modifiedBy: currentUser?.name || 'Unknown',
+              status: status,
+              fileCount: analysisData?.files?.length || 0,
+              totalFiles: analysisData?.files?.length || 0,
+              error: submission.error || (submission.errors ? JSON.stringify(submission.errors) : undefined),
+            }
+          })
+        )
         
         return fetchedSubmissions;
         
       } catch (error) {
-        console.error('[Submissions] Failed to fetch analyses:', error)
         return []
       }
     },
-    staleTime: 30000,
+    staleTime: 0,
+    gcTime: 0,
     retry: 2,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true
   })
   
   const refreshSubmissions = React.useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['project', projectId, 'analyses'] })
+    qc.invalidateQueries({ queryKey: ['project', projectId, 'submissions'] })
   }, [qc, projectId])
 
   const handleAddSubmission = React.useCallback((newSubmission: SubmissionRow) => {
-    qc.setQueryData(['project', projectId, 'analyses'], (oldData: SubmissionRow[] | undefined) => {
+    qc.setQueryData(['project', projectId, 'submissions'], (oldData: SubmissionRow[] | undefined) => {
       const currentData = oldData || []
       const existingIndex = currentData.findIndex(s => s.id === newSubmission.id)
       if (existingIndex >= 0) {
@@ -169,11 +194,14 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   }
   
   const handleViewSubmission = (submissionId: string) => {
+    const submission = submissionsQuery.data?.find(s => s.id === submissionId);
+    const analysisId = submission?.analysisId || submissionId;
+    
     navigate({ 
       to: '/projects/$id/submission/$submissionId',
       params: { 
         id: projectId,
-        submissionId 
+        submissionId: analysisId
       }
     })
   }
