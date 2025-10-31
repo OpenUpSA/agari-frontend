@@ -126,12 +126,38 @@ export function useFilterRegistry<T>(
 ): FilterRegistry<T> {
   const { resolveAccessorById, defaultGateByVisibility = true } = options ?? {}
 
+  const initialState = React.useMemo(() => {
+    const state: Record<string, any> = {}
+    specs.forEach((spec) => {
+      state[spec.id] = cloneDefault(spec.defaultValue)
+    })
+    return state
+  }, [specs])
+
+  const [filterValues, setFilterValues] = React.useState<Record<string, any>>(initialState)
+
+  React.useEffect(() => {
+    setFilterValues(initialState)
+  }, [initialState])
+
   // Build stable entries (value state per spec)
-  const stateEntries = specs.map((spec) => {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const [value, setValue] = React.useState<any>(cloneDefault(spec.defaultValue))
-    return { spec, value, setValue } as FilterEntry<T, any>
-  })
+  const stateEntries = React.useMemo(() => {
+    return specs.map((spec) => {
+      const setValue = (valueOrUpdater: any) => {
+        setFilterValues(prev => ({
+          ...prev,
+          [spec.id]: typeof valueOrUpdater === 'function' 
+            ? valueOrUpdater(prev[spec.id]) 
+            : valueOrUpdater
+        }))
+      }
+      return { 
+        spec, 
+        value: filterValues[spec.id] ?? cloneDefault(spec.defaultValue), 
+        setValue 
+      } as FilterEntry<T, any>
+    })
+  }, [specs, filterValues])
 
   // Derive options/bounds for entries that need them, based on current rows
   const entries = React.useMemo(() => {
@@ -154,8 +180,7 @@ export function useFilterRegistry<T>(
 
       return { ...entry, options, bounds }
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, specs, resolveAccessorById, ...stateEntries.map((e) => e.value)])
+  }, [rows, stateEntries, resolveAccessorById])
 
   const helpers: PredicateHelpers<T> = React.useMemo(
     () => ({
@@ -179,7 +204,7 @@ export function useFilterRegistry<T>(
           // Skip inactive/empty filters (defaults mean "no-op")
           if (isDefaultValue(value, spec.defaultValue)) continue
 
-          const pred = spec.predicate ?? defaultPredicateForType(spec.type)
+          const pred = spec.predicate ?? defaultPredicateForType(spec.type, spec)
           if (!pred(row, value, helpers)) {
             return false
           }
@@ -229,7 +254,11 @@ function getCellValue<T>(
 }
 
 function includesIgnoreCase(haystack: string, needle: string): boolean {
-  return haystack.toLowerCase().includes(needle.toLowerCase())
+  // Ensure both values are strings and handle null/undefined cases
+  const haystackStr = typeof haystack === 'string' ? haystack : String(haystack || '')
+  const needleStr = typeof needle === 'string' ? needle : String(needle || '')
+  
+  return haystackStr.toLowerCase().includes(needleStr.toLowerCase())
 }
 
 function normalizeToEndOfDay(d?: Date): Date | undefined {
@@ -239,12 +268,12 @@ function normalizeToEndOfDay(d?: Date): Date | undefined {
   return out
 }
 
-function defaultPredicateForType<T>(type: FilterType) {
+function defaultPredicateForType<T>(type: FilterType, spec?: FilterSpec<T, any>) {
   switch (type) {
     case 'text':
       return (row: T, value: string, { getValue }: PredicateHelpers<T>) => {
         if (!value) return true
-        const cell = getValue(row, { id: '', type, defaultValue: '' } as any)
+        const cell = spec ? getValue(row, spec) : undefined
         if (cell == null) return false
         return includesIgnoreCase(String(cell), value)
       }
@@ -252,7 +281,7 @@ function defaultPredicateForType<T>(type: FilterType) {
     case 'dateRange':
       return (row: T, value: DateRange, { getValue }: PredicateHelpers<T>) => {
         if (!value?.from) return true
-        const cell = getValue(row, { id: '', type, defaultValue: undefined } as any)
+        const cell = spec ? getValue(row, spec) : undefined
         if (!cell) return false
         const t = Date.parse(String(cell))
         if (Number.isNaN(t)) return false
@@ -267,7 +296,7 @@ function defaultPredicateForType<T>(type: FilterType) {
     case 'geoRange':
       return (row: T, value: [number, number], { getValue }: PredicateHelpers<T>) => {
         const [min, max] = value ?? []
-        const cell = getValue(row, { id: '', type, defaultValue: [min, max] } as any)
+        const cell = spec ? getValue(row, spec) : undefined
         if (cell == null) return false
         const num = Number(cell as any)
         if (Number.isNaN(num)) return false
@@ -278,7 +307,7 @@ function defaultPredicateForType<T>(type: FilterType) {
       return (row: T, value: Set<string> | string[], { getValue }: PredicateHelpers<T>) => {
         const selected = value instanceof Set ? value : new Set(value ?? [])
         if (selected.size === 0) return true
-        const cell = getValue(row, { id: '', type, defaultValue: [] } as any)
+        const cell = spec ? getValue(row, spec) : undefined
         if (cell == null) return false
         return selected.has(String(cell))
       }
@@ -287,7 +316,7 @@ function defaultPredicateForType<T>(type: FilterType) {
       return (row: T, value: Set<string> | string[], { getValue }: PredicateHelpers<T>) => {
         const selected = value instanceof Set ? value : new Set(value ?? [])
         if (selected.size === 0) return true
-        const cell = getValue(row, { id: '', type, defaultValue: [] } as any)
+        const cell = spec ? getValue(row, spec) : undefined
         if (!Array.isArray(cell)) return false
         const cellSet = new Set((cell as any[]).map((x) => String(x)))
         for (const s of selected) {

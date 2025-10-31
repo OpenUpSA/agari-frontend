@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
-import { ArrowUpDown, ChevronDown, Download, Search } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, Download, Search, X, Check } from 'lucide-react'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { useDataGrid, type ColumnDef, type UseDataGridOptions } from './useDataGrid'
@@ -74,7 +74,7 @@ export function DataGrid<T>({
     if (defaultColumnVisibility) return defaultColumnVisibility
     const record: Record<string, boolean> = {}
     columns.forEach((c) => {
-      record[c.id] = c.hiddenByDefault ? false : true
+      record[c.id] = c.showByDefault === true
     })
     return record
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,12 +146,15 @@ export function DataGrid<T>({
   const visibleColumns = React.useMemo(() => {
     const vis = effectiveVisibility
     if (!vis) return columns
-    return columns.filter((c) => vis[c.id] !== false)
+    return columns.filter((c) => vis[c.id] === true)
   }, [columns, effectiveVisibility])
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-gray-800">
+      <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-gray-800" style={{
+        scrollbarWidth: 'thin',
+        scrollbarColor: '#e5e7eb #f9fafb'
+      }}>
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
           <thead>
             <tr className="bg-white dark:bg-slate-900">
@@ -179,6 +182,7 @@ export function DataGrid<T>({
                     checked={headerCheckboxState}
                     onCheckedChange={(v) => handleHeaderCheckboxChange(Boolean(v))}
                     aria-label="Select all rows on this page"
+                    className="data-[state=checked]:bg-green-800 data-[state=checked]:border-green-800 data-[state=checked]:text-white"
                   />
                 </Th>
               )}
@@ -220,6 +224,7 @@ export function DataGrid<T>({
                           checked={!!selection[id]}
                           onCheckedChange={(v) => handleRowCheckboxChange(row, Boolean(v))}
                           aria-label={`Select row ${id}`}
+                          className="data-[state=checked]:bg-green-800 data-[state=checked]:border-green-800 data-[state=checked]:text-white"
                         />
                       </Td>
                     )}
@@ -334,7 +339,7 @@ function Td({
   colSpan?: number
 }) {
   return (
-    <td className={`px-4 py-3 align-middle ${className}`} colSpan={colSpan}>
+    <td className={`px-4 py-3 align-middle text-sm ${className}`} colSpan={colSpan}>
       {children}
     </td>
   )
@@ -368,57 +373,100 @@ function ColumnManager<T>({
 
   const lower = query.toLowerCase()
 
+  const isNonDefaultVisibility = React.useMemo(() => {
+    return Object.keys(defaultVisibility).some(
+      (key) => visibility[key] !== defaultVisibility[key]
+    )
+  }, [visibility, defaultVisibility])
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm">
-          Columns <ChevronDown className="ml-2 h-4 w-4" />
+          Filter columns <ChevronDown className="ml-2 h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[90vw] max-w-[900px] max-h-[80vh] flex flex-col">
-        <div className="p-2 sticky top-0 bg-white dark:bg-slate-900 z-10">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
-            <Input
-              placeholder="Search columns..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="pl-9"
-            />
+      <DropdownMenuContent align="start" className="w-[280px] sm:w-[400px] md:w-[600px] lg:w-[900px] max-w-[95vw] max-h-[80vh] p-0">
+        <div 
+          className="overflow-y-auto" 
+          style={{ 
+            maxHeight: '300px',
+            minHeight: '200px',
+            overflowY: 'auto'
+          }}
+        >
+          <div className="p-3 sm:p-4 md:p-6 space-y-4 md:space-y-6">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                placeholder="Search columns..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="pl-10 bg-gray-50 border-gray-200"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 md:gap-x-8 gap-y-4 md:gap-y-6">
+              {grouped.map(([groupTitle, cols]) => {
+                const filtered = cols.filter((c) => String(c.header).toLowerCase().includes(lower))
+                if (filtered.length === 0) return null
+                
+                return (
+                  <div key={groupTitle} className="space-y-3">
+                    <h3 className="font-semibold text-gray-900 text-sm">
+                      {groupTitle}
+                    </h3>
+                    
+                    <div className="space-y-3">
+                      {filtered.map((col) => {
+                        const isChecked = visibility[col.id] === true
+                        return (
+                          <label
+                            key={col.id}
+                            className="flex items-center space-x-3 cursor-pointer group"
+                          >
+                            <div 
+                              className="relative w-4 h-4 rounded border-2 cursor-pointer transition-colors"
+                              style={{
+                                backgroundColor: isChecked ? '#166534' : 'white',
+                                borderColor: isChecked ? '#166534' : '#d1d5db'
+                              }}
+                              onClick={() => {
+                                setVisibility((prev) => ({ ...prev, [col.id]: !isChecked }))
+                              }}
+                            >
+                              {isChecked && (
+                                <Check className="absolute h-4 w-4 text-white" style={{
+                                  top: '-2px',
+                                  left: '-2px',
+                                  strokeWidth: '3'
+                                }} />
+                              )}
+                            </div>
+                            <span className="text-sm text-gray-700 group-hover:text-gray-900 font-medium">
+                              {col.header}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </div>
-        <DropdownMenuSeparator />
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-x-6 p-2 overflow-y-auto">
-          {grouped.map(([groupTitle, cols]) => {
-            const filtered = cols.filter((c) => String(c.header).toLowerCase().includes(lower))
-            if (filtered.length === 0) return null
-            return (
-              <div key={groupTitle} className="space-y-4">
-                <h4 className="font-semibold text-sm text-gray-900 dark:text-gray-100 px-2 py-1.5">{groupTitle}</h4>
-                <div className="mt-1 space-y-1">
-                  {filtered.map((c) => (
-                    <DropdownMenuCheckboxItem
-                      key={c.id}
-                      checked={visibility[c.id] !== false}
-                      onCheckedChange={(value) => {
-                        setVisibility((prev) => ({ ...prev, [c.id]: !!value }))
-                      }}
-                    >
-                      {c.header}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
+        
+        <div className="flex-shrink-0 border-t border-gray-200 p-4 bg-white">
+          <div className="text-center">
+            <button
+              onClick={() => setVisibility({ ...defaultVisibility })}
+              className="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 cursor-pointer transition-colors"
+            >
+              <X className="mr-2 h-4 w-4" />
+              Reset to default
+            </button>
+          </div>
         </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => setVisibility({ ...defaultVisibility })}
-          className="text-sm text-center justify-center cursor-pointer sticky bottom-0 bg-white dark:bg-slate-900 z-10"
-        >
-          Reset to default
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

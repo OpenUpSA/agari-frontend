@@ -11,6 +11,7 @@ export function NumberRangeFilter({
   max,
   step = 1,
   onChange,
+  prefixIcon,
 }: {
   label: string
   value: [number, number]
@@ -18,6 +19,7 @@ export function NumberRangeFilter({
   max: number
   step?: number
   onChange: (v: [number, number]) => void
+  prefixIcon?: React.ReactNode
 }) {
   const [from, to] = value
   const [open, setOpen] = React.useState(false)
@@ -44,8 +46,9 @@ export function NumberRangeFilter({
         <Button
           variant="outline"
           size="sm"
-          className={`h-9 border-dashed ${isFiltered ? 'border-solid' : ''}`}
+          className="h-9"
         >
+          {prefixIcon}
           <span>{label}</span>
           {isFiltered && (
             <span className="ml-1 px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-800 rounded">

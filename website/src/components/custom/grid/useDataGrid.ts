@@ -31,6 +31,7 @@ export interface ColumnDef<T> {
    * DataGrid/parent may use this to initialize columnVisibility.
    */
   hiddenByDefault?: boolean
+  showByDefault?: boolean
 }
 
 export interface UseDataGridOptions<T> {

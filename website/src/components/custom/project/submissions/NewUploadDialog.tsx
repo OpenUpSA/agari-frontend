@@ -347,7 +347,7 @@ export function NewUploadDialog({
                   </button>
                 </div>
                 <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
-                  Please fix the following issues in your TSV file:
+                  Please fix the following errors in your TSV file:
                 </p>
                 <div className="space-y-1">
                   {validationErrors.map((error, index) => (

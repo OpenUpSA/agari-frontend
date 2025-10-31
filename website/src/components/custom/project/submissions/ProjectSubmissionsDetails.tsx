@@ -10,11 +10,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { NewUploadDialog } from './NewUploadDialog'
 import { DeleteSubmissionDialog } from './DeleteSubmissionDialog'
 import { projectService } from '@/services/projectService'
+import { pathogenService } from '@/services/pathogenService'
 import { folioApi } from '@/utils/apiClient'
 import { useUser } from '@/components/providers/UserProvider'
-import { ProjectCasesPanel, type CaseRow } from '@/components/custom/project/ProjectCasesPanel'
-import { useQueryClient } from '@tanstack/react-query'
+import { PathogenGrid as ProjectCasesPanel } from '@/components/custom/grid/presets/pathogen/PathogenGrid'
+import type { PathogenRow } from '@/components/custom/grid/presets/pathogen/types'
+import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 
 interface SubmissionDetailPageProps {
   projectId: string
@@ -36,13 +39,11 @@ const EditTitleDialog: React.FC<{
   onOpenChange: (open: boolean) => void
   onSave: () => void
 }> = ({ submission, open, onOpenChange, onSave }) => {
-  const [tempTitle, setTempTitle] = React.useState(submission?.title || '')
+  const [tempTitle, setTempTitle] = React.useState('')
 
   React.useEffect(() => {
-    if (open && submission?.title) {
-      setTempTitle(submission.title)
-    }
-  }, [open, submission?.title])
+    setTempTitle(submission?.title || '')
+  }, [submission?.title])
 
   const handleSaveTitle = () => {
     if (!tempTitle.trim()) return
@@ -121,23 +122,34 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [studyData, setStudyData] = React.useState<any>(null)
   const [analyses, setAnalyses] = React.useState<any[]>([])
   const [submissionErrors, setSubmissionErrors] = React.useState<any[]>([])
-  
+
+  const pathogensQuery = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: () => pathogenService.getPathogens(),
+    staleTime: 10 * 60 * 1000,
+  })
   // Dialog states
   const [isTitleDialogOpen, setIsTitleDialogOpen] = React.useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
 
-  const caseRows: CaseRow[] = React.useMemo(() => {
+  const caseRows = React.useMemo(() => {
+    if (!analyses || analyses.length === 0) return []
+    
     const filtered = analyses.filter(record => record.validated)
     
-    const mapped = filtered.map(record => ({
-      id: record.isolate_id || Math.random().toString(),
+    const mapped = filtered.map((record, index) => ({
+      ...record,
+      
+      id: record.id || record.isolate_id || `generated_id_${index}`,
+      pathogenType: record.pathogenType || 'sarscov2',
+      study_id: record.study_id || '',
+      sampleId: record.isolate_id || `generated_sample_${index}`,
       isolateId: record.isolate_id || '-',
-      studyId: record.study_id || '-',
       collectionDate: record.sample_collection_date || '',
       country: (record.geo_loc_name_country || '').replace(/_/g, ' '),
-      lineageName: record.lineage_clade_name || record.lineage_name || '-',
+      clade: record.lineage_clade_name || record.lineage_name || '-',
       subjectAge: record.host_age || 0,
     }))
     
@@ -145,18 +157,21 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [analyses])
 
   const hasUploadedFastaFiles = React.useMemo(() => {
-    const hasFasta = submission?.files?.some((file: any) => {
+    if (!submission?.files) return false
+    
+    const hasFasta = submission.files.some((file: any) => {
       const isFastaType = file.fileType === 'FASTA' || file.fileName?.toLowerCase().includes('.fasta') || file.fileName?.toLowerCase().includes('.fa')
       return isFastaType && file.objectId
-    }) || false
+    })
     return hasFasta
   }, [submission?.files])
 
   const validSamples = caseRows
   
-  const samplesMissingFasta = hasUploadedFastaFiles 
-  ? analyses.filter((record: any) => record.validated && !record.fileMd5sum)
-  : []
+  const samplesMissingFasta = React.useMemo(() => {
+    if (!hasUploadedFastaFiles || !analyses) return []
+    return analyses.filter((record: any) => record.validated && !record.fileMd5sum)
+  }, [hasUploadedFastaFiles, analyses])
 
   const displayableErrors: any[] = React.useMemo(() => {
     if (!submissionErrors || submissionErrors.length === 0) return []
@@ -170,9 +185,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const totalRecords = analyses.length
 
   const logEntries: LogEntry[] = React.useMemo(() => {
-    if (!submission) return []
+    if (!submission || !currentUser) return []
     
-    const userName = currentUser?.name || "System User"
+    const userName = currentUser.name || "System User"
     const userInitials = userName
       .split(' ')
       .map((n: string) => n[0])
@@ -186,7 +201,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         user: userName,
         userInitials: userInitials,
         action: `created this submission with ${totalRecords} records, ${validSamples.length} of which have genomic sequence data.`,
-        timestamp: new Date(submission.uploadDate).toLocaleString(),
+        timestamp: submission.uploadDate ? new Date(submission.uploadDate).toLocaleString() : '',
         details: ""
       }
     ]
@@ -200,6 +215,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     if (displayableErrors.length > 0) return 'errors'
     return 'valid'
   }, [displayableErrors.length])
+
+  const gridPathogenType: PathogenType = React.useMemo(() => {
+    if (!project?.info?.pathogenId || !pathogensQuery.data) {
+      return 'sarscov2'
+    }
+    return pathogenService.getPathogenTypeFromId(
+      project.info.pathogenId, 
+      pathogensQuery.data
+    )
+  }, [project?.info?.pathogenId, pathogensQuery.data])
 
   React.useEffect(() => {
     let retryCount = 0
@@ -321,20 +346,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
         const fastaFile = analysisData.files?.find((f: any) => f.fileType === 'FASTA')
         
+        const pathogenType = 'sarscov2'
+        
         if (analysisData.samples && Array.isArray(analysisData.samples) && analysisData.samples.length > 0) {
-          
           const records = analysisData.samples.map((sample: any, index: number) => ({
-            lineage_clade_name: sample.lineage_clade_name,
+            ...sample,
+            
+            id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
+            pathogenType: pathogenType,
             isolate_id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
             study_id: analysisData.study_id || sample.study_id,
-            specimen_collector_sample_id: sample.specimen_collector_sample_id,
-            geo_loc_name_country: sample.geo_loc_name_country,
-            biospecimen: sample.biospecimen,
-            subject_sex: sample.subject_sex,
-            host_disease: sample.host_disease,
-            host_age: sample.host_age,
-            sample_collection_date: sample.sample_collection_date,
-            lineage_name: sample.lineage_name,
             fasta_file: fastaFile,
             validated: true,
             fileAccess: 'open',
@@ -358,7 +379,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             fasta_file: fastaFile,
             validated: true,
             fileAccess: 'open',
-            fileMd5sum: fastaFile?.fileMd5sum
+            fileMd5sum: fastaFile?.fileMd5sum,
+            id: analysisData.isolate_id,
+            pathogenType: pathogenType,
           }
           
           setAnalyses([metadataRecord])
@@ -546,7 +569,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }, 2000)
   }
 
-  const handleUploadSubmit = () => {
+  const handleUploadSubmit = (payload: { 
+    name?: string;
+    files?: FileList | null; 
+    analysisId?: string; 
+    studyId?: string;
+    error?: string;
+  }) => {
+    if (payload.error) {
+      toast.error('Upload Failed', {
+        description: payload.error,
+      })
+      return
+    }
+    
     setIsEditDialogOpen(false)
     handleDataUpdate()
   }
@@ -596,10 +632,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   return (
     <>
-      <div className="py-4 space-y-6">
-        <div>
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="space-y-6">
           {/* Breadcrumb */}
-          <nav className="flex items-center space-x-2 text-sm text-gray-500 mb-4">
+          <nav className="flex items-center space-x-2 text-sm text-gray-500">
             <button 
               onClick={() => navigate({ to: '/projects' })}
               className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
@@ -630,11 +666,11 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 </div>
                 <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                   <FileText className="h-4 w-4" />
-                  <span>{totalRecords} Records</span>
+                  <span className="font-semibold">{totalRecords} Records</span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                   <Calendar className="h-4 w-4" />
-                  <span>Created: {new Date(submission.uploadDate).toLocaleString()}</span>
+                  <span className="font-semibold">Created: {new Date(submission.uploadDate).toLocaleString()}</span>
                 </div>
               </div>
             </div>
@@ -671,13 +707,11 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               </Button>
             </div>
           </div>
-        </div>
 
-        <div className="space-y-6">
           <Card>
             <Tabs defaultValue={defaultTab}>
-              <div className="px-6">
-                <TabsList className="h-auto border-b-0 bg-transparent p-0 gap-4">
+              <div className="px-6 pt-4">
+                <TabsList>
                   <TabsTrigger value="valid">
                     {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
                   </TabsTrigger>
@@ -689,31 +723,28 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   </TabsTrigger>
                 </TabsList>
               </div>
-              
-              <div className="p-6">
-                <TabsContent value="valid" className="mt-0">
-                  {validSamples.length > 0 ? (
-                    <ProjectCasesPanel 
-                      projectId={projectId} 
-                      rows={caseRows} 
-                      loading={false}
-                      showDownload={false}
-                      showRowSelection={false}
-                    />
-                  ) : (
-                    <div className="text-center text-gray-500 dark:text-gray-400 py-8">
-                      No isolates are eligible for publishing.
-                    </div>
-                  )}
-                </TabsContent>
-                
-                <TabsContent value="missingFasta" className="mt-0">
+
+              <TabsContent value="valid" className="mt-0 p-6">
+                <ProjectCasesPanel 
+                  rows={validSamples.length > 0 ? caseRows : []} 
+                  loading={false}
+                  pathogenType={gridPathogenType}
+                  showDownload={false}
+                />
+                {validSamples.length === 0 && (
                   <div className="text-center text-gray-500 dark:text-gray-400 py-8">
+                    No isolates are eligible for publishing.
+                  </div>
+                )}
+              </TabsContent>
+              
+              <TabsContent value="missingFasta" className="mt-0 p-6">
+                <div className="text-center text-gray-500 dark:text-gray-400 py-8">
                     No isolates are missing sequence data.
                   </div>
                 </TabsContent>
                 
-                <TabsContent value="errors" className="mt-0">
+                <TabsContent value="errors" className="mt-0 p-6">
                   {displayableErrors.length > 0 ? (
                     <div className="space-y-4">
                       <div className="flex justify-end">
@@ -747,7 +778,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                     </div>
                   )}
                 </TabsContent>
-              </div>
             </Tabs>
           </Card>
           

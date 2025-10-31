@@ -182,8 +182,7 @@ class ProjectService {
               }
               
               throw new Error(
-                `You have permission to access this project, but it's not being returned by the backend. ` +
-                `This is a backend bug that needs to be fixed.`
+                `You have permission to access this project, but it's not being returned. `
               );
             }
           } catch (fallbackError) {

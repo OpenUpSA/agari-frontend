@@ -55,7 +55,7 @@ export function MultiSelectFilter({
           <ChevronDown className="ml-2 h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[220px] max-h-[60vh] overflow-y-auto p-0">
+      <DropdownMenuContent align="start" className="w-[200px] sm:w-[220px] md:w-[240px] max-w-[90vw] max-h-[60vh] overflow-y-auto p-0">
         <div className="sticky top-0 z-10 bg-white px-2 py-2 dark:bg-slate-900">
           <input
             aria-label={`Filter ${label}`}

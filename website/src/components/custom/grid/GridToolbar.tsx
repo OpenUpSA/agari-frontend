@@ -1,30 +1,31 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
-import { Hash, X } from 'lucide-react'
+import { Hash, X, SlidersHorizontal } from 'lucide-react'
 import type { ColumnDef } from '../grid/useDataGrid'
-import type { FilterRegistry, FilterEntry, FilterSpec, DateRange } from './filters/registry'
-// Filter UI controls (to be implemented in subsequent steps)
+import type { FilterRegistry, FilterEntry, FilterSpec, DateRange as RegistryDateRange } from './filters/registry'
 import { TextFilter } from './filters/TextFilter'
-import { DateRangeFilter } from './filters/DateRangeFilter'
+import { DateRangeFilter, type DateRange as FilterDateRange } from './filters/DateRangeFilter'
 import { NumberRangeFilter } from './filters/NumberRangeFilter'
 import { MultiSelectFilter } from './filters/MultiSelectFilter'
 import { ArrayAnyFilter } from './filters/ArrayAnyFilter'
 import { GeoRangeFilter } from './filters/GeoRangeFilter'
 import { CountryFilter } from './filters/CountryFilter'
 import { LineageFilter } from './filters/LineageFilter'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Checkbox } from '@/components/ui/checkbox'
+import { getFilterIcon } from './filters/icons'
 
 type ColumnVisibility = Record<string, boolean>
 
 export interface GridToolbarProps<T> {
   registry: FilterRegistry<T>
   columns?: ColumnDef<T>[]
-  /**
-   * When provided, filters with gateByColumnVisibility=true render only if the column is visible.
-   */
   columnVisibility?: ColumnVisibility
-  /**
-   * Called when any filter value changes (e.g., consumer can reset pagination to page 1).
-   */
+  setColumnVisibility?: (visibility: ColumnVisibility) => void
   onChange?: () => void
   className?: string
 }
@@ -33,56 +34,86 @@ export function GridToolbar<T>({
   registry,
   columns,
   columnVisibility,
+  setColumnVisibility,
   onChange,
   className = '',
 }: GridToolbarProps<T>) {
-  // Notify consumer on any change via signature
   React.useEffect(() => {
     onChange?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registry.signature])
 
   const visibleEntries = React.useMemo(() => {
     return registry.entries.filter((e) => {
       const { spec } = e
-      const gate = spec.gateByColumnVisibility ?? true
-      if (!gate || !columnVisibility) return true
-      // If column visibility not provided for id, default to true (show)
-      const vis = columnVisibility[spec.id]
-      return vis !== false
+      const gateByColumnVisibility = spec.gateByColumnVisibility ?? true
+
+      if (!gateByColumnVisibility) return true
+      
+      if (!columnVisibility) return false
+      const isColumnVisible = columnVisibility[spec.id] === true
+      return isColumnVisible
     })
   }, [registry.entries, columnVisibility])
 
   const anyActive = registry.isFiltered()
 
+  const defaultVisibility = React.useMemo(() => {
+    if (!columns) return {}
+    const defaults: Record<string, boolean> = {}
+    columns.forEach((col) => {
+      defaults[col.id] = col.showByDefault ?? false
+    })
+    return defaults
+  }, [columns])
+
+  const isNonDefaultVisibility = React.useMemo(() => {
+    if (!columnVisibility) return false
+    return Object.keys(defaultVisibility).some(
+      (key) => columnVisibility[key] !== defaultVisibility[key]
+    )
+  }, [columnVisibility, defaultVisibility])
+
+  const resetToDefault = () => {
+    if (setColumnVisibility) {
+      setColumnVisibility(defaultVisibility)
+    }
+  }
+
   return (
-    <div className={`space-y-2 ${className}`}>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className={`space-y-3 ${className}`}>
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {visibleEntries.map((entry) => (
-          <FilterControl key={entry.spec.id} entry={entry} />
+          <FilterControl key={entry.spec.id} entry={entry} columns={columns} />
         ))}
       </div>
 
-      {anyActive && (
-        <div className="flex items-center">
+      <div className="flex flex-wrap items-center gap-2">
+        {anyActive && (
           <Button
             variant="ghost"
             onClick={() => registry.reset()}
-            className="h-9 px-2 lg:px-3"
+            size="sm"
+            className="h-9"
             title="Reset all filters"
           >
             Reset
             <X className="ml-2 h-4 w-4" />
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
 
-function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
+function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; columns?: ColumnDef<T>[] }) {
   const { spec, value, setValue, options, bounds } = entry
-  const label = toTitleCase(spec.id)
+  
+  const label = React.useMemo(() => {
+    const column = columns?.find(col => col.id === spec.id)
+    return column?.header || toTitleCase(spec.id)
+  }, [spec.id, columns])
+
+  const icon = getFilterIcon(spec.id)
 
   switch (spec.type) {
     case 'text':
@@ -91,7 +122,7 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
           label={label}
           value={value as string}
           onChange={(v) => setValue(v)}
-          prefixIcon={<Hash className="h-4 w-4 text-gray-400" />}
+          prefixIcon={icon}
         />
       )
 
@@ -99,7 +130,7 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
       return (
         <DateRangeFilter
           label={label}
-          value={value as DateRange | undefined}
+          value={value as FilterDateRange | undefined}
           onChange={(v) => setValue(v)}
         />
       )
@@ -115,12 +146,12 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
           max={max}
           step={1}
           onChange={(v) => setValue(v)}
+          prefixIcon={icon}
         />
       )
     }
 
     case 'geoRange': {
-      // Defaults can be provided by spec.getBounds; else fall back to [-90, 90] / [-180, 180] on the spec side.
       const min = bounds?.min ?? 0
       const max = bounds?.max ?? 0
       return (
@@ -138,7 +169,7 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
     case 'multiSelect': {
       const opts = options ?? []
       
-      if (spec.id === 'country') {
+      if (spec.id === 'geo_loc_name_country') {
         return (
           <CountryFilter
             countries={[...opts]}
@@ -148,7 +179,7 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
         )
       }
       
-      if (spec.id === 'lineageName') {
+      if (spec.id === 'lineage_clade_name') {
         return (
           <LineageFilter
             lineages={[...opts]}
@@ -176,17 +207,6 @@ function FilterControl<T>({ entry }: { entry: FilterEntry<T, any> }) {
           options={opts}
           value={value as Set<string>}
           onChange={(v) => setValue(v)}
-        />
-      )
-    }
-
-    case 'country': {
-      const opts = options ?? []
-      return (
-        <CountryFilter
-          countries={[...opts]}
-          selectedCountries={value as Set<string>}
-          onSelectedCountriesChange={(v) => setValue(v)}
         />
       )
     }

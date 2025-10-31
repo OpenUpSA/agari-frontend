@@ -3,8 +3,8 @@ import { Search, Plus, FolderOpen, ChevronDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/custom/EmptyState'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect } from 'react'
+import { useQuery, useMutation } from '@tanstack/react-query'
+import { useState, useEffect, useRef } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { ProjectCard } from '@/components/custom/project/ProjectCard'
 import { projectService } from '@/services/projectService'
@@ -207,10 +207,9 @@ export function ProjectsIndexScreen() {
   const [selectedPathogen, setSelectedPathogen] = useState<string>('all')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 9 })
+  const hasSetInitialTab = useRef(false)
   const onboardingStore = useOnboardingStore()
   const permissions = usePermissions()
-  
-  const queryClient = useQueryClient()
 
   const extractDisplayName = (email: string) => {
     const localPart = email.split('@')[0];
@@ -262,6 +261,17 @@ export function ProjectsIndexScreen() {
     queryFn: fetchOrganization,
     staleTime: 10 * 60 * 1000,
   })
+
+  useEffect(() => {
+    if (!hasSetInitialTab.current && orgData) {
+      setActiveTab('my-org')
+      hasSetInitialTab.current = true
+    }
+  }, [orgData])
+  
+  useEffect(() => {
+    setPagination(p => ({ ...p, pageIndex: 0 }))
+  }, [activeTab, searchQuery, selectedPathogen])
 
   const { data: userInfo } = useQuery({
     queryKey: ['user-info'],
@@ -433,7 +443,7 @@ export function ProjectsIndexScreen() {
           description={activeTab === 'assigned' ? "You don't have any projects assigned to you yet." : activeTab === 'my-org' ? "Create your first project to start organizing your research data." : "There are no projects available at the moment."}
           icon={<FolderOpen className="h-8 w-8" />}
           action={
-            orgData && permissions.canCreateProject(orgData.id) ? (
+            activeTab !== 'assigned' && orgData && permissions.canCreateProject(orgData.id) ? (
               <Button 
                 onClick={() => setIsCreateDialogOpen(true)}
                 className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
@@ -512,6 +522,7 @@ export function ProjectsIndexScreen() {
             <div>
               <h1 className="text-[21px] font-semibold leading-[21px] tracking-[-0.525px] text-gray-900 dark:text-gray-50">Projects</h1>
             </div>
+          <div className="h-10">
             {orgData && permissions.canCreateProject(orgData.id) && !(activeTab === 'assigned' && filteredProjects.length === 0) && (
               <Button 
                 onClick={() => setIsCreateDialogOpen(true)}
@@ -524,16 +535,16 @@ export function ProjectsIndexScreen() {
               </Button>
             )}
           </div>
+          </div>
           
-          <div className="border-b border-gray-200 dark:border-gray-800">
             <Tabs 
               defaultValue="assigned"
               value={activeTab} 
               onValueChange={(value) => setActiveTab(value as 'assigned' | 'my-org' | 'all')}
             >
-              <TabsList className="bg-transparent p-0 h-auto border-b-0">
+              <TabsList>
                 <TabsTrigger value="assigned">
-                  Assigned to me
+              Assigned to me
                 </TabsTrigger>
                 
                 {orgData && (
@@ -547,7 +558,6 @@ export function ProjectsIndexScreen() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-          </div>
         </div>
       </div>
       
@@ -594,7 +604,7 @@ export function ProjectsIndexScreen() {
           </div>
         )}
 
-        <div>
+        <div className="min-h-[600px]">
           {renderProjectGrid(sortedProjects)}
           <PaginationControls
             pageIndex={pagination.pageIndex}

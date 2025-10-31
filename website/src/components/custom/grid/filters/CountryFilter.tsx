@@ -19,6 +19,11 @@ export function CountryFilter({
   onSelectedCountriesChange,
   icon,
 }: CountryFilterProps) {
+  // Function to convert underscored names to proper display names
+  const formatCountryName = (countryName: string) => {
+    return countryName.replace(/_/g, ' ');
+  };
+
   const handleSelect = (countryName: string) => {
     const newSelection = new Set(selectedCountries);
     if (newSelection.has(countryName)) {
@@ -32,7 +37,7 @@ export function CountryFilter({
   const getButtonLabel = () => {
     if (selectedCountries.size === 1) {
       const selectedCountry = Array.from(selectedCountries)[0];
-      return selectedCountry;
+      return formatCountryName(selectedCountry);
     }
     if (selectedCountries.size > 1) {
       return `${selectedCountries.size} countries selected`;
@@ -88,7 +93,7 @@ export function CountryFilter({
                         }}
                       />
                     )}
-                    <span className="truncate">{countryName}</span>
+                    <span className="truncate">{formatCountryName(countryName)}</span>
                   </CommandItem>
                 );
               })}

@@ -72,6 +72,7 @@ export interface ProjectCasesPanelProps {
 
 const caseColumns = (): ColumnDef<CaseRow>[] => [
   c.text<CaseRow>('isolateId', 'Isolate ID', {
+    showByDefault: true,
     renderCell: (row) => {
       const handleCopy = async () => {
         try {
@@ -115,11 +116,11 @@ const caseColumns = (): ColumnDef<CaseRow>[] => [
       )
     },
   }),
-  c.text<CaseRow>('studyId', 'Study ID', { renderCell: (row) => <span className="text-sm">{row.studyId}</span> }),
-  c.date<CaseRow>('collectionDate', 'Collection Date', { renderCell: (_row, value) => <span className="text-sm text-gray-900 dark:text-gray-100">{value ? new Date(String(value)).toLocaleDateString() : '-'}</span> }),
-  c.text<CaseRow>('country', 'Country', { renderCell: (row) => <span className="text-sm">{countryNames[row.country] || row.country}</span> }),
-  c.text<CaseRow>('lineageName', 'Lineage Name', { renderCell: (row) => <span className="text-sm">{row.lineageName}</span> }),
-  c.text<CaseRow>('subjectAge', 'Subject Age', { renderCell: (row) => <span className="text-sm">{row.subjectAge}</span> }),
+  c.text<CaseRow>('studyId', 'Study ID', { showByDefault: true, renderCell: (row) => <span className="text-sm">{row.studyId}</span> }),
+  c.date<CaseRow>('collectionDate', 'Collection Date', { showByDefault: true, renderCell: (_row, value) => <span className="text-sm text-gray-900 dark:text-gray-100">{value ? new Date(String(value)).toLocaleDateString() : '-'}</span> }),
+  c.text<CaseRow>('country', 'Country', { showByDefault: true, renderCell: (row) => <span className="text-sm">{countryNames[row.country] || row.country}</span> }),
+  c.text<CaseRow>('lineageName', 'Lineage Name', { showByDefault: true, renderCell: (row) => <span className="text-sm">{row.lineageName}</span> }),
+  c.text<CaseRow>('subjectAge', 'Subject Age', { showByDefault: true, renderCell: (row) => <span className="text-sm">{row.subjectAge}</span> }),
 ]
 
 export function ProjectCasesPanel({ rows = [], loading = false, showDownload = true, showRowSelection = true }: ProjectCasesPanelProps) {
@@ -212,7 +213,7 @@ export function ProjectCasesPanel({ rows = [], loading = false, showDownload = t
   const defaultVisibility = React.useMemo(() => {
     const rec: Record<string, boolean> = {}
     columns.forEach((c) => {
-      rec[c.id] = c.hiddenByDefault ? false : true
+      rec[c.id] = c.showByDefault === true
     })
     return rec
   }, [columns])
@@ -228,7 +229,12 @@ export function ProjectCasesPanel({ rows = [], loading = false, showDownload = t
 
   return (
     <div className="space-y-4">
-      <GridToolbar registry={registry} columns={columns} columnVisibility={visibility} />
+      <GridToolbar 
+        registry={registry} 
+        columns={columns} 
+        columnVisibility={visibility} 
+        setColumnVisibility={setVisibility}
+      />
       {loading ? (
         <div className="text-sm text-gray-600 dark:text-gray-300">Loading isolates…</div>
       ) : filtered.length === 0 ? (

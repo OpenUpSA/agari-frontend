@@ -130,8 +130,12 @@ export const countryCodes: { [key: string]: string } = {
   "Lesotho": "ls",
   "Namibia": "na",
   "South Africa": "za",
+  "South_Africa": "za",
   "Eswatini": "sz",
   "Swaziland": "sz", // Alternative name
   "Zambia": "zm",
-  "Zimbabwe": "zw"
+  "Zimbabwe": "zw",
+  
+  "Democratic_Republic_of_Congo": "cd",
+  "Republic_of_the_Congo": "cg",
 };

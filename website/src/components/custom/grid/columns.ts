@@ -3,7 +3,7 @@ import type { ColumnDef } from './useDataGrid'
 type Align = 'left' | 'right' | 'center'
 
 export type ColumnOptions<T> = Partial<
-  Pick<ColumnDef<T>, 'sortable' | 'sortType' | 'headerClassName' | 'cellClassName' | 'renderCell'>
+  Pick<ColumnDef<T>, 'sortable' | 'sortType' | 'headerClassName' | 'cellClassName' | 'renderCell' | 'hiddenByDefault' | 'showByDefault' | 'group'>
 > & {
   align?: Align
 }
@@ -41,6 +41,9 @@ function baseCol<T>(id: string, header?: string, opts?: ColumnOptions<T>): Omit<
     headerClassName: o?.headerClassName,
     cellClassName: o?.cellClassName,
     renderCell: o?.renderCell,
+    hiddenByDefault: o?.hiddenByDefault,
+    showByDefault: o?.showByDefault,
+    group: o?.group,
   }
 }
 
