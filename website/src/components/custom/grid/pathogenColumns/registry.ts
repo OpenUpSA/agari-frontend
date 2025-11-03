@@ -54,7 +54,17 @@ export function getColumnsForPathogen<T extends PathogenCaseRow>(
   const commonColumns = getCommonColumns<T>()
   const specificColumns = config.getColumns()
   
-  return [...commonColumns, ...specificColumns]
+  const columnMap = new Map<string, ColumnDef<T>>()
+  
+  commonColumns.forEach(col => {
+    columnMap.set(col.id, col)
+  })
+
+  specificColumns.forEach(col => {
+    columnMap.set(col.id, col)
+  })
+  
+  return Array.from(columnMap.values())
 }
 
 export function getFiltersForPathogen<T extends PathogenCaseRow>(

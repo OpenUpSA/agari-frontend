@@ -3,8 +3,8 @@ import { Search, Plus, FolderOpen, ChevronDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/custom/EmptyState'
-import { useQuery, useMutation } from '@tanstack/react-query'
-import { useState, useEffect, useRef } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { ProjectCard } from '@/components/custom/project/ProjectCard'
 import { projectService } from '@/services/projectService'
@@ -146,19 +146,31 @@ const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-p
   }
 };
 
-const getAssignedProjectIds = (userAttributes: Record<string, string[]> | undefined): Set<string> => {
+const getAssignedProjectIds = (
+  userAttributes: Record<string, string[]> | undefined,
+  userInfo: any,
+  allProjects: Project[]
+): Set<string> => {
   const projectIds = new Set<string>();
   
-  if (!userAttributes) return projectIds;
+  if (userAttributes) {
+    const projectRoleKeys = ['project-admin', 'project-contributor', 'project-viewer'];
+    
+    projectRoleKeys.forEach(roleKey => {
+      const projectList = userAttributes[roleKey];
+      if (Array.isArray(projectList)) {
+        projectList.forEach(projectId => projectIds.add(projectId));
+      }
+    });
+  }
   
-  const projectRoleKeys = ['project-admin', 'project-contributor', 'project-viewer'];
-  
-  projectRoleKeys.forEach(roleKey => {
-    const projectList = userAttributes[roleKey];
-    if (Array.isArray(projectList)) {
-      projectList.forEach(projectId => projectIds.add(projectId));
-    }
-  });
+  if (userInfo?.user_id) {
+    allProjects.forEach(project => {
+      if (project.owner === userInfo.user_id) {
+        projectIds.add(project.id);
+      }
+    });
+  }
   
   return projectIds;
 };
@@ -201,9 +213,11 @@ const PaginationControls: React.FC<{
 
 export function ProjectsIndexScreen() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'assigned' | 'my-org' | 'all'>('assigned')
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
   const [selectedPathogen, setSelectedPathogen] = useState<string>('all')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 9 })
@@ -219,11 +233,23 @@ export function ProjectsIndexScreen() {
   };
 
   useEffect(() => {
+    const handleInvalidateUserInfo = () => {
+      queryClient.invalidateQueries({ queryKey: ['user-info'] });
+      queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+    };
+    
+    window.addEventListener('invalidate-user-info', handleInvalidateUserInfo);
+    
+    return () => {
+      window.removeEventListener('invalidate-user-info', handleInvalidateUserInfo);
+    };
+  }, [queryClient]);
+
+  useEffect(() => {
     const isFreshLogin = localStorage.getItem('agari_fresh_login');
     const loginEmail = localStorage.getItem('agari_login_email');
     
     if (isFreshLogin === 'true' && loginEmail && onboardingStore?.profile && onboardingStore?.profile?.firstName) {
-      
       setTimeout(() => {
         const displayName = onboardingStore?.profile?.firstName || extractDisplayName(loginEmail);
         toast(
@@ -247,8 +273,16 @@ export function ProjectsIndexScreen() {
   }, [onboardingStore.profile]);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery)
+    }, 300)
+
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  useEffect(() => {
     setPagination(p => ({ ...p, pageIndex: 0 }))
-  }, [activeTab, searchQuery, selectedPathogen])
+  }, [activeTab, debouncedSearchQuery, selectedPathogen])
 
   const { data: projectsData, isLoading: projectsLoading } = useQuery({
     queryKey: ['projects', 'all'],
@@ -268,10 +302,6 @@ export function ProjectsIndexScreen() {
       hasSetInitialTab.current = true
     }
   }, [orgData])
-  
-  useEffect(() => {
-    setPagination(p => ({ ...p, pageIndex: 0 }))
-  }, [activeTab, searchQuery, selectedPathogen])
 
   const { data: userInfo } = useQuery({
     queryKey: ['user-info'],
@@ -308,6 +338,38 @@ export function ProjectsIndexScreen() {
     onSuccess: async (projectResponse) => {
       setIsCreateDialogOpen(false)
       
+      const newProject: Project = {
+        id: projectResponse.id,
+        name: projectResponse.name,
+        pathogen: projectResponse.pathogen || 'Unknown',
+        description: projectResponse.description || '',
+        organization: projectResponse.organization || 'Unknown',
+        privacy: mapPrivacy(projectResponse.privacy),
+        status: projectResponse.status || 'active',
+        owner: projectResponse.owner || userInfo?.user_id,
+        createdAt: projectResponse.createdAt || new Date().toISOString()
+      }
+      
+      queryClient.setQueryData(['projects', 'all'], (oldData: any) => {
+        if (!oldData) return { projects: [newProject], pagination: { page: 1, limit: 1000, total_count: 1, total_pages: 1, has_next: false, has_prev: false } }
+        
+        const existingProject = oldData.projects.find((p: Project) => p.id === newProject.id)
+        if (existingProject) {
+          return oldData
+        }
+        
+        const updatedProjects = [newProject, ...oldData.projects]
+        
+        return {
+          ...oldData,
+          projects: updatedProjects,
+          pagination: {
+            ...oldData.pagination,
+            total_count: updatedProjects.length
+          }
+        }
+      })
+      
       toast(
         <div className="flex items-start">
           <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
@@ -322,13 +384,33 @@ export function ProjectsIndexScreen() {
         </div>
       );
       
-      await new Promise(resolve => setTimeout(resolve, 500))
+      queryClient.invalidateQueries({ queryKey: ['user-info'] })
       
-      try {
-        await projectService.getProject(projectResponse.id)
-      } catch (error) {
-        await new Promise(resolve => setTimeout(resolve, 500))
-      }
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: ['projects', 'all'] }).then(() => {
+          queryClient.setQueryData(['projects', 'all'], (currentData: any) => {
+            if (!currentData || !currentData.projects) return currentData
+            
+            const hasNewProject = currentData.projects.some((p: Project) => p.id === newProject.id)
+            if (!hasNewProject) {
+              return {
+                ...currentData,
+                projects: [newProject, ...currentData.projects],
+                pagination: {
+                  ...currentData.pagination,
+                  total_count: currentData.projects.length + 1
+                }
+              }
+            }
+            return currentData
+          })
+        }).catch((error) => {
+          console.warn('Failed to refetch projects after creation:', error)
+        })
+      }, 1000)
+      
+      setActiveTab('assigned');
+      setPagination(p => ({ ...p, pageIndex: 0 }));
       
       navigate({ 
         to: '/projects/$id/settings', 
@@ -340,37 +422,79 @@ export function ProjectsIndexScreen() {
     }
   })
 
-  const filteredProjects = allProjects.filter(project => {
-    if (activeTab === 'assigned') {
-      const assignedProjectIds = getAssignedProjectIds(userInfo?.attributes)
-      if (!assignedProjectIds.has(project.id)) return false
-    } else if (activeTab === 'my-org') {
-      if (orgData && project.organization !== orgData.name) return false
-    } else if (activeTab === 'all') {
-      const assignedProjectIds = getAssignedProjectIds(userInfo?.attributes)
-      const isAssignedToUser = assignedProjectIds.has(project.id)
-      const isFromUserOrg = orgData && project.organization === orgData.name
-      const isPublic = project.privacy === 'Public'
+  const assignedProjectIds = useMemo(() => {
+    const ids = userInfo ? getAssignedProjectIds(userInfo.attributes, userInfo, allProjects) : new Set<string>()
+    
+    const userIdStr = userInfo?.user_id;
+    if (userIdStr && allProjects) {
+      allProjects.forEach(project => {
+        if (project.owner === userIdStr && !ids.has(project.id)) {
+          ids.add(project.id);
+        }
+      });
+    }
+    
+    return ids
+  }, [userInfo, allProjects])
+  
+  const filteredProjects = useMemo(() => {
+    if (!allProjects || allProjects.length === 0) return []
+    
+    return allProjects.filter(project => {
+      if (!project || !project.id) return false
       
-      if (!isPublic && !isFromUserOrg && !isAssignedToUser) {
+      try {
+        if (activeTab === 'assigned') {
+          const isAssigned = assignedProjectIds.has(project.id)
+          if (!isAssigned) return false
+        } else if (activeTab === 'my-org') {
+          const isFromUserOrg = orgData && (
+            project.organization === orgData.name || 
+            project.organization === orgData.id ||
+            project.organization === orgData.slug
+          )
+          
+          if (!isFromUserOrg) return false
+        } else if (activeTab === 'all') {
+          const isAssignedToUser = assignedProjectIds.has(project.id)
+          const isFromUserOrg = orgData && (
+            project.organization === orgData.name || 
+            project.organization === orgData.id ||
+            project.organization === orgData.slug
+          )
+          const isPublic = project.privacy === 'Public'
+          
+          if (!isPublic && !isFromUserOrg && !isAssignedToUser) {
+            return false
+          }
+        }
+
+        if (debouncedSearchQuery.trim()) {
+          const query = debouncedSearchQuery.toLowerCase().trim()
+          const projectName = (project.name || '').toLowerCase()
+          const projectDescription = (project.description || '').toLowerCase()
+          const projectPathogen = (project.pathogen || '').toLowerCase()
+          
+          const matchesName = projectName.includes(query)
+          const matchesDescription = projectDescription.includes(query)
+          const matchesPathogen = projectPathogen.includes(query)
+          
+          if (!matchesName && !matchesDescription && !matchesPathogen) {
+            return false
+          }
+        }
+
+        if (selectedPathogen !== 'all' && project.pathogen !== selectedPathogen) {
+          return false
+        }
+
+        return true
+      } catch (error) {
+        console.warn('Error filtering project:', project.id, error)
         return false
       }
-    }
-
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase()
-      const matchesName = project.name.toLowerCase().includes(query)
-      const matchesDescription = project.description?.toLowerCase().includes(query)
-      const matchesPathogen = project.pathogen.toLowerCase().includes(query)
-      if (!matchesName && !matchesDescription && !matchesPathogen) return false
-    }
-
-    if (selectedPathogen !== 'all' && project.pathogen !== selectedPathogen) {
-      return false
-    }
-
-    return true
-  })
+    })
+  }, [allProjects, activeTab, assignedProjectIds, orgData, debouncedSearchQuery, selectedPathogen])
  
   const availablePathogens = pathogens.map((p: any) => p.name).filter(Boolean).sort()
 
@@ -562,47 +686,45 @@ export function ProjectsIndexScreen() {
       </div>
       
       <div className="max-w-[1440px] mx-auto px-6 py-7">
-        {filteredProjects.length > 0 && (
-          <div className="mb-6 flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
-              <Input
-                placeholder={getSearchPlaceholder()}
-                className="pl-9 h-10 placeholder:text-gray-400"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="outline" 
-                  className="h-10 min-w-[180px] justify-between text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-slate-800 dark:hover:text-gray-50 border-gray-200 dark:border-gray-800 focus-visible:ring-0 focus-visible:ring-offset-0"
+        <div className="mb-6 flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+            <Input
+              placeholder={getSearchPlaceholder()}
+              className="pl-9 h-10 placeholder:text-gray-400"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button 
+                variant="outline" 
+                className="h-10 min-w-[180px] justify-between text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-slate-800 dark:hover:text-gray-50 border-gray-200 dark:border-gray-800 focus-visible:ring-0 focus-visible:ring-offset-0"
+              >
+                {selectedPathogen === 'all' ? 'All Pathogens' : selectedPathogen}
+                <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-[180px]">
+              <DropdownMenuItem onClick={() => setSelectedPathogen('all')}>
+                <span className={selectedPathogen === 'all' ? 'font-medium' : ''}>
+                  All Pathogens
+                </span>
+              </DropdownMenuItem>
+              {availablePathogens.map((pathogen: string) => (
+                <DropdownMenuItem 
+                  key={pathogen} 
+                  onClick={() => setSelectedPathogen(pathogen)}
                 >
-                  {selectedPathogen === 'all' ? 'All Pathogens' : selectedPathogen}
-                  <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-[180px]">
-                <DropdownMenuItem onClick={() => setSelectedPathogen('all')}>
-                  <span className={selectedPathogen === 'all' ? 'font-medium' : ''}>
-                    All Pathogens
+                  <span className={selectedPathogen === pathogen ? 'font-medium' : ''}>
+                    {pathogen}
                   </span>
                 </DropdownMenuItem>
-                {availablePathogens.map((pathogen: string) => (
-                  <DropdownMenuItem 
-                    key={pathogen} 
-                    onClick={() => setSelectedPathogen(pathogen)}
-                  >
-                    <span className={selectedPathogen === pathogen ? 'font-medium' : ''}>
-                      {pathogen}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
         <div className="min-h-[600px]">
           {renderProjectGrid(sortedProjects)}

@@ -31,9 +31,9 @@ const applyTheme = (theme: ThemeMode) => {
 
 let state: State = { preference: "system", theme: "light" }
 
-if (isBrowser()) {
-  applyTheme(state.theme)
-}
+// if (isBrowser()) {
+//   applyTheme(state.theme)
+// }
 
 const emit = () => listeners.forEach(listener => listener())
 

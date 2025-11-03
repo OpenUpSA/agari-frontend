@@ -1,5 +1,6 @@
 import { folioApi } from '@/utils/apiClient';
 import { analysisService } from './analysisService';
+import { authService } from './authService';
 
 export interface ProjectRequest {
   name: string;
@@ -132,18 +133,43 @@ class ProjectService {
           pathogenName = 'Unknown Pathogen';
         }
       }
-      
-      return {
+
+      let organizationName = 'Unknown';
+      if (project.organisation_id) {
+        try {
+          const orgResponse = await folioApi.getOrganisation(project.organisation_id);
+          if (orgResponse.ok) {
+            const orgData = await orgResponse.json();
+            organizationName = orgData.abbreviation || orgData.name || 'Unknown';
+          }
+        } catch (error) {
+          console.warn('Could not get organization name:', error);
+          organizationName = 'Unknown';
+        }
+      }
+
+      let currentUserId = 'Unknown';
+      try {
+        const userInfoResponse = await folioApi.getUserInfo();
+        if (userInfoResponse.ok) {
+          const userInfo = await userInfoResponse.json();
+          currentUserId = userInfo.user_id || userInfo.id || 'Unknown';
+        }
+      } catch (error) {
+        console.warn('Could not get current user ID:', error);
+      }
+
+      const projectResponse = {
         id: project.id,
         name: project.name,
         description: project.description,
-        organization: project.organisation_id || '',
+        organization: organizationName,
         pathogen: pathogenName,
         region: project.region || projectData.region,
         privacy: project.privacy || projectData.privacy,
         createdAt: project.created_at || new Date().toISOString(),
         status: 'active',
-        owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
+        owner: currentUserId,
         info: {
           projectType: "genomics",
           region: project.region || projectData.region,
@@ -152,6 +178,21 @@ class ProjectService {
           privacy: project.privacy || projectData.privacy
         }
       };
+
+      if (typeof window !== 'undefined' && window.location) {
+        setTimeout(() => {
+          try {
+            const event = new CustomEvent('invalidate-user-info', { 
+              detail: { projectId: project.id, userId: currentUserId } 
+            });
+            window.dispatchEvent(event);
+          } catch (error) {
+            console.warn('Failed to invalidate user info cache:', error);
+          }
+        }, 100);
+      }
+      
+      return projectResponse;
     } catch (error) {
       throw error;
     }
@@ -253,6 +294,7 @@ class ProjectService {
   }> {
     try {
       const response = await folioApi.listProjects(params);
+      const assignedProjectIds = await this.getUserAssignedProjectIds();
       
       if (!response.ok) {
         return {
@@ -269,8 +311,7 @@ class ProjectService {
       }
       
       const data = await response.json();
-      
-      const projects = data.projects || [];
+      let projects = data.projects || [];
       const pagination = data.pagination || {
         page: 1,
         limit: 20,
@@ -279,6 +320,24 @@ class ProjectService {
         has_next: false,
         has_prev: false
       };
+      
+      const backendProjectIds = new Set(projects.map((p: any) => p.id));
+      const missingProjectIds = [...assignedProjectIds].filter(id => !backendProjectIds.has(id));
+      
+      if (missingProjectIds.length > 0) {
+        
+        for (const projectId of missingProjectIds) {
+          try {
+            const projectResponse = await folioApi.getProject(projectId);
+            if (projectResponse.ok) {
+              const project = await projectResponse.json();
+              projects.push(project);
+            }
+          } catch (error) {
+            console.warn(`Failed to fetch project ${projectId}:`, error);
+          }
+        }
+      }
       
       if (projects.length === 0) {
         return { projects: [], pagination };
@@ -479,6 +538,31 @@ class ProjectService {
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to remove user from project: ${response.status} ${errorText}`);
+      }
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async changeUserRole(projectId: string, userId: string, role: string, forceRole: boolean = true): Promise<void> {
+    try {
+      const getRedirectUri = (): string => {
+        if (typeof window === 'undefined') {
+          return 'http://localhost:3000';
+        }
+        return window.location.origin;
+      };
+
+      const response = await folioApi.updateProjectUserRole(projectId, {
+        user_id: userId,
+        role: role,
+        redirect_uri: getRedirectUri(),
+        force_role: forceRole
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to change user role: ${response.status} ${errorText}`);
       }
     } catch (error) {
       throw error;

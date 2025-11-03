@@ -63,6 +63,8 @@ export function ProjectInviteMembersDialog({
     staleTime: 10 * 60 * 1000,
   })
 
+  /* Uncomment when backend is ready
+  
   const { data: allUsers, isLoading: isLoadingUsers } = useQuery({
     queryKey: ['all-users'],
     queryFn: async () => {
@@ -82,6 +84,9 @@ export function ProjectInviteMembersDialog({
     enabled: open,
     staleTime: 5 * 60 * 1000,
   })
+  */
+  const allUsers: any[] = []
+  const isLoadingUsers = false
 
   const mutation = useMutation({
     mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[]; capturedRole: InviteRole }) => {
@@ -329,6 +334,7 @@ export function ProjectInviteMembersDialog({
               </div>
             </div>
 
+            {/* To uncomment when backend is ready
             <div className="space-y-4">
               <div>
                 <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Add existing members</h3>
@@ -419,6 +425,7 @@ export function ProjectInviteMembersDialog({
                 </div>
               </div>
             </div>
+            */}
           </div>
         </div>
 

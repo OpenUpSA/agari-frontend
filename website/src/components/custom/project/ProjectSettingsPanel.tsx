@@ -73,12 +73,7 @@ export function ProjectSettingsPanel({
   const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy | undefined>(
     project?.privacy ?? undefined
   );
-  const [localMembers, setLocalMembers] = useState<ProjectMember[]>(() => {
-    const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
-    const pendingInvitations = localStorage.getItem(pendingKey);
-    const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
-    return [...members, ...pending];
-  });
+  const [localMembers, setLocalMembers] = useState<ProjectMember[]>([]);
 
   useEffect(() => {
     if (project?.privacy) {
@@ -90,7 +85,19 @@ export function ProjectSettingsPanel({
     const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
     const pendingInvitations = localStorage.getItem(pendingKey);
     const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
-    setLocalMembers([...members, ...pending]);
+    
+    const newLocalMembers = [...members, ...pending];
+    setLocalMembers(prevMembers => {
+      if (prevMembers.length !== newLocalMembers.length) {
+        return newLocalMembers;
+      }
+
+      const hasChanged = newLocalMembers.some((member, index) => 
+        !prevMembers[index] || prevMembers[index].id !== member.id
+      );
+      
+      return hasChanged ? newLocalMembers : prevMembers;
+    });
   }, [members, project?.id]);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {

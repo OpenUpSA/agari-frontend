@@ -20,7 +20,7 @@ export interface PathogenGridProps {
  * - Filters toolbar only shows controls for currently visible columns (gated)
  * - Default visible columns curated to a small, high-signal set (rest hidden by default)
  */
-export function PathogenGrid({ rows, loading = false, pageSize = 10, pathogenType, showDownload = true, showRowSelection = false }: PathogenGridProps) {
+export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenType, showDownload = true, showRowSelection = false }: PathogenGridProps) {
   const columns = React.useMemo(() => getColumnsForPathogen<PathogenCaseRow>(pathogenType), [pathogenType])
   const specs = React.useMemo(() => getFiltersForPathogen<PathogenCaseRow>(pathogenType), [pathogenType])
   const registry = useFilterRegistry<PathogenCaseRow>(rows, specs, {
@@ -49,11 +49,11 @@ export function PathogenGrid({ rows, loading = false, pageSize = 10, pathogenTyp
   const handleDownloadSelected = React.useCallback((selectedRows: PathogenCaseRow[]) => {
     if (selectedRows.length === 0) return
 
-    const visibleCols = columns.filter(col => visibility[col.id] === true)
+    const downloadCols = columns
     
-    const headers = visibleCols.map(col => col.header).join('\t')
+    const headers = downloadCols.map(col => col.header).join('\t')
     const dataRows = selectedRows.map(row => {
-      return visibleCols.map(col => {
+      return downloadCols.map(col => {
         let value: unknown
         if (col.accessor) {
           value = col.accessor(row)
@@ -81,23 +81,21 @@ export function PathogenGrid({ rows, loading = false, pageSize = 10, pathogenTyp
     const url = window.URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `isolates-${new Date().toISOString().split('T')[0]}.tsv`
+    link.download = `agari_data_export_${new Date().toISOString().split('T')[0]}.tsv`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     window.URL.revokeObjectURL(url)
-  }, [columns, visibility])
+  }, [columns])
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div className="space-y-4 relative">
         <GridToolbar
           registry={registry}
           columns={columns}
           columnVisibility={visibility}
           setColumnVisibility={setVisibility}
         />
-      </div>
 
       {loading ? (
         <div className="text-sm text-gray-600 dark:text-gray-300">Loading samples…</div>

@@ -565,6 +565,38 @@ export const folioApi = {
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
       method: 'GET',
     }),
+
+  updateOrganisationUserRole: (orgId: string, data: {
+    user_id: string;
+    role: string;
+    redirect_uri?: string;
+    force_role?: boolean;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/users`, {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: data.user_id,
+        role: data.role,
+        redirect_uri: data.redirect_uri || 'http://127.0.0.1',
+        force_role: data.force_role !== undefined ? data.force_role : true,
+      }),
+    }),
+
+  updateProjectUserRole: (projectId: string, data: {
+    user_id: string;
+    role: string;
+    redirect_uri?: string;
+    force_role?: boolean;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: data.user_id,
+        role: data.role,
+        redirect_uri: data.redirect_uri || 'http://127.0.0.1',
+        force_role: data.force_role !== undefined ? data.force_role : true,
+      }),
+    }),
 };
 
 export const arrangerApi = {

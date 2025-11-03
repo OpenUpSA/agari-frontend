@@ -115,7 +115,6 @@ export function getMalariaHumanSpecificColumns(): ColumnDef<MalariaHumanCaseRow>
     c.text<MalariaHumanCaseRow>('assembly_accession', 'Assembly Accession', { showByDefault: false, group: 'Sample Identification' }),
 
     // Sample Collection Details
-    c.text<MalariaHumanCaseRow>('sample_collected_by', 'Collected By', { showByDefault: false, group: 'Collection Details' }),
     c.text<MalariaHumanCaseRow>('other_sample_collected_by', 'Other Collected By', { showByDefault: false, group: 'Collection Details' }),
     c.text<MalariaHumanCaseRow>('study_site_id', 'Site ID', { showByDefault: false, group: 'Collection Details' }),
     c.text<MalariaHumanCaseRow>('population', 'Population', { showByDefault: false, group: 'Collection Details' }),
@@ -212,13 +211,6 @@ export function getMalariaHumanSpecificColumns(): ColumnDef<MalariaHumanCaseRow>
 export function getMalariaHumanSpecificFilters<T extends MalariaHumanCaseRow>(): FilterSpec<T, any>[] {
   return [
     // Sample Collection
-    {
-      id: 'sample_collected_by',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).sample_collected_by,
-      gateByColumnVisibility: true,
-    },
     {
       id: 'geo_loc_name_state_province_territory',
       type: 'multiSelect' as const,

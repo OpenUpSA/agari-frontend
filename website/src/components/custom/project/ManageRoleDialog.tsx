@@ -1,7 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Shield, Pencil, Eye } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Shield, Pencil, Eye, Search, ChevronDown } from 'lucide-react';
+
+export interface ProjectRole {
+  projectId: string;
+  role: 'Admin' | 'Contributor' | 'Viewer';
+  active: boolean;
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  organization?: string;
+}
 
 export interface ManageRoleDialogProps {
   open: boolean;
@@ -9,146 +22,380 @@ export interface ManageRoleDialogProps {
   memberName: string;
   currentRole: string;
   isActive: boolean;
-  onSave: (role: string, isActive: boolean) => void;
+  projectRoles?: ProjectRole[];
+  availableProjects: Project[];
+  onSave: (role: string, isActive: boolean, projectRoles?: ProjectRole[]) => Promise<void>;
 }
 
-type OrganisationRole = 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer';
+type OrgRole = 'project-admin' | 'project-contributor' | 'project-viewer';
+type AccessType = 'all_projects' | 'specific_projects';
+type ProjectRoleType = 'Admin' | 'Contributor' | 'Viewer';
 
-const roleOptions: { role: OrganisationRole; icon: React.FC<any>; description: string }[] = [
+const orgRoleOptions: { role: OrgRole; icon: React.FC<any>; description: string; displayName: string }[] = [
   {
-    role: 'Organisation Admin',
+    role: 'project-admin',
     icon: Shield,
+    displayName: 'Organisation Admin',
     description: 'Can manage organisation settings, members, and all projects.'
   },
   {
-    role: 'Organisation Contributor', 
+    role: 'project-contributor', 
     icon: Pencil,
+    displayName: 'Organisation Contributor',
     description: 'Can upload data to all current and future projects.'
   },
   {
-    role: 'Organisation Viewer',
+    role: 'project-viewer',
     icon: Eye,
+    displayName: 'Organisation Viewer',
     description: 'Can view data from all projects.'
   }
 ];
+
+const projectRoleOptions: { role: ProjectRoleType; icon: React.FC<any>; description: string }[] = [
+  {
+    role: 'Admin',
+    icon: Shield,
+    description: 'Can edit project details, add members, and upload data to this project.'
+  },
+  {
+    role: 'Contributor',
+    icon: Pencil,
+    description: 'Can upload data to this project.'
+  },
+  {
+    role: 'Viewer',
+    icon: Eye,
+    description: 'Can view data from this project.'
+  }
+];
+
+interface RoleDropdownProps {
+  value: ProjectRoleType;
+  onChange: (role: ProjectRoleType) => void;
+  disabled?: boolean;
+}
+
+const RoleDropdown: React.FC<RoleDropdownProps> = ({ value, onChange, disabled = false }) => {
+  const currentRole = projectRoleOptions.find(option => option.role === value);
+  const CurrentIcon = currentRole?.icon || Eye;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button 
+          variant="outline" 
+          size="sm" 
+          className="w-full justify-between" 
+          disabled={disabled}
+        >
+          <span className="flex items-center gap-2">
+            <CurrentIcon className="h-4 w-4 text-gray-500 dark:text-gray-400" />
+            {value}
+          </span>
+          <ChevronDown className="h-4 w-4 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 p-2 space-y-1 z-[100]" sideOffset={5}>
+        {projectRoleOptions.map(({ role, description }) => (
+          <DropdownMenuItem 
+            key={role} 
+            onSelect={() => onChange(role)} 
+            className="p-0 h-auto cursor-pointer"
+          >
+            <div className="w-full p-2">
+              <p className="font-medium">{role}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{description}</p>
+            </div>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
 
 export function ManageRoleDialog({ 
   open, 
   onOpenChange, 
   memberName, 
-  currentRole, 
-  isActive: initialIsActive,
+  currentRole,
+  projectRoles = [],
+  availableProjects = [],
   onSave 
 }: ManageRoleDialogProps) {
-  const [selectedRole, setSelectedRole] = useState<OrganisationRole>(
-    currentRole as OrganisationRole || 'Organisation Admin'
-  );
-  const [isActive, setIsActive] = useState(true); // Default to Active
-  const [accessType, setAccessType] = useState<'all' | 'specific'>('all');
+  const [selectedRole, setSelectedRole] = useState<OrgRole>('project-viewer');
+  const [accessType, setAccessType] = useState<AccessType>('all_projects');
+  const [tempProjectRoles, setTempProjectRoles] = useState<ProjectRole[]>([]);
+  const [projectSearch, setProjectSearch] = useState('');
+  
+  const [initialRole, setInitialRole] = useState<OrgRole>('project-viewer');
+  const [initialAccessType, setInitialAccessType] = useState<AccessType>('all_projects');
+  const [initialProjectRoles, setInitialProjectRoles] = useState<ProjectRole[]>([]);
 
-  // Set Active as default when dialog opens
   useEffect(() => {
     if (open) {
-      setIsActive(true);
+      console.log('Dialog opened with projectRoles:', projectRoles);
+      
+      let role: OrgRole;
+      switch (currentRole) {
+        case 'Admin':
+          role = 'project-admin';
+          break;
+        case 'Contributor':
+          role = 'project-contributor';
+          break;
+        case 'Viewer':
+          role = 'project-viewer';
+          break;
+        default:
+          role = 'project-viewer';
+      }
+      
+      const hasOrgRole = currentRole === 'Organisation Admin' || 
+                         currentRole === 'Organisation Contributor' || 
+                         currentRole === 'Organisation Viewer';
+      
+      const accessTypeToSet: AccessType = hasOrgRole || projectRoles.length === 0 
+        ? 'all_projects' 
+        : 'specific_projects';
+      
+      setSelectedRole(role);
+      setInitialRole(role);
+      setAccessType(accessTypeToSet);
+      setInitialAccessType(accessTypeToSet);
+      
+      const clonedProjectRoles = projectRoles.length > 0 
+        ? projectRoles.map(pr => ({ ...pr }))
+        : [];
+      
+      console.log('Setting tempProjectRoles to:', clonedProjectRoles);
+      setTempProjectRoles(clonedProjectRoles);
+      setInitialProjectRoles(JSON.parse(JSON.stringify(clonedProjectRoles)));
     }
-  }, [open]);
+  }, [open, currentRole, projectRoles]);
 
-  const handleSave = () => {
-    onSave(selectedRole, isActive);
+  const hasChanges = useMemo(() => {
+    if (initialAccessType !== accessType) return true;
+    if (accessType === 'all_projects') {
+      return initialRole !== selectedRole;
+    } else {
+      if (initialProjectRoles.length !== tempProjectRoles.length) return true;
+      const sortedInitial = [...initialProjectRoles].sort((a,b) => a.projectId.localeCompare(b.projectId));
+      const sortedTemp = [...tempProjectRoles].sort((a,b) => a.projectId.localeCompare(b.projectId));
+      return JSON.stringify(sortedInitial) !== JSON.stringify(sortedTemp);
+    }
+  }, [initialRole, initialAccessType, initialProjectRoles, selectedRole, accessType, tempProjectRoles]);
+
+  // Filter to only show projects the user has been invited to
+  const filteredProjects = useMemo(() => {
+    // Use tempProjectRoles to determine which projects the user has access to
+    const invitedProjectIds = tempProjectRoles.map(pr => pr.projectId);
+    console.log('Filtering projects. invitedProjectIds:', invitedProjectIds);
+    console.log('availableProjects in dialog:', availableProjects);
+    
+    const filtered = availableProjects
+      .filter(p => invitedProjectIds.includes(p.id))
+      .filter(p => p.title.toLowerCase().includes(projectSearch.toLowerCase()));
+    
+    console.log('filteredProjects result:', filtered);
+    return filtered;
+  }, [availableProjects, projectSearch, tempProjectRoles]);
+
+  const handleProjectRoleChange = (projectId: string, newRole: ProjectRoleType) => {
+    setTempProjectRoles(currentRoles => {
+      const existingRoleIndex = currentRoles.findIndex(pr => pr.projectId === projectId);
+      if (existingRoleIndex > -1) {
+        const updatedRoles = [...currentRoles];
+        updatedRoles[existingRoleIndex].role = newRole;
+        return updatedRoles;
+      }
+      return [...currentRoles, { projectId, role: newRole, active: true }];
+    });
+  };
+
+  // Commented out as Access toggle is no longer needed
+  // const handleProjectAccessToggle = (projectId: string, isActive: boolean) => {
+  //   setTempProjectRoles(currentRoles => {
+  //     const existingRoleIndex = currentRoles.findIndex(pr => pr.projectId === projectId);
+  //     if (existingRoleIndex > -1) {
+  //       const updatedRoles = [...currentRoles];
+  //       updatedRoles[existingRoleIndex].active = isActive;
+  //       return updatedRoles;
+  //     } else if (isActive) {
+  //       return [...currentRoles, { projectId, role: 'Viewer', active: true }];
+  //     }
+  //     return currentRoles;
+  //   });
+  // };
+
+  const handleSave = async () => {
+    if (accessType === 'all_projects') {
+      await onSave(selectedRole, true);
+    } else {
+      const apiProjectRoles = tempProjectRoles.map(pr => ({
+        projectId: pr.projectId,
+        active: pr.active,
+        role: pr.role === 'Admin' ? 'project-admin' as const : 
+              pr.role === 'Contributor' ? 'project-contributor' as const : 
+              'project-viewer' as const
+      }));
+      await onSave(selectedRole, true, apiProjectRoles as any);
+    }
     onOpenChange(false);
   };
 
   const handleCancel = () => {
-    setSelectedRole(currentRole as OrganisationRole || 'Organisation Admin');
-    setIsActive(true); // Reset to Active default
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[700px]">
+      <DialogContent className="sm:max-w-[700px] flex flex-col max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>Manage role for {memberName}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div
-              onClick={() => setAccessType('all')}
-              className={`p-4 rounded-lg border-2 cursor-pointer text-center transition-colors ${
-                accessType === 'all' 
-                  ? 'border-gray-300 bg-gray-50' 
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <h4 className="font-medium mb-2">All projects</h4>
-              <p className="text-sm text-gray-500">
-                Access to all current and future projects in the organisation.
-              </p>
-            </div>
-
-            <div
-              onClick={() => setAccessType('specific')}
-              className={`p-4 rounded-lg border-2 cursor-pointer text-center transition-colors ${
-                accessType === 'specific' 
-                  ? 'border-gray-300 bg-gray-50' 
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <h4 className="font-medium mb-2">Specific projects</h4>
-              <p className="text-sm text-gray-500">
-                Access is granted on a per-project basis.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {roleOptions.map(({ role, icon: Icon, description }) => (
-              <div
-                key={role}
-                onClick={() => setSelectedRole(role)}
-                className={`p-4 rounded-lg border-2 cursor-pointer transition-colors ${
-                  selectedRole === role
-                    ? 'border-green-800 bg-green-50'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <Icon className="h-5 w-5 mt-0.5 text-gray-600" />
-                  <div>
-                    <h4 className="font-medium text-gray-900">{role}</h4>
-                    <p className="text-sm text-gray-500 mt-1">{description}</p>
-                  </div>
+        <div className="flex-1 overflow-y-auto py-4 space-y-6">
+          <div className="space-y-4 rounded-md border border-gray-200 dark:border-gray-700 p-4">
+            <div className="flex items-start space-x-3">
+              <div className="relative mt-1 cursor-pointer" onClick={() => setAccessType('all_projects')}>
+                <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
+                  {accessType === 'all_projects' && (
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
+                  )}
                 </div>
               </div>
-            ))}
+              <label className="flex-1 cursor-pointer" onClick={() => setAccessType('all_projects')}>
+                <span className="font-semibold text-gray-900 dark:text-gray-100">All projects</span>
+                <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
+                  Access to all current and future projects in the organisation.
+                </p>
+              </label>
+            </div>
+            <div className="flex items-start space-x-3">
+              <div className="relative mt-1 cursor-pointer" onClick={() => setAccessType('specific_projects')}>
+                <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
+                  {accessType === 'specific_projects' && (
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
+                  )}
+                </div>
+              </div>
+              <label className="flex-1 cursor-pointer" onClick={() => setAccessType('specific_projects')}>
+                <span className="font-semibold text-gray-900 dark:text-gray-100">Specific projects</span>
+                <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
+                  Access is granted on a per-project basis.
+                </p>
+              </label>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 pt-4 border-t">
-            <div 
-              onClick={() => setIsActive(!isActive)}
-              className={`w-12 h-6 rounded-full cursor-pointer transition-colors ${
-                isActive ? 'bg-green-800' : 'bg-gray-300'
-              }`}
-            >
-              <div className={`w-5 h-5 bg-white rounded-full shadow transition-transform translate-y-0.5 ${
-                isActive ? 'translate-x-6' : 'translate-x-0.5'
-              }`} />
+          {/* Role Selection*/}
+          {accessType === 'all_projects' && (
+            <div className="space-y-3">
+              {orgRoleOptions.map(({ role, icon: Icon, description, displayName }) => (
+                <button
+                  key={role}
+                  onClick={() => setSelectedRole(role)}
+                  className={`w-full text-left p-3 rounded-md border-2 transition-colors ${
+                    selectedRole === role 
+                      ? 'border-green-700 bg-green-50/50 dark:bg-green-900/20' 
+                      : 'border-gray-200 dark:border-gray-700'
+                  } hover:bg-gray-100/50 dark:hover:bg-gray-800/50`}
+                >
+                  <div className="flex items-start gap-3">
+                    <Icon className="h-5 w-5 mt-0.5 text-gray-600 dark:text-gray-400" />
+                    <div>
+                      <p className="font-medium text-gray-900 dark:text-gray-50">{displayName}</p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">{description}</p>
+                    </div>
+                  </div>
+                </button>
+              ))}
             </div>
-            <span className="text-sm font-medium text-gray-900">
-              User is {isActive ? 'Active' : 'Inactive'}
-            </span>
-          </div>
+          )}
+
+          {/* Specific Projects Table */}
+          {accessType === 'specific_projects' && (
+            <div className="space-y-4">
+              {/* Search */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search projects..."
+                  value={projectSearch}
+                  onChange={(e) => setProjectSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md dark:border-gray-700 dark:bg-gray-800"
+                />
+              </div>
+
+              {/* Projects Table */}
+              <div className="rounded-md border border-gray-200 dark:border-gray-800 max-h-64 overflow-y-auto">
+                {filteredProjects.length > 0 ? (
+                  <table className="w-full">
+                    <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
+                      <tr>
+                        <th className="text-left py-3 px-4 font-medium text-sm text-gray-700 dark:text-gray-300">Project</th>
+                        <th className="text-left py-3 px-4 font-medium text-sm text-gray-700 dark:text-gray-300 w-40">Role</th>
+                        {/* <th className="text-center py-3 px-4 font-medium text-sm text-gray-700 dark:text-gray-300 w-24">Access</th> */}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredProjects.map(project => {
+                        const projectRole = tempProjectRoles.find(pr => pr.projectId === project.id);
+                        const isActive = !!projectRole?.active;
+                        const role = projectRole?.role || 'Viewer';
+                        
+                        return (
+                          <tr key={project.id} className="border-b border-gray-100 dark:border-gray-800 last:border-0">
+                            <td className="py-3 px-4 font-medium text-gray-900 dark:text-gray-100">{project.title}</td>
+                            <td className="py-3 px-4">
+                              <RoleDropdown
+                                value={role}
+                                onChange={(newRole) => handleProjectRoleChange(project.id, newRole)}
+                                disabled={!isActive}
+                              />
+                            </td>
+                            {/* Access toggle column - commented out */}
+                            {/* <td className="py-3 px-4 text-center">
+                              <label className="inline-flex items-center cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isActive}
+                                  onChange={(e) => handleProjectAccessToggle(project.id, e.target.checked)}
+                                  className="sr-only peer"
+                                />
+                                <div className="relative w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-green-700"></div>
+                              </label>
+                            </td> */}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="p-8 text-center text-gray-500 dark:text-gray-400">
+                    <p>This user has not been invited to any projects yet.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="pt-4 border-t border-gray-200 dark:border-gray-800 bg-slate-50 dark:bg-slate-900/50">
           <Button variant="outline" onClick={handleCancel}>
             Cancel
           </Button>
-          <Button onClick={handleSave} className="bg-green-800 hover:bg-green-800 text-white">
+          <Button 
+            onClick={handleSave} 
+            disabled={!hasChanges}
+            className="bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90"
+          >
             Save Changes
           </Button>
         </DialogFooter>
+
       </DialogContent>
     </Dialog>
   );

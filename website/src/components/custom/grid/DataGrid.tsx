@@ -134,6 +134,16 @@ export function DataGrid<T>({
     })
   }
 
+  React.useEffect(() => {
+    if (showRowSelection) {
+      const selectedRows = rows.filter((r) => selection[getRowId(r)])
+      const event = new CustomEvent('datagrid-selection-change', {
+        detail: { selectedRows }
+      })
+      window.dispatchEvent(event)
+    }
+  }, [selection, rows, getRowId, showRowSelection])
+
   const handleDownload = () => {
     if (!onDownloadSelected) return
     if (selectedIds.length === 0) return
@@ -151,30 +161,32 @@ export function DataGrid<T>({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-gray-800" style={{
-        scrollbarWidth: 'thin',
-        scrollbarColor: '#e5e7eb #f9fafb'
-      }}>
+      <div className="rounded-md border border-gray-200 dark:border-gray-800">
+        <div className="bg-white dark:bg-slate-900 px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-4">
+          <div className="flex-shrink-0">
+            <ColumnManager
+              columns={columns}
+              visibility={effectiveVisibility}
+              setVisibility={setEffectiveVisibility}
+              defaultVisibility={computedDefaultVisibility}
+            />
+          </div>
+          {showDownload && (
+            <div className="flex-shrink-0">
+              <Button size="sm" className="bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90" onClick={handleDownload} disabled={selectedIds.length === 0}>
+                <Download className="mr-2 h-4 w-4" />
+                Download
+              </Button>
+            </div>
+          )}
+        </div>
+        
+        <div className="overflow-x-auto" style={{
+          scrollbarWidth: 'thin',
+          scrollbarColor: '#e5e7eb #f9fafb'
+        }}>
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
           <thead>
-            <tr className="bg-white dark:bg-slate-900">
-              <th colSpan={(showRowSelection ? 1 : 0) + visibleColumns.length} className="px-4 py-3 border-b border-gray-200 dark:border-gray-800">
-                <div className="flex items-center justify-between">
-                  <ColumnManager
-                    columns={columns}
-                    visibility={effectiveVisibility}
-                    setVisibility={setEffectiveVisibility}
-                    defaultVisibility={computedDefaultVisibility}
-                  />
-                  {showDownload && (
-                    <Button size="sm" className="bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90" onClick={handleDownload} disabled={selectedIds.length === 0}>
-                      <Download className="mr-2 h-4 w-4" />
-                      Download
-                    </Button>
-                  )}
-                </div>
-              </th>
-            </tr>
             <tr className="bg-white dark:bg-slate-900">
               {showRowSelection && (
                 <Th className="w-12">
@@ -191,14 +203,14 @@ export function DataGrid<T>({
                 const isActive = grid.sorting?.columnId === col.id
                 return (
                   <Th
-                    key={col.id}
+                    key={`header-${col.id}-${index}`}
                     className={`${isSortable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800/50' : ''} ${col.headerClassName ?? ''}`}
                     onClick={() => grid.handleSort(col.id, isSortable)}
                   >
-                    <div className="flex items-center gap-2">
-                      <span>{col.header}</span>
+                    <div className="flex items-start gap-2">
+                      <span className="whitespace-normal break-words leading-tight">{col.header}</span>
                       {isSortable && (
-                        <ArrowUpDown className={`h-4 w-4 ${isActive ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`} />
+                        <ArrowUpDown className={`h-4 w-4 flex-shrink-0 ${isActive ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`} />
                       )}
                     </div>
                   </Th>
@@ -228,10 +240,10 @@ export function DataGrid<T>({
                         />
                       </Td>
                     )}
-                    {visibleColumns.map((col) => {
+                    {visibleColumns.map((col, colIndex) => {
                       const value = resolveCellValue(row, col)
                       return (
-                        <Td key={col.id} className={col.cellClassName}>
+                        <Td key={`${id}-${col.id}-${colIndex}`} className={col.cellClassName}>
                           {renderCell(row, value, col)}
                         </Td>
                       )
@@ -243,11 +255,12 @@ export function DataGrid<T>({
           </tbody>
         </table>
       </div>
+      </div>
 
       <div className="flex items-center justify-between">
         {showRowSelection ? (
           <div className="flex-1 text-sm text-gray-500 dark:text-gray-400">
-            {selectedIds.length} selected.
+            {selectedIds.length} of {rows.length} row(s) selected.
           </div>
         ) : (
           <div className="flex items-center space-x-2">
@@ -421,7 +434,7 @@ function ColumnManager<T>({
                         const isChecked = visibility[col.id] === true
                         return (
                           <label
-                            key={col.id}
+                            key={`${groupTitle}-${col.id}-${filtered.indexOf(col)}`}
                             className="flex items-center space-x-3 cursor-pointer group"
                           >
                             <div 

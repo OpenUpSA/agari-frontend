@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Plus, MoreHorizontal, Pencil } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
+import { folioApi } from '@/utils/apiClient';
+import { projectService } from '@/services/projectService';
+import { toast } from 'sonner';
 
 export type ProjectMember = {
   id: string;
@@ -14,10 +17,13 @@ export type ProjectMember = {
 
 interface MembersTableProps {
   members: ProjectMember[];
+  projectId: string;
   onInviteMembers: () => void;
   onManageRole?: (memberId: string) => void;
   onDisableUser?: (memberId: string) => void;
   onDeleteUser?: (memberId: string) => void;
+  onMemberUpdated?: () => void;
+  onError?: (message: string) => void;
 }
 
 const getRoleDescription = (role: string): string => {
@@ -42,22 +48,182 @@ const getStatusDescription = (status: string): string => {
 
 export const ProjectMembersTable: React.FC<MembersTableProps> = ({ 
   members, 
+  projectId,
   onInviteMembers,
   onManageRole = () => {},
   onDisableUser = () => {},
-  onDeleteUser = () => {}
+  onDeleteUser = () => {},
+  onMemberUpdated = () => {},
+  onError = () => {}
 }) => {
   const [manageRoleDialog, setManageRoleDialog] = useState<{
     open: boolean;
     member: ProjectMember | null;
   }>({ open: false, member: null });
+  const [availableProjects, setAvailableProjects] = useState<Array<{id: string; title: string}>>([]);
+  const [userProjectRoles, setUserProjectRoles] = useState<Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}>>([]);
+  const [loadingRoles, setLoadingRoles] = useState(false);
+  const [userSpecificProjects, setUserSpecificProjects] = useState<Array<{id: string; title: string}>>([]);
 
-  const handleManageRole = (member: ProjectMember) => {
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        // Call the projects API directly to avoid extra requests
+        const response = await folioApi.listProjects({ limit: 1000 });
+        
+        if (!response.ok) {
+          throw new Error('Failed to fetch projects');
+        }
+        
+        const projectsData = await response.json();
+        const projects = (projectsData.projects || []).map((p: any) => ({
+          id: p.id,
+          title: p.name
+        }));
+        setAvailableProjects(projects);
+      } catch (error) {
+        console.error('Failed to fetch projects:', error);
+        setAvailableProjects([]);
+      }
+    };
+
+    fetchProjects();
+  }, []);
+
+  const handleManageRole = async (member: ProjectMember) => {
+    setLoadingRoles(true);
     setManageRoleDialog({ open: true, member });
+    
+    setUserSpecificProjects([]);
+    
+    try {
+      const userResponse = await folioApi.getUser(member.id);
+      
+      if (!userResponse.ok) {
+        throw new Error('Failed to fetch user details');
+      }
+      
+      const userData = await userResponse.json();
+      
+      const attributes = userData.attributes || {};
+      
+      const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
+      
+      if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
+        console.log('Found project-admin:', attributes['project-admin']);
+        attributes['project-admin'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Admin', active: true });
+        });
+      }
+
+      if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
+        console.log('Found project-contributor:', attributes['project-contributor']);
+        attributes['project-contributor'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Contributor', active: true });
+        });
+      }
+      
+      if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
+        console.log('Found project-viewer:', attributes['project-viewer']);
+        attributes['project-viewer'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Viewer', active: true });
+        });
+      }
+      
+      const availableProjectIds = new Set(availableProjects.map(p => p.id));
+      const missingProjectIds = userRoles
+        .map(ur => ur.projectId)
+        .filter(id => !availableProjectIds.has(id));
+      
+      if (missingProjectIds.length > 0) {
+        const fetchedProjects = await Promise.all(
+          missingProjectIds.map(async (projectId) => {
+            try {
+              const response = await folioApi.getProject(projectId);
+              if (response.ok) {
+                const projectData = await response.json();
+                return {
+                  id: projectData.id,
+                  title: projectData.name || projectData.title || 'Untitled Project'
+                };
+              }
+            } catch (error) {
+              console.warn(`Failed to fetch project ${projectId}:`, error);
+            }
+            return null;
+          })
+        );
+        
+        const newProjects = fetchedProjects.filter((p): p is {id: string; title: string} => p !== null);
+        
+        if (newProjects.length > 0) {
+          setUserSpecificProjects(newProjects);
+        }
+      }
+      
+      setUserProjectRoles(userRoles);
+      
+    } catch (error) {
+      console.error('Failed to fetch user project roles:', error);
+      toast.error('Failed to load user project roles');
+    } finally {
+      setLoadingRoles(false);
+    }
   };
 
-  const handleSaveRole = (role: string, isActive: boolean) => {
-    setManageRoleDialog({ open: false, member: null });
+  const handleSaveRole = async (role: string, isActive: boolean, projectRoles?: any[]) => {
+    if (!manageRoleDialog.member) return;
+    
+    const memberName = manageRoleDialog.member.name;
+    
+    try {
+      if (projectRoles && projectRoles.length > 0) {
+        for (const projectRole of projectRoles) {
+          if (projectRole.active) {
+            try {
+              await projectService.changeUserRole(
+                projectRole.projectId, 
+                manageRoleDialog.member.id, 
+                projectRole.role,
+                true
+              );
+            } catch (error) {
+              console.warn(`Failed to update role for project ${projectRole.projectId}:`, error);
+            }
+          }
+        }
+      } else {
+        await projectService.changeUserRole(
+          projectId, 
+          manageRoleDialog.member.id, 
+          role, 
+          true
+        );
+      }
+      
+      toast(
+        <div className="flex items-start">
+          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <path d="m9 11 3 3L22 4"></path>
+            </svg>
+          </div>
+          <div className="ml-3 flex-1">
+            <p className="text-sm font-semibold">Successfully updated role for {memberName}</p>
+          </div>
+        </div>
+      );
+      
+      setManageRoleDialog({ open: false, member: null });
+      
+      onMemberUpdated();
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to update user role';
+      onError(errorMessage);
+      toast.error(`Failed to update role for ${memberName}`);
+      console.error('Failed to change user role:', error);
+    }
   };
 
   const getRoleIcon = (role: string) => {
@@ -178,8 +344,9 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
                           <DropdownMenuItem 
                             onClick={() => handleManageRole(member)}
                             className="cursor-pointer"
+                            disabled={loadingRoles}
                           >
-                            Manage role
+                            {loadingRoles ? 'Loading...' : 'Manage role'}
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuItem 
@@ -216,6 +383,8 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
         memberName={manageRoleDialog.member?.name || ''}
         currentRole={manageRoleDialog.member?.role || ''}
         isActive={manageRoleDialog.member?.status === 'Active'}
+        projectRoles={userProjectRoles}
+        availableProjects={[...availableProjects, ...userSpecificProjects]}
         onSave={handleSaveRole}
       />
     </div>

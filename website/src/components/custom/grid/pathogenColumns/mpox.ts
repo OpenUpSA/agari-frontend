@@ -103,7 +103,6 @@ export function getMpoxSpecificColumns(): ColumnDef<MpoxCaseRow>[] {
     c.text<MpoxCaseRow>('assembly_accession', 'Assembly Accession', { showByDefault: false, group: 'Sample Identification' }),
 
     // Sample Collection and Processing
-    c.text<MpoxCaseRow>('sample_collected_by', 'Collected By', { showByDefault: false, group: 'Collection Details' }),
     c.text<MpoxCaseRow>('other_sample_collected_by', 'Other Collected By', { showByDefault: false, group: 'Collection Details' }),
     c.text<MpoxCaseRow>('purpose_of_sampling', 'Sampling Purpose', { showByDefault: false, group: 'Collection Details' }),
     c.text<MpoxCaseRow>('geo_loc_name_state_province_territory', 'Province', { showByDefault: false, group: 'Geographic Information' }),
@@ -188,13 +187,6 @@ export function getMpoxSpecificColumns(): ColumnDef<MpoxCaseRow>[] {
 export function getMpoxSpecificFilters<T extends MpoxCaseRow>(): FilterSpec<T, any>[] {
   return [
     // Sample Collection (filterable fields from spec)
-    {
-      id: 'sample_collected_by',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).sample_collected_by,
-      gateByColumnVisibility: true,
-    },
     {
       id: 'geo_loc_name_state_province_territory',
       type: 'multiSelect' as const,
