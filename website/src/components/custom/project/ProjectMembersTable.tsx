@@ -378,15 +378,16 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
       </div>
 
       <ManageRoleDialog
-        open={manageRoleDialog.open}
-        onOpenChange={(open) => setManageRoleDialog({ open, member: manageRoleDialog.member })}
-        memberName={manageRoleDialog.member?.name || ''}
-        currentRole={manageRoleDialog.member?.role || ''}
-        isActive={manageRoleDialog.member?.status === 'Active'}
-        projectRoles={userProjectRoles}
-        availableProjects={[...availableProjects, ...userSpecificProjects]}
-        onSave={handleSaveRole}
-      />
+      open={manageRoleDialog.open}
+      onOpenChange={(open) => setManageRoleDialog({ open, member: manageRoleDialog.member })}
+      memberName={manageRoleDialog.member?.name || ''}
+      currentRole={manageRoleDialog.member?.role || ''}
+      isActive={manageRoleDialog.member?.status === 'Active'}
+      projectRoles={userProjectRoles}
+      availableProjects={[...availableProjects, ...userSpecificProjects]}
+      projectId={projectId}
+      onSave={handleSaveRole}
+    />
     </div>
   );
 };

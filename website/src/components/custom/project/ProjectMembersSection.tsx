@@ -132,15 +132,21 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       const attributes = userData.attributes || {};
       
       const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
-      
-      ['project-admin', 'project-contributor', 'project-viewer'].forEach(attrKey => {
+      const projectRoleMap = new Map<string, 'Admin' | 'Contributor' | 'Viewer'>();
+
+      ['project-viewer', 'project-contributor', 'project-admin'].forEach(attrKey => {
         if (attributes[attrKey] && Array.isArray(attributes[attrKey])) {
           const role = attrKey === 'project-admin' ? 'Admin' : 
                       attrKey === 'project-contributor' ? 'Contributor' : 'Viewer';
           attributes[attrKey].forEach((projectId: string) => {
-            userRoles.push({ projectId, role, active: true });
+            // Always overwrite with the current role (later processed roles win)
+            projectRoleMap.set(projectId, role);
           });
         }
+      });
+
+      projectRoleMap.forEach((role, projectId) => {
+        userRoles.push({ projectId, role, active: true });
       });
       
       const projectsResponse = await folioApi.listProjects({ limit: 1000 });
@@ -395,15 +401,16 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       </Card>
 
       <ManageRoleDialog
-        open={manageRoleDialog.open}
-        onOpenChange={(open) => setManageRoleDialog({ open, member: manageRoleDialog.member, projectRoles: [], availableProjects: [] })}
-        memberName={manageRoleDialog.member?.name || ''}
-        currentRole={manageRoleDialog.member?.role || ''}
-        isActive={manageRoleDialog.member?.status === 'Active'}
-        projectRoles={manageRoleDialog.projectRoles}
-        availableProjects={manageRoleDialog.availableProjects}
-        onSave={handleSaveRole}
-      />
+      open={manageRoleDialog.open}
+      onOpenChange={(open) => setManageRoleDialog({ open, member: manageRoleDialog.member, projectRoles: [], availableProjects: [] })}
+      memberName={manageRoleDialog.member?.name || ''}
+      currentRole={manageRoleDialog.member?.role || ''}
+      isActive={manageRoleDialog.member?.status === 'Active'}
+      projectRoles={manageRoleDialog.projectRoles}
+      availableProjects={manageRoleDialog.availableProjects}
+      projectId={projectId}
+      onSave={handleSaveRole}
+    />
     </>
   );
 };

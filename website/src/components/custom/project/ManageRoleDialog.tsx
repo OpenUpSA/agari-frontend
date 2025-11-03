@@ -24,6 +24,7 @@ export interface ManageRoleDialogProps {
   isActive: boolean;
   projectRoles?: ProjectRole[];
   availableProjects: Project[];
+  projectId?: string;
   onSave: (role: string, isActive: boolean, projectRoles?: ProjectRole[]) => Promise<void>;
 }
 
@@ -117,10 +118,11 @@ const RoleDropdown: React.FC<RoleDropdownProps> = ({ value, onChange, disabled =
 export function ManageRoleDialog({ 
   open, 
   onOpenChange, 
-  memberName, 
+  memberName,
   currentRole,
   projectRoles = [],
   availableProjects = [],
+  projectId,
   onSave 
 }: ManageRoleDialogProps) {
   const [selectedRole, setSelectedRole] = useState<OrgRole>('project-viewer');
@@ -134,41 +136,44 @@ export function ManageRoleDialog({
 
   useEffect(() => {
     if (open) {
-      console.log('Dialog opened with projectRoles:', projectRoles);
+      
+      const isOrgWideRole = currentRole === 'Organisation Admin' || 
+                           currentRole === 'Organisation Contributor' || 
+                           currentRole === 'Organisation Viewer';
       
       let role: OrgRole;
-      switch (currentRole) {
-        case 'Admin':
-          role = 'project-admin';
-          break;
-        case 'Contributor':
-          role = 'project-contributor';
-          break;
-        case 'Viewer':
-          role = 'project-viewer';
-          break;
-        default:
-          role = 'project-viewer';
+      let accessTypeToSet: AccessType;
+      
+      if (isOrgWideRole) {
+        switch (currentRole) {
+          case 'Organisation Admin':
+            role = 'project-admin';
+            break;
+          case 'Organisation Contributor':
+            role = 'project-contributor';
+            break;
+          case 'Organisation Viewer':
+            role = 'project-viewer';
+            break;
+          default:
+            role = 'project-viewer';
+        }
+        accessTypeToSet = 'all_projects';
+      } else {
+        role = 'project-viewer';
+        accessTypeToSet = projectRoles.length > 0 ? 'specific_projects' : 'all_projects';
       }
-      
-      const hasOrgRole = currentRole === 'Organisation Admin' || 
-                         currentRole === 'Organisation Contributor' || 
-                         currentRole === 'Organisation Viewer';
-      
-      const accessTypeToSet: AccessType = hasOrgRole || projectRoles.length === 0 
-        ? 'all_projects' 
-        : 'specific_projects';
       
       setSelectedRole(role);
       setInitialRole(role);
       setAccessType(accessTypeToSet);
       setInitialAccessType(accessTypeToSet);
       
+      
       const clonedProjectRoles = projectRoles.length > 0 
         ? projectRoles.map(pr => ({ ...pr }))
         : [];
-      
-      console.log('Setting tempProjectRoles to:', clonedProjectRoles);
+
       setTempProjectRoles(clonedProjectRoles);
       setInitialProjectRoles(JSON.parse(JSON.stringify(clonedProjectRoles)));
     }
@@ -186,18 +191,13 @@ export function ManageRoleDialog({
     }
   }, [initialRole, initialAccessType, initialProjectRoles, selectedRole, accessType, tempProjectRoles]);
 
-  // Filter to only show projects the user has been invited to
   const filteredProjects = useMemo(() => {
-    // Use tempProjectRoles to determine which projects the user has access to
     const invitedProjectIds = tempProjectRoles.map(pr => pr.projectId);
-    console.log('Filtering projects. invitedProjectIds:', invitedProjectIds);
-    console.log('availableProjects in dialog:', availableProjects);
     
     const filtered = availableProjects
       .filter(p => invitedProjectIds.includes(p.id))
       .filter(p => p.title.toLowerCase().includes(projectSearch.toLowerCase()));
     
-    console.log('filteredProjects result:', filtered);
     return filtered;
   }, [availableProjects, projectSearch, tempProjectRoles]);
 
@@ -232,14 +232,19 @@ export function ManageRoleDialog({
     if (accessType === 'all_projects') {
       await onSave(selectedRole, true);
     } else {
-      const apiProjectRoles = tempProjectRoles.map(pr => ({
-        projectId: pr.projectId,
-        active: pr.active,
-        role: pr.role === 'Admin' ? 'project-admin' as const : 
-              pr.role === 'Contributor' ? 'project-contributor' as const : 
-              'project-viewer' as const
-      }));
-      await onSave(selectedRole, true, apiProjectRoles as any);
+      if (projectId) {
+        const projectRole = tempProjectRoles.find(pr => pr.projectId === projectId);
+        if (projectRole) {
+          const apiProjectRoles = [{
+            projectId: projectRole.projectId,
+            active: projectRole.active,
+            role: projectRole.role === 'Admin' ? 'project-admin' as const : 
+                  projectRole.role === 'Contributor' ? 'project-contributor' as const : 
+                  'project-viewer' as const
+          }];
+          await onSave(selectedRole, true, apiProjectRoles as any);
+        }
+      }
     }
     onOpenChange(false);
   };
