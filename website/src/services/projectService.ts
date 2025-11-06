@@ -291,12 +291,16 @@ class ProjectService {
   }): Promise<{
     projects: ProjectResponse[];
     pagination: PaginationResponse;
+    pathogenMap?: Map<string, string>;
+    organizationMap?: Map<string, string>;
   }> {
     try {
-      const response = await folioApi.listProjects(params);
-      const assignedProjectIds = await this.getUserAssignedProjectIds();
+      const [projectsResponse, assignedProjectIds] = await Promise.all([
+        folioApi.listProjects(params),
+        this.getUserAssignedProjectIds()
+      ]);
       
-      if (!response.ok) {
+      if (!projectsResponse.ok) {
         return {
           projects: [],
           pagination: {
@@ -310,7 +314,7 @@ class ProjectService {
         };
       }
       
-      const data = await response.json();
+      const data = await projectsResponse.json();
       let projects = data.projects || [];
       const pagination = data.pagination || {
         page: 1,
@@ -325,63 +329,38 @@ class ProjectService {
       const missingProjectIds = [...assignedProjectIds].filter(id => !backendProjectIds.has(id));
       
       if (missingProjectIds.length > 0) {
-        
-        for (const projectId of missingProjectIds) {
+        const missingProjectPromises = missingProjectIds.map(async (projectId) => {
           try {
             const projectResponse = await folioApi.getProject(projectId);
             if (projectResponse.ok) {
-              const project = await projectResponse.json();
-              projects.push(project);
+              return await projectResponse.json();
             }
           } catch (error) {
             console.warn(`Failed to fetch project ${projectId}:`, error);
           }
-        }
+          return null;
+        });
+        
+        const missingProjects = (await Promise.all(missingProjectPromises)).filter(Boolean);
+        projects = [...projects, ...missingProjects];
       }
       
       if (projects.length === 0) {
         return { projects: [], pagination };
       }
       
-      const pathogenIds = [...new Set(projects.map((p: any) => p.pathogen_id).filter(Boolean))];
-      const organisationIds = [...new Set(projects.map((p: any) => p.organisation_id).filter(Boolean))];
+      const pathogenIds = [...new Set(projects.map((p: any) => p.pathogen_id).filter(Boolean))] as string[];
+      const organisationIds = [...new Set(projects.map((p: any) => p.organisation_id).filter(Boolean))] as string[];
       
-      const pathogenMap = new Map();
-      const organisationMap = new Map();
-      
-      for (const pathogenId of pathogenIds) {
-        try {
-          const pathogenData = await folioApi.getPathogen(pathogenId as string);
-          const pathogenName = pathogenData?.name || 'Unknown Pathogen';
-          pathogenMap.set(pathogenId, pathogenName);
-        } catch (error) {
-          pathogenMap.set(pathogenId, 'Unknown Pathogen');
-        }
-      }
-      
-      for (const orgId of organisationIds) {
-        if (!orgId || orgId === 'null') {
-          organisationMap.set(orgId, 'Unknown');
-          continue;
-        }
-        
-        try {
-          const orgResponse = await folioApi.getOrganisation(orgId as string);
-          if (orgResponse.ok) {
-            const orgData = await orgResponse.json();
-            const orgName = orgData.abbreviation || orgData.name || 'Unknown';
-            organisationMap.set(orgId, orgName);
-          } else {
-            organisationMap.set(orgId, 'Unknown');
-          }
-        } catch (error) {
-          organisationMap.set(orgId, 'Unknown');
-        }
-      }
+
+      const [pathogenMap, organizationMap] = await Promise.all([
+        this.batchFetchPathogens(pathogenIds),
+        this.batchFetchOrganizations(organisationIds)
+      ]);
       
       const enrichedProjects = projects.map((project: any) => {
         const pathogenName = pathogenMap.get(project.pathogen_id) || 'Unknown Pathogen';
-        const organisationName = organisationMap.get(project.organisation_id) || 'Unknown';
+        const organisationName = organizationMap.get(project.organisation_id) || 'Unknown';
         
         return {
           id: project.id,
@@ -406,7 +385,9 @@ class ProjectService {
       
       return {
         projects: enrichedProjects,
-        pagination
+        pagination,
+        pathogenMap,
+        organizationMap
       };
     } catch (error) {
       return {
@@ -421,6 +402,67 @@ class ProjectService {
         }
       };
     }
+  }
+
+  private async batchFetchPathogens(pathogenIds: string[]): Promise<Map<string, string>> {
+    const pathogenMap = new Map<string, string>();
+    
+    if (pathogenIds.length === 0) return pathogenMap;
+    
+    const pathogenPromises = pathogenIds.map(async (pathogenId) => {
+      try {
+        const pathogenData = await folioApi.getPathogen(pathogenId);
+        return {
+          id: pathogenId,
+          name: pathogenData?.name || 'Unknown Pathogen'
+        };
+      } catch (error) {
+        return {
+          id: pathogenId,
+          name: 'Unknown Pathogen'
+        };
+      }
+    });
+    
+    const pathogens = await Promise.all(pathogenPromises);
+    pathogens.forEach(({ id, name }) => {
+      pathogenMap.set(id, name);
+    });
+    
+    return pathogenMap;
+  }
+
+  private async batchFetchOrganizations(organizationIds: string[]): Promise<Map<string, string>> {
+    const organizationMap = new Map<string, string>();
+    
+    if (organizationIds.length === 0) return organizationMap;
+    
+    const organizationPromises = organizationIds.map(async (orgId) => {
+      if (!orgId || orgId === 'null') {
+        return { id: orgId, name: 'Unknown' };
+      }
+      
+      try {
+        const orgResponse = await folioApi.getOrganisation(orgId);
+        if (orgResponse.ok) {
+          const orgData = await orgResponse.json();
+          return {
+            id: orgId,
+            name: orgData.abbreviation || orgData.name || 'Unknown'
+          };
+        }
+      } catch (error) {
+      }
+      
+      return { id: orgId, name: 'Unknown' };
+    });
+    
+    const organizations = await Promise.all(organizationPromises);
+    organizations.forEach(({ id, name }) => {
+      organizationMap.set(id, name);
+    });
+    
+    return organizationMap;
   }
 
   async updateProject(projectId: string, updateData: {
@@ -502,7 +544,7 @@ class ProjectService {
     }
   }
 
-  async addUserToProject(projectId: string, userId: string, role: string): Promise<void> {
+  async addUserToProject(projectId: string, userId: string, role: string): Promise<any> {
     try {
       const response = await folioApi.addUserToProject(projectId, { user_id: userId, role });
       

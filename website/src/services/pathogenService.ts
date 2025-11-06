@@ -20,28 +20,67 @@ export const pathogenService = {
       pathogensCache = await folioApi.listPathogens()
       return pathogensCache!
     } catch (error) {
-      console.error('Failed to fetch pathogens:', error)
       return []
     }
   },
 
-  getPathogenTypeFromId(pathogenId: string, pathogens: Pathogen[]): PathogenType {
+  getPathogenTypeFromId(pathogenId: string, pathogens: Pathogen[]): PathogenType | null {
     const pathogen = pathogens.find(p => p.id === pathogenId)
-    if (!pathogen) return 'sarscov2'
-    
-    const nameToType: Record<string, PathogenType> = {
-      'COVID-19': 'sarscov2',
-      'Cholera': 'cholera', 
-      'Klebsiella pneumoniae': 'klebsiella',
-      'Malaria - Human': 'malaria_human',
-      'Malaria - Vector': 'malaria_vector',
-      'Mpox': 'mpox',
+    if (!pathogen) {
+      return null
     }
     
-    return nameToType[pathogen.name] || 'sarscov2'
-  },
-
-  clearCache() {
-    pathogensCache = null
+    const name = pathogen.name.toLowerCase().trim()
+    const scientificName = pathogen.scientific_name?.toLowerCase().trim() || ''
+    
+    if (name.includes('covid') || name.includes('sars-cov-2') || name.includes('sars cov 2') || 
+        scientificName.includes('sars-cov-2') || name === 'covid-19') {
+      return 'sarscov2'
+    }
+    
+    if (name.includes('cholera') || scientificName.includes('vibrio cholerae')) {
+      return 'cholera'
+    }
+    
+    if (name.includes('klebsiella') || scientificName.includes('klebsiella pneumoniae')) {
+      return 'klebsiella'
+    }
+    
+    if ((name.includes('malaria') && name.includes('human')) || 
+        name.includes('plasmodium') || scientificName.includes('plasmodium')) {
+      return 'malaria_human'
+    }
+    
+    if ((name.includes('malaria') && (name.includes('vector') || name.includes('mosquito'))) ||
+        name.includes('anopheles') || scientificName.includes('anopheles')) {
+      return 'malaria_vector'
+    }
+    
+    if (name.includes('mpox') || name.includes('monkeypox') || 
+        scientificName.includes('monkeypox') || scientificName.includes('mpox')) {
+      return 'mpox'
+    }
+    
+    const nameToType: Record<string, PathogenType> = {
+      'covid-19': 'sarscov2',
+      'cholera': 'cholera', 
+      'klebsiella pneumoniae': 'klebsiella',
+      'malaria human': 'malaria_human',
+      'malaria vector': 'malaria_vector',
+      'mpox': 'mpox',
+    }
+    
+    const type = nameToType[name]
+    
+    if (!type) {
+      console.log('No pathogen type mapping found for:', {
+        id: pathogenId,
+        name: pathogen.name,
+        scientificName: pathogen.scientific_name
+      })
+      return null
+    }
+    
+    return type
   }
 }

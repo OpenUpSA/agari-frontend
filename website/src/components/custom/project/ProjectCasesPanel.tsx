@@ -100,7 +100,7 @@ const caseColumns = (): ColumnDef<CaseRow>[] => [
       return (
         <div className="flex items-center gap-2 group w-full">
           <div className="contents">
-            <div className="truncate flex-1 min-w-0 text-sm font-medium">{row.isolateId}</div>
+            <div className="truncate flex-1 min-w-0 text-sm font-semibold">{row.isolateId}</div>
           </div>
           <button
             className="p-1 -m-1 rounded-md opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-50 cursor-pointer"
@@ -116,11 +116,11 @@ const caseColumns = (): ColumnDef<CaseRow>[] => [
       )
     },
   }),
-  c.text<CaseRow>('studyId', 'Study ID', { showByDefault: true, renderCell: (row) => <span className="text-sm">{row.studyId}</span> }),
-  c.date<CaseRow>('collectionDate', 'Collection Date', { showByDefault: true, renderCell: (_row, value) => <span className="text-sm text-gray-900 dark:text-gray-100">{value ? new Date(String(value)).toLocaleDateString() : '-'}</span> }),
-  c.text<CaseRow>('country', 'Country', { showByDefault: true, renderCell: (row) => <span className="text-sm">{countryNames[row.country] || row.country}</span> }),
-  c.text<CaseRow>('lineageName', 'Lineage Name', { showByDefault: true, renderCell: (row) => <span className="text-sm">{row.lineageName}</span> }),
-  c.text<CaseRow>('subjectAge', 'Subject Age', { showByDefault: true, renderCell: (row) => <span className="text-sm">{row.subjectAge}</span> }),
+  c.text<CaseRow>('studyId', 'Study ID', { showByDefault: true, renderCell: (row) => <span className="text-sm font-semibold">{row.studyId}</span> }),
+  c.date<CaseRow>('collectionDate', 'Collection Date', { showByDefault: true, renderCell: (_row, value) => <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{value ? new Date(String(value)).toLocaleDateString() : '-'}</span> }),
+  c.text<CaseRow>('country', 'Country', { showByDefault: true, renderCell: (row) => <span className="text-sm font-semibold">{countryNames[row.country] || row.country}</span> }),
+  c.text<CaseRow>('lineageName', 'Lineage Name', { showByDefault: true, renderCell: (row) => <span className="text-sm font-semibold">{row.lineageName}</span> }),
+  c.text<CaseRow>('subjectAge', 'Subject Age', { showByDefault: true, renderCell: (row) => <span className="text-sm font-semibold">{row.subjectAge}</span> }),
 ]
 
 export function ProjectCasesPanel({ rows = [], loading = false, showDownload = true, showRowSelection = true }: ProjectCasesPanelProps) {

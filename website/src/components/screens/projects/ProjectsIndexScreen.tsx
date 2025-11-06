@@ -42,55 +42,73 @@ type Project = {
   createdAt?: string
 }
 
-const fetchOrganization = async (): Promise<Organization | null> => {
+const fetchUserAndOrganization = async (): Promise<{
+  userInfo: any;
+  organization: Organization | null;
+}> => {
   try {
-    const userInfo = await projectService.getUserInfo();
+    const response = await folioApi.getUserInfo();
+    if (!response.ok) {
+      return { userInfo: null, organization: null };
+    }
+    
+    const userInfo = await response.json();
     
     if (!userInfo || typeof userInfo !== 'object') {
-      console.warn('Invalid user information received from server');
-      return null;
+      return { userInfo: null, organization: null };
     }
     
-    if (!userInfo.organisation_id || !Array.isArray(userInfo.organisation_id) || userInfo.organisation_id.length === 0) {
-      return null;
-    }
+    let organization: Organization | null = null;
     
-    const orgId = userInfo.organisation_id[0];
-    
-    try {
-      const orgResponse = await folioApi.getOrganisation(orgId);
-      if (orgResponse.ok) {
-        const orgData = await orgResponse.json();
-        return {
-          id: orgData.id || orgId,
-          name: orgData.abbreviation || orgData.name || orgId,
-          slug: orgData.abbreviation?.toLowerCase() || orgId,
-          region: orgData.country || orgData.city || 'Unknown',
+    if (userInfo.organisation_id && Array.isArray(userInfo.organisation_id) && userInfo.organisation_id.length > 0) {
+      const orgId = userInfo.organisation_id[0];
+      
+      try {
+        const orgResponse = await folioApi.getOrganisation(orgId);
+        if (orgResponse.ok) {
+          const orgData = await orgResponse.json();
+          organization = {
+            id: orgData.id || orgId,
+            name: orgData.abbreviation || orgData.name || orgId,
+            slug: orgData.abbreviation?.toLowerCase() || orgId,
+            region: orgData.country || orgData.city || 'Unknown',
+            contact: { 
+              name: userInfo.username || 'User', 
+              email: userInfo.email || ''
+            },
+            description: orgData.description || orgData.about || orgData.name || `Organization: ${orgId}`
+          };
+        } else {
+          organization = {
+            id: orgId,
+            name: orgId,
+            slug: orgId,
+            region: 'Unknown',
+            contact: { 
+              name: userInfo.username || 'User', 
+              email: userInfo.email || ''
+            },
+            description: `Organization: ${orgId}`
+          };
+        }
+      } catch (error) {
+        organization = {
+          id: orgId,
+          name: orgId,
+          slug: orgId,
+          region: 'Unknown',
           contact: { 
             name: userInfo.username || 'User', 
             email: userInfo.email || ''
           },
-          description: orgData.description || orgData.about || orgData.name || `Organization: ${orgId}`
+          description: `Organization: ${orgId}`
         };
       }
-    } catch (error) {
-      console.warn('Failed to fetch organization details, using fallback', error);
     }
     
-    return {
-      id: orgId,
-      name: orgId,
-      slug: orgId,
-      region: 'Unknown',
-      contact: { 
-        name: userInfo.username || 'User', 
-        email: userInfo.email || ''
-      },
-      description: `Organization: ${orgId}`
-    };
+    return { userInfo, organization };
   } catch (error) {
-    console.warn('Failed to fetch user organization', error);
-    return null;
+    return { userInfo: null, organization: null };
   }
 }
 
@@ -234,7 +252,7 @@ export function ProjectsIndexScreen() {
 
   useEffect(() => {
     const handleInvalidateUserInfo = () => {
-      queryClient.invalidateQueries({ queryKey: ['user-info'] });
+      queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
       queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
     };
     
@@ -284,17 +302,34 @@ export function ProjectsIndexScreen() {
     setPagination(p => ({ ...p, pageIndex: 0 }))
   }, [activeTab, debouncedSearchQuery, selectedPathogen])
 
-  const { data: projectsData, isLoading: projectsLoading } = useQuery({
-    queryKey: ['projects', 'all'],
-    queryFn: () => fetchProjects({ limit: 1000 }),
-    staleTime: 5 * 60 * 1000,
+  const { data: userAndOrgData, isLoading: userOrgLoading } = useQuery({
+    queryKey: ['user-and-organization'],
+    queryFn: fetchUserAndOrganization,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
   })
 
-  const { data: orgData } = useQuery({
-    queryKey: ['organization'],
-    queryFn: fetchOrganization,
-    staleTime: 10 * 60 * 1000,
+  const { data: projectsData, isLoading: projectsLoading } = useQuery({
+    queryKey: ['projects', 'all'],
+    queryFn: () => fetchProjects({ limit: 100 }),
+    staleTime: 3 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    enabled: !!userAndOrgData,
   })
+
+  const { data: pathogensData } = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: () => folioApi.listPathogens(),
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  })
+
+  const userInfo = userAndOrgData?.userInfo
+  const orgData = userAndOrgData?.organization
 
   useEffect(() => {
     if (!hasSetInitialTab.current && orgData) {
@@ -302,23 +337,6 @@ export function ProjectsIndexScreen() {
       hasSetInitialTab.current = true
     }
   }, [orgData])
-
-  const { data: userInfo } = useQuery({
-    queryKey: ['user-info'],
-    queryFn: async () => {
-      const response = await folioApi.getUserInfo()
-      if (!response.ok) throw new Error('Failed to fetch user info')
-      return await response.json()
-    },
-    staleTime: 10 * 60 * 1000,
-  })
-
-  const { data: pathogensData } = useQuery({
-    queryKey: ['pathogens'],
-    queryFn: () => folioApi.listPathogens(),
-    staleTime: 5 * 60 * 1000,
-    refetchOnMount: 'always',
-  })
 
   const pathogens = Array.isArray(pathogensData) ? pathogensData : (pathogensData?.pathogens || [])
 
@@ -405,7 +423,6 @@ export function ProjectsIndexScreen() {
             return currentData
           })
         }).catch((error) => {
-          console.warn('Failed to refetch projects after creation:', error)
         })
       }, 1000)
       
@@ -490,7 +507,6 @@ export function ProjectsIndexScreen() {
 
         return true
       } catch (error) {
-        console.warn('Error filtering project:', project.id, error)
         return false
       }
     })
@@ -627,7 +643,8 @@ export function ProjectsIndexScreen() {
         return 'Search projects...'
     }
   }
-  if (projectsLoading) {
+
+  if (userOrgLoading || projectsLoading || (!userAndOrgData && !projectsData)) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
         <div className="text-center">

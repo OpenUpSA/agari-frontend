@@ -106,10 +106,20 @@ export function ProjectSubmissionsPanel({
   const sortedRows = React.useMemo(() => {
     if (!rows.length) return rows
 
-    const filteredRows = rows.filter(row => 
-      row.status !== 'failed' && 
-      !(row.status === 'draft' && (row.fileCount || 0) === 0)
-    )
+    const filteredRows = rows.filter(row => {
+      if (row.status === 'failed') return false
+      
+      if (row.status === 'draft' && (row.fileCount || 0) === 0) return false
+      
+      const date = new Date(row.createdAt)
+      if (isNaN(date.getTime())) return false
+      
+      if (!row.name || row.name.trim() === '') return false
+      
+      if (row.modifiedBy === 'Unknown' && isNaN(date.getTime())) return false
+      
+      return true
+    })
 
     const sorted = [...filteredRows].sort((a, b) => {
       const dateA = new Date(a.createdAt).getTime()

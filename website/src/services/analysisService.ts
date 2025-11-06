@@ -72,7 +72,6 @@ class AnalysisService {
       const pathogenData = await folioApi.getPathogen(pathogenId)
       return pathogenData
     } catch (error) {
-      console.error('Failed to fetch pathogen:', error)
       return undefined
     }
   }
@@ -124,12 +123,10 @@ class AnalysisService {
           return Array.isArray(folioData) ? folioData : folioData.analyses || [];
         }
       } catch (folioError) {
-        console.error('Folio fallback failed:', folioError);
       }
       
       return [];
     } catch (error) {
-      console.error('Failed to list analyses:', error);
       return [];
     }
   }
@@ -236,7 +233,6 @@ class AnalysisService {
           });
           actualStudyId = newStudy.study_id;
         } catch (error) {
-          console.error('Failed to create study:', error);
           throw new Error(`Failed to create study for project. Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
       } else {
@@ -303,7 +299,6 @@ formData.append('file', tsvFile);
 
       if (!submissionResponse.ok) {
         const errorText = await submissionResponse.text();
-        console.error('Submission failed with error text:', errorText);
         
         try {
           const errorJson = JSON.parse(errorText);
@@ -335,7 +330,6 @@ formData.append('file', tsvFile);
       try {
         submissionResult = JSON.parse(responseText);
       } catch (error) {
-        console.error('Failed to parse submission response:', error);
         throw new Error('Invalid response from server');
       }
 
@@ -343,7 +337,6 @@ formData.append('file', tsvFile);
       const analysisId = submissionResult.analysisId;
 
       if (!submissionId) {
-        console.error('Response missing submission ID:', submissionResult);
         throw new Error('No submission ID received from server');
       }
 
@@ -382,7 +375,6 @@ formData.append('file', tsvFile);
           }
         } else {
           const errorText = await detailsResponse.text();
-          console.error(`Attempt ${attempt}: FAILED - Could not fetch submission:`, detailsResponse.status, errorText);
         }
         
         if (attempt < maxRetries) {
@@ -391,7 +383,6 @@ formData.append('file', tsvFile);
       }
       
       if (!submissionDetails?.files?.length) {
-        console.error('Final submission details:', submissionDetails);
         throw new Error(`Could not retrieve file information after ${maxRetries} attempts. The submission was created but files cannot be uploaded.`);
       }
 
@@ -400,7 +391,6 @@ formData.append('file', tsvFile);
       );
 
       if (filesWithoutObjectIds.length > 0) {
-        console.error('Files without objectIds:', filesWithoutObjectIds);
         throw new Error(`Files are missing objectIds needed for upload: ${filesWithoutObjectIds.map((f: any) => f.fileName || f.file_name).join(', ')}`);
       }
 
@@ -439,7 +429,6 @@ formData.append('file', tsvFile);
         const uploadId = initData.uploadId || initData.upload_id || initData.id;
         
         if (!uploadUrl || !uploadId) {
-          console.error('Full init response:', JSON.stringify(initData, null, 2));
           throw new Error(`Missing uploadUrl or uploadId for ${file.name}`);
         }
 
@@ -474,7 +463,6 @@ formData.append('file', tsvFile);
         
         if (!finalizePartResponse.ok) {
           const errorText = await finalizePartResponse.text();
-          console.error('Finalize part failed:', errorText);
           throw new Error(`Failed to finalize part for ${file.name}: ${finalizePartResponse.status} - ${errorText}`);
         }
         
@@ -504,7 +492,6 @@ formData.append('file', tsvFile);
       };
 
     } catch (error) {
-      console.error('Submission error:', error);
       throw error;
     }
   }

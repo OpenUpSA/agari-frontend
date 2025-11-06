@@ -15,51 +15,82 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
   const projectQuery = useQuery({
     queryKey: ['project', projectId, 'details'],
     queryFn: () => projectService.getProject(projectId),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: false,
   })
 
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
     queryFn: () => pathogenService.getPathogens(),
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  })
+
+  const studiesQuery = useQuery({
+    queryKey: ['project', projectId, 'studies'],
+    queryFn: () => projectService.listStudiesForProject(projectId),
     staleTime: 10 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: false,
   })
 
   const query = useQuery({
     queryKey: ['project', projectId, 'cases'],
     queryFn: async (): Promise<CaseRow[]> => {
       try {
-        const studies = await projectService.listStudiesForProject(projectId)
+        const studies = studiesQuery.data || [];
+        if (studies.length === 0) return [];
+        
         const allCases: CaseRow[] = []
         
-        for (const study of studies) {
-          try {
-            const analyses = await projectService.getStudyAnalyses(study.study_id)
-            
-            for (const analysis of analyses) {
-              if (analysis.analysisState !== 'PUBLISHED') {
-                continue
+        const batchSize = 3;
+        for (let i = 0; i < studies.length; i += batchSize) {
+          const batch = studies.slice(i, i + batchSize);
+          
+          const batchPromises = batch.map(async (study) => {
+            try {
+              const analyses = await projectService.getStudyAnalyses(study.study_id);
+              const studyCases: CaseRow[] = [];
+              
+              for (const analysis of analyses) {
+                if (analysis.analysisState !== 'PUBLISHED') {
+                  continue
+                }
+                
+                if (analysis.samples && Array.isArray(analysis.samples) && analysis.samples.length > 0) {
+                  analysis.samples.forEach((sample: any, index: number) => {
+                    const caseRow = {
+                      id: `${analysis.analysisId}-${sample.isolate_id || index}`,
+                      isolate_id: sample.isolate_id || sample.specimen_collector_sample_id || 'Unknown',
+                      study_id: sample.studyId || sample.study_id || study.study_id || 'Unknown',
+                      sample_collection_date: sample.sample_collection_date || '',
+                      geo_loc_name_country: (sample.geo_loc_name_country || 'Unknown').replace(/_/g, ' '),
+                      lineage_clade_name: sample.lineage_clade_name || sample.lineage_name || sample.lineage || 'Unknown',
+                      subject_age_at_time_of_specimen_collection: sample.host_age || sample.subject_age_at_time_of_specimen_collection || 0,
+                      
+                      ...sample,
+                    }
+                    studyCases.push(caseRow)
+                  })
+                }
               }
               
-              if (analysis.samples && Array.isArray(analysis.samples) && analysis.samples.length > 0) {
-                analysis.samples.forEach((sample: any, index: number) => {
-                  const caseRow = {
-                    id: `${analysis.analysisId}-${sample.isolate_id || index}`,
-                    isolate_id: sample.isolate_id || sample.specimen_collector_sample_id || 'Unknown',
-                    study_id: study.study_id || 'Unknown',
-                    sample_collection_date: sample.sample_collection_date || '',
-                    geo_loc_name_country: (sample.geo_loc_name_country || 'Unknown').replace(/_/g, ' '),
-                    lineage_clade_name: sample.lineage_clade_name || sample.lineage_name || sample.lineage || 'Unknown',
-                    subject_age_at_time_of_specimen_collection: sample.host_age || sample.subject_age_at_time_of_specimen_collection || 0,
-                    
-                    ...sample,
-                  }
-                  allCases.push(caseRow)
-                })
-              }
+              return studyCases;
+            } catch (error) {
+              console.error(`Error processing study ${study.study_id}:`, error)
+              return [];
             }
-          } catch (error) {
-            console.error(`Error processing study ${study.study_id}:`, error)
-            continue
+          });
+          
+          const batchResults = await Promise.all(batchPromises);
+          batchResults.forEach(studyCases => {
+            allCases.push(...studyCases);
+          });
+          
+          if (i + batchSize < studies.length) {
+            await new Promise(resolve => setTimeout(resolve, 50));
           }
         }
         
@@ -69,25 +100,58 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
         return []
       }
     },
-    staleTime: 0,
-    refetchOnMount: 'always',
+    enabled: !!studiesQuery.data,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     retry: 2,
+    refetchOnWindowFocus: false,
   })
 
-  const pathogenType: PathogenType = React.useMemo(() => {
+  const pathogenType: PathogenType | null = React.useMemo(() => {
     if (!projectQuery.data?.info?.pathogenId || !pathogensQuery.data) {
-      return 'sarscov2' // fallback only when data not available
+      console.log('Pathogen debug: Missing pathogenId or pathogens data', {
+        pathogenId: projectQuery.data?.info?.pathogenId,
+        pathogensData: pathogensQuery.data
+      })
+      return null
     }
-    return pathogenService.getPathogenTypeFromId(
+    
+    console.log('Pathogen debug: Looking up pathogen', {
+      pathogenId: projectQuery.data.info.pathogenId,
+      availablePathogens: pathogensQuery.data.map(p => ({ id: p.id, name: p.name }))
+    })
+    
+    const result = pathogenService.getPathogenTypeFromId(
       projectQuery.data.info.pathogenId, 
       pathogensQuery.data
     )
+    
+    if (!result) {
+      const pathogen = pathogensQuery.data.find(p => p.id === projectQuery.data?.info?.pathogenId)
+      console.log('Pathogen debug: No pathogen type found', {
+        pathogenId: projectQuery.data?.info?.pathogenId,
+        foundPathogen: pathogen,
+        pathogenName: pathogen?.name
+      })
+    }
+    
+    return result
   }, [projectQuery.data?.info?.pathogenId, pathogensQuery.data])
-
+  
   if (query.isLoading || projectQuery.isLoading || pathogensQuery.isLoading) {
     return <SettingsSkeleton />
   }
-
+  
+  if (!pathogenType) {
+    return (
+      <div className="rounded-md border border-red-200 bg-red-50 p-4">
+        <p className="text-sm text-red-800">
+          Pathogen information is not yet available for this pathogen.
+        </p>
+      </div>
+    )
+  }
+  
   return (
     <div className="py-2">
       <ProjectCasesPanel 

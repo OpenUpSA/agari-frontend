@@ -55,6 +55,7 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   const isFinalizeEndpoint = url.includes('/upload/finalise') && options.method === 'POST';
   const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
   const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
+  const isSubmissionEndpoint = url.includes('/submissions') && options.method === 'POST';
 
   let timeout = 5000;
   let maxRetries = 1;
@@ -72,6 +73,10 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     timeout = 45000;
     maxRetries = 2;
     retryDelay = 3000;
+  } else if (isSubmissionEndpoint) {
+    timeout = 120000;
+    maxRetries = 2;
+    retryDelay = 5000;
   }
   
   const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {

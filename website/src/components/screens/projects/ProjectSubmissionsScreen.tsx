@@ -288,7 +288,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   }
   
   const rows = (submissionsQuery.data ?? []) as SubmissionRow[]
-  const pathogenId = projectQuery.data?.pathogen
+  const pathogenId = projectQuery.data?.info?.pathogenId
   
   return (
     <div className="py-1">

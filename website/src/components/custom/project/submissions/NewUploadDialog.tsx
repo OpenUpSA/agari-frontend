@@ -9,6 +9,7 @@ import { FileText, Upload, Download, X, Files, File } from 'lucide-react'
 import { folioApi } from '@/utils/apiClient'
 import { useQuery } from '@tanstack/react-query'
 import { analysisService, ValidationError } from '@/services/analysisService'
+import { pathogenService } from '@/services/pathogenService'
 
 export interface NewUploadDialogProps {
   open: boolean
@@ -74,6 +75,40 @@ export function NewUploadDialog({
   const [validationErrors, setValidationErrors] = React.useState<Array<{ field: string; message: string }>>([])
   const [titleError, setTitleError] = React.useState<string | null>(null)
   const [fileError, setFileError] = React.useState<string | null>(null)
+
+  const { data: pathogens } = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: async () => {
+      return pathogenService.getPathogens()
+    },
+    staleTime: 30 * 60 * 1000,
+  })
+
+  const getMalariaSchemaType = (): 'human' | 'vector' | undefined => {
+    
+    if (!pathogenId || !pathogens) {
+      return undefined
+    }
+  
+    let pathogen = pathogens.find(p => p.id === pathogenId)
+    
+    if (!pathogen) {
+      pathogen = pathogens.find(p => p.name === pathogenId)
+    }
+    
+    if (!pathogen) {
+      return undefined
+    }
+    
+    if (pathogen.name === 'Malaria Human') {
+      return 'human'
+    }
+    if (pathogen.name === 'Malaria Vector') {
+      return 'vector'
+    }
+    
+    return undefined
+  }
 
   const getTemplateForPathogenName = (name: string | undefined) => {
     if (!name) return null
@@ -191,6 +226,7 @@ export function NewUploadDialog({
         files: files!,
         technology: technology || 'Unknown',
         genomicFormat: genomicFormat as 'single' | 'multi',
+        malariaSchemaType: getMalariaSchemaType(),
         onProgress: (progressValue: number, step: string) => {
           setProgress(progressValue)
           setProgressStep(step)

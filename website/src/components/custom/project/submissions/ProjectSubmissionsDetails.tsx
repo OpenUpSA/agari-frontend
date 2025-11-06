@@ -128,7 +128,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     queryFn: () => pathogenService.getPathogens(),
     staleTime: 10 * 60 * 1000,
   })
-  // Dialog states
+
   const [isTitleDialogOpen, setIsTitleDialogOpen] = React.useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
@@ -139,22 +139,19 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     
     const filtered = analyses.filter(record => record.validated)
     
-    const mapped = filtered.map((record, index) => ({
-      ...record,
+    const mapped = filtered.map((record, index) => {
+      const finalRecord = {
+        ...record,
+        
+        id: record.id || record.isolate_id || `generated_id_${index}`,
+        study_id: record.study_id || studyData?.study_id || '',
+      }
       
-      id: record.id || record.isolate_id || `generated_id_${index}`,
-      pathogenType: record.pathogenType || 'sarscov2',
-      study_id: record.study_id || '',
-      sampleId: record.isolate_id || `generated_sample_${index}`,
-      isolateId: record.isolate_id || '-',
-      collectionDate: record.sample_collection_date || '',
-      country: (record.geo_loc_name_country || '').replace(/_/g, ' '),
-      clade: record.lineage_clade_name || record.lineage_name || '-',
-      subjectAge: record.host_age || 0,
-    }))
+      return finalRecord
+    })
     
     return mapped
-  }, [analyses])
+  }, [analyses, studyData])
 
   const hasUploadedFastaFiles = React.useMemo(() => {
     if (!submission?.files) return false
@@ -216,9 +213,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     return 'valid'
   }, [displayableErrors.length])
 
-  const gridPathogenType: PathogenType = React.useMemo(() => {
+  const gridPathogenType: PathogenType | null = React.useMemo(() => {
     if (!project?.info?.pathogenId || !pathogensQuery.data) {
-      return 'sarscov2'
+      return null
     }
     return pathogenService.getPathogenTypeFromId(
       project.info.pathogenId, 
@@ -346,28 +343,42 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
         const fastaFile = analysisData.files?.find((f: any) => f.fileType === 'FASTA')
         
-        const pathogenType = 'sarscov2'
+        const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
+          ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
+          : null
+        const finalPathogenType = pathogenType || 'sarscov2'
+        
         
         if (analysisData.samples && Array.isArray(analysisData.samples) && analysisData.samples.length > 0) {
-          const records = analysisData.samples.map((sample: any, index: number) => ({
-            ...sample,
+          const records = analysisData.samples.map((sample: any, index: number) => {
             
-            id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
-            pathogenType: pathogenType,
-            isolate_id: sample.isolate_id || sample.submitterSampleId || `isolate_${index + 1}`,
-            study_id: analysisData.study_id || sample.study_id,
-            fasta_file: fastaFile,
-            validated: true,
-            fileAccess: 'open',
-            fileMd5sum: fastaFile?.fileMd5sum
-          }))
+            const finalIsolateId = sample.isolate_id || sample.submitterSampleId || sample.specimen_collector_sample_id || `isolate_${index + 1}`
+            const finalStudyId = sample.studyId || sample.study_id || analysisData.studyId || analysisData.study_id || studyInfo?.study_id || ''
+            
+            const mappedRecord = {
+              ...sample,
+              
+              id: finalIsolateId,
+              pathogenType: finalPathogenType,
+              isolate_id: finalIsolateId,
+              study_id: finalStudyId,
+              studyId: finalStudyId,
+              fasta_file: fastaFile,
+              validated: true,
+              fileAccess: 'open',
+              fileMd5sum: fastaFile?.fileMd5sum
+            }
+            return mappedRecord
+          })
           
           setAnalyses(records)
         } else {
+          
           const metadataRecord = {
+            ...analysisData,
             isolate_id: analysisData.isolate_id,
             lineage_clade_name: analysisData.lineage_clade_name, 
-            study_id: analysisData.study_id,
+            study_id: analysisData.studyId || analysisData.study_id || studyInfo?.study_id || '',
             specimen_collector_sample_id: analysisData.specimen_collector_sample_id,
             geo_loc_name_country: analysisData.geo_loc_name_country,
             biospecimen: analysisData.biospecimen,
@@ -381,7 +392,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             fileAccess: 'open',
             fileMd5sum: fastaFile?.fileMd5sum,
             id: analysisData.isolate_id,
-            pathogenType: pathogenType,
+            pathogenType: finalPathogenType,
           }
           
           setAnalyses([metadataRecord])
@@ -632,9 +643,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   return (
     <>
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="space-y-6">
-          {/* Breadcrumb */}
+      <div className="space-y-6">
+        {/* Breadcrumb */}
           <nav className="flex items-center space-x-2 text-sm text-gray-500">
             <button 
               onClick={() => navigate({ to: '/projects' })}
@@ -666,11 +676,11 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 </div>
                 <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                   <FileText className="h-4 w-4" />
-                  <span className="font-semibold">{totalRecords} Records</span>
+                  <span className="font-medium text-gray-900 dark:text-gray-50">{totalRecords} Records</span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                   <Calendar className="h-4 w-4" />
-                  <span className="font-semibold">Created: {new Date(submission.uploadDate).toLocaleString()}</span>
+                  <span className="font-medium text-gray-900 dark:text-gray-50">Created: {new Date(submission.uploadDate).toLocaleString()}</span>
                 </div>
               </div>
             </div>
@@ -725,13 +735,19 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               </div>
 
               <TabsContent value="valid" className="mt-0 p-6">
-                <ProjectCasesPanel 
-                  rows={validSamples.length > 0 ? caseRows : []} 
-                  loading={false}
-                  pathogenType={gridPathogenType}
-                  showDownload={false}
-                />
-                {validSamples.length === 0 && (
+                {gridPathogenType ? (
+                  <ProjectCasesPanel 
+                    rows={validSamples.length > 0 ? caseRows : []} 
+                    loading={false}
+                    pathogenType={gridPathogenType}
+                    showDownload={false}
+                  />
+                ) : (
+                  <div className="text-center text-red-500 dark:text-red-400 py-8">
+                    Error: Unable to determine pathogen type for this project.
+                  </div>
+                )}
+                {validSamples.length === 0 && gridPathogenType && (
                   <div className="text-center text-gray-500 dark:text-gray-400 py-8">
                     No isolates are eligible for publishing.
                   </div>
@@ -791,7 +807,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             </CardContent>
           </Card>
         </div>
-      </div>
 
       <EditTitleDialog
         open={isTitleDialogOpen}
