@@ -23,7 +23,29 @@ const getErrorMessage = (error: unknown): string => {
 
 export const makeAuthenticatedRequest = async (url: string, options: RequestInit = {}) => {
   let token = authService.getToken();
-  if (!token) throw new Error('No authentication token available');
+  
+  if (!token) {
+    const sessionRecovered = await authService.handleExpiredSession();
+    if (sessionRecovered) {
+      token = authService.getToken();
+    }
+    
+    if (!token) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      token = authService.getToken();
+    }
+    
+    if (!token) {
+      const sessionRecovered2 = await authService.handleExpiredSession();
+      if (sessionRecovered2) {
+        token = authService.getToken();
+      }
+    }
+    
+    if (!token) {
+      throw new Error('No authentication token available');
+    }
+  }
   
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
@@ -34,7 +56,12 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
       token = await authService.refreshAccessToken();
     }
   } catch (tokenCheckError) {
-    console.warn('Failed to check token expiry:', tokenCheckError);
+
+    try {
+      token = await authService.refreshAccessToken();
+    } catch (refreshError) {
+      throw new Error('Authentication session expired. Please login again.');
+    }
   }
   
   const existingHeaders = (options.headers as Record<string, string>) || {};
@@ -55,7 +82,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   const isFinalizeEndpoint = url.includes('/upload/finalise') && options.method === 'POST';
   const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
   const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
-  const isSubmissionEndpoint = url.includes('/submissions') && options.method === 'POST';
 
   let timeout = 5000;
   let maxRetries = 1;
@@ -73,10 +99,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     timeout = 45000;
     maxRetries = 2;
     retryDelay = 3000;
-  } else if (isSubmissionEndpoint) {
-    timeout = 120000;
-    maxRetries = 2;
-    retryDelay = 5000;
   }
   
   const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {
@@ -98,33 +120,17 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
         const response = await fetchWithTimeout(url, options, timeoutMs);
 
         if (response.status === 401) {
-          try {
-            const newToken = await authService.refreshAccessToken();
-            (options.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
-            const retryResponse = await fetchWithTimeout(url, options, timeoutMs);
-            
-            if (retryResponse.status === 401) {
-              throw new Error('Authentication failed after token refresh. Please login again.');
-            }
-            
-            return retryResponse;
-          } catch (refreshError) {
-            authService.logout();
-            throw new Error('Session expired. Please login again.');
-          }
+          throw new Error('UNAUTHORIZED_REQUEST');
+        }
+        
+        if (response.status === 403) {
+          throw new Error('FORBIDDEN_REQUEST');
         }
         
         return response;
       } catch (error) {
         lastError = error as Error;
         
-        if (maxRetriesCount > 1) {
-          console.warn(`Request attempt ${attempt}/${maxRetriesCount} failed:`, {
-            url,
-            error: getErrorMessage(error),
-            attempt
-          });
-        }
 
         if (error instanceof Error) {
           if (error.message.includes('403') || 
@@ -147,13 +153,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     const response = await fetchWithRetry(url, { ...options, headers }, timeout, maxRetries, retryDelay);
     return response;
   } catch (error) {
-    console.error('Request failed:', { 
-      url, 
-      method: options.method || 'GET',
-      error: getErrorMessage(error), 
-      stack: error instanceof Error ? error.stack : undefined,
-      errorType: error instanceof TypeError ? 'Network/CORS Error' : 'Other Error'
-    });
     throw error;
   }
 };
@@ -218,12 +217,6 @@ export const scoreApi = {
       
       return response;
     } catch (error) {
-      console.error('Score API initUpload failed:', {
-        error: error instanceof Error ? error.message : error,
-        objectId,
-        fileSize,
-        md5
-      });
       throw error;
     }
   },
@@ -303,6 +296,7 @@ export const folioApi = {
     bio?: string;
     email?: string;
     accepted_terms?: boolean;
+    accepted_governance?: boolean;
   }) => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
       method: 'PUT',
@@ -395,8 +389,6 @@ export const folioApi = {
       method: 'DELETE',
     }),
 
-  listProjectInvitations: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/invitations`),
 
   acceptProjectInvite: async (token: string) => {
     const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/project/${token}/accept`, {
@@ -409,6 +401,22 @@ export const folioApi = {
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: 'Failed to accept invite' }));
       throw new Error(error.message || `Failed to accept project invite: ${response.status}`);
+    }
+
+    return response.json();
+  },
+
+  acceptOrganisationInvite: async (token: string) => {
+    const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/organisation/${token}/accept`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Failed to accept invite' }));
+      throw new Error(error.message || `Failed to accept organisation invite: ${response.status}`);
     }
 
     return response.json();
@@ -475,6 +483,8 @@ export const folioApi = {
   listPathogens: async () => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`);
     const data = await response.json();
+    if (Array.isArray(data)) {
+    }
     return data;
   },
 
@@ -571,13 +581,31 @@ export const folioApi = {
       method: 'GET',
     }),
 
+  addMemberToOrganisation: (orgId: string, data: {
+    user_id?: string;
+    email?: string;
+    role: string;
+    redirect_uri?: string;
+    send_email?: boolean;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  removeMemberFromOrganisation: (orgId: string, data: { user_id: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/members`, {
+      method: 'DELETE',
+      body: JSON.stringify(data),
+    }),
+
   updateOrganisationUserRole: (orgId: string, data: {
     user_id: string;
     role: string;
     redirect_uri?: string;
     force_role?: boolean;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/users`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
       method: 'POST',
       body: JSON.stringify({
         user_id: data.user_id,

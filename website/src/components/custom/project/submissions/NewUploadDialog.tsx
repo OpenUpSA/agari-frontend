@@ -85,7 +85,6 @@ export function NewUploadDialog({
   })
 
   const getMalariaSchemaType = (): 'human' | 'vector' | undefined => {
-    
     if (!pathogenId || !pathogens) {
       return undefined
     }
@@ -100,10 +99,10 @@ export function NewUploadDialog({
       return undefined
     }
     
-    if (pathogen.name === 'Malaria Human') {
+    if (pathogen.name === 'Malaria - Human') {
       return 'human'
     }
-    if (pathogen.name === 'Malaria Vector') {
+    if (pathogen.name === 'Malaria - Vector') {
       return 'vector'
     }
     
@@ -220,13 +219,15 @@ export function NewUploadDialog({
     setFileError(null)
   
     try {
+      const malariaSchemaType = getMalariaSchemaType()
+      
       const result = await analysisService.submitAnalysisMetadata({
         studyId: projectId,
         name: title.trim(),
         files: files!,
         technology: technology || 'Unknown',
         genomicFormat: genomicFormat as 'single' | 'multi',
-        malariaSchemaType: getMalariaSchemaType(),
+        malariaSchemaType: malariaSchemaType,
         onProgress: (progressValue: number, step: string) => {
           setProgress(progressValue)
           setProgressStep(step)

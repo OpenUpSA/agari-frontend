@@ -59,13 +59,13 @@ export function getColumnsForPathogen<T extends PathogenCaseRow>(
   commonColumns.forEach(col => {
     columnMap.set(col.id, col)
   })
-
   specificColumns.forEach(col => {
     columnMap.set(col.id, col)
   })
   
-  return Array.from(columnMap.values())
+  return specificColumns.map(col => columnMap.get(col.id)).filter(Boolean) as ColumnDef<T>[]
 }
+
 
 export function getFiltersForPathogen<T extends PathogenCaseRow>(
   pathogenType: PathogenType
@@ -80,7 +80,31 @@ export function getFiltersForPathogen<T extends PathogenCaseRow>(
   const commonFilters = getCommonFilters<T>()
   const specificFilters = config.getFilters()
   
-  return [...commonFilters, ...specificFilters]
+  const filterMap = new Map<string, FilterSpec<T, any>>()
+  
+  commonFilters.forEach(filter => {
+    filterMap.set(filter.id, filter)
+  })
+  
+  specificFilters.forEach(filter => {
+    filterMap.set(filter.id, filter)
+  })
+  
+  const columns = getColumnsForPathogen<T>(pathogenType)
+  
+  const orderedFilters: FilterSpec<T, any>[] = []
+  
+  columns.forEach(column => {
+    const filter = filterMap.get(column.id)
+    if (filter) {
+      orderedFilters.push(filter)
+      filterMap.delete(column.id)
+    }
+  })
+  
+  const remainingFilters = Array.from(filterMap.values())
+  
+  return [...orderedFilters, ...remainingFilters]
 }
 
 export function isPathogenSupported(pathogenType: PathogenType): boolean {

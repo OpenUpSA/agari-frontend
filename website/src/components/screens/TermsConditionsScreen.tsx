@@ -95,10 +95,10 @@ export function TermsConditionsScreen() {
   
       try {
         await folioApi.updateUserProfile(userInfo.user_id, {
-          accepted_terms: true
+          accepted_terms: acceptTerms,
+          accepted_governance: acceptGovernance
         })
       } catch (error) {
-        console.warn('Failed to save accepted_terms to backend:', error)
       }
       
       localStorage.setItem('agari_onboarding_complete', 'true')
@@ -268,3 +268,4 @@ export function TermsConditionsScreen() {
     </div>
   )
 }
+

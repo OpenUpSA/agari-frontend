@@ -79,7 +79,6 @@ export function UploadNewVersionDialog({
     setError(null)
 
     try {
-      // Create a new submission with updated name
       const timestamp = new Date().toLocaleString('en-US', { 
         month: 'short', 
         day: 'numeric', 

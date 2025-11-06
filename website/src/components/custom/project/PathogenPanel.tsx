@@ -62,7 +62,7 @@ export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: Path
   const defaultVisibility = React.useMemo(() => {
     const rec: Record<string, boolean> = {}
     columns.forEach((c) => {
-      rec[c.id] = c.hiddenByDefault ? false : true
+      rec[c.id] = c.showByDefault === true
     })
     return rec
   }, [columns])

@@ -28,25 +28,25 @@ export interface ManageRoleDialogProps {
   onSave: (role: string, isActive: boolean, projectRoles?: ProjectRole[]) => Promise<void>;
 }
 
-type OrgRole = 'project-admin' | 'project-contributor' | 'project-viewer';
+type OrgRole = 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer';
 type AccessType = 'all_projects' | 'specific_projects';
 type ProjectRoleType = 'Admin' | 'Contributor' | 'Viewer';
 
-const orgRoleOptions: { role: OrgRole; icon: React.FC<any>; description: string; displayName: string }[] = [
+const orgRoleOptions: { role: Exclude<OrgRole, 'org-owner'>; icon: React.FC<any>; description: string; displayName: string }[] = [
   {
-    role: 'project-admin',
+    role: 'org-admin',
     icon: Shield,
     displayName: 'Organisation Admin',
     description: 'Can manage organisation settings, members, and all projects.'
   },
   {
-    role: 'project-contributor', 
+    role: 'org-contributor', 
     icon: Pencil,
     displayName: 'Organisation Contributor',
     description: 'Can upload data to all current and future projects.'
   },
   {
-    role: 'project-viewer',
+    role: 'org-viewer',
     icon: Eye,
     displayName: 'Organisation Viewer',
     description: 'Can view data from all projects.'
@@ -125,19 +125,20 @@ export function ManageRoleDialog({
   projectId,
   onSave 
 }: ManageRoleDialogProps) {
-  const [selectedRole, setSelectedRole] = useState<OrgRole>('project-viewer');
+  const [selectedRole, setSelectedRole] = useState<OrgRole>('org-viewer');
   const [accessType, setAccessType] = useState<AccessType>('all_projects');
   const [tempProjectRoles, setTempProjectRoles] = useState<ProjectRole[]>([]);
   const [projectSearch, setProjectSearch] = useState('');
   
-  const [initialRole, setInitialRole] = useState<OrgRole>('project-viewer');
+  const [initialRole, setInitialRole] = useState<OrgRole>('org-viewer');
   const [initialAccessType, setInitialAccessType] = useState<AccessType>('all_projects');
   const [initialProjectRoles, setInitialProjectRoles] = useState<ProjectRole[]>([]);
 
   useEffect(() => {
     if (open) {
       
-      const isOrgWideRole = currentRole === 'Organisation Admin' || 
+      const isOrgWideRole = currentRole === 'Owner' ||
+                           currentRole === 'Organisation Admin' || 
                            currentRole === 'Organisation Contributor' || 
                            currentRole === 'Organisation Viewer';
       
@@ -146,21 +147,24 @@ export function ManageRoleDialog({
       
       if (isOrgWideRole) {
         switch (currentRole) {
+          case 'Owner':
+            role = 'org-owner';
+            break;
           case 'Organisation Admin':
-            role = 'project-admin';
+            role = 'org-admin';
             break;
           case 'Organisation Contributor':
-            role = 'project-contributor';
+            role = 'org-contributor';
             break;
           case 'Organisation Viewer':
-            role = 'project-viewer';
+            role = 'org-viewer';
             break;
           default:
-            role = 'project-viewer';
+            role = 'org-viewer';
         }
         accessTypeToSet = 'all_projects';
       } else {
-        role = 'project-viewer';
+        role = 'org-viewer';
         accessTypeToSet = projectRoles.length > 0 ? 'specific_projects' : 'all_projects';
       }
       
@@ -184,6 +188,7 @@ export function ManageRoleDialog({
     if (accessType === 'all_projects') {
       return initialRole !== selectedRole;
     } else {
+      if (!initialProjectRoles || !tempProjectRoles) return false;
       if (initialProjectRoles.length !== tempProjectRoles.length) return true;
       const sortedInitial = [...initialProjectRoles].sort((a,b) => a.projectId.localeCompare(b.projectId));
       const sortedTemp = [...tempProjectRoles].sort((a,b) => a.projectId.localeCompare(b.projectId));
@@ -192,11 +197,14 @@ export function ManageRoleDialog({
   }, [initialRole, initialAccessType, initialProjectRoles, selectedRole, accessType, tempProjectRoles]);
 
   const filteredProjects = useMemo(() => {
+    if (!availableProjects || !Array.isArray(availableProjects)) return [];
+    if (!tempProjectRoles || !Array.isArray(tempProjectRoles)) return [];
+    
     const invitedProjectIds = tempProjectRoles.map(pr => pr.projectId);
     
     const filtered = availableProjects
       .filter(p => invitedProjectIds.includes(p.id))
-      .filter(p => p.title.toLowerCase().includes(projectSearch.toLowerCase()));
+      .filter(p => p && p.title && p.title.toLowerCase().includes(projectSearch.toLowerCase()));
     
     return filtered;
   }, [availableProjects, projectSearch, tempProjectRoles]);
@@ -380,7 +388,16 @@ export function ManageRoleDialog({
                   </table>
                 ) : (
                   <div className="p-8 text-center text-gray-500 dark:text-gray-400">
-                    <p>This user has not been invited to any projects yet.</p>
+                    <p>
+                      {tempProjectRoles.length === 0 
+                        ? "This user has not been invited to any projects yet." 
+                        : projectSearch 
+                          ? "No projects match your search criteria."
+                          : tempProjectRoles.length > 0
+                            ? `User is assigned to ${tempProjectRoles.length} project(s), but project details are loading...`
+                            : "No projects available to display."
+                      }
+                    </p>
                   </div>
                 )}
               </div>

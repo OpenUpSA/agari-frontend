@@ -36,8 +36,6 @@ export const PATHOGEN_METADATA: Record<PathogenType, PathogenMetadata> = {
 export interface CommonCaseData {
   id: string
   pathogenType: PathogenType
-  fasta_header_name: string
-  fasta_file_name: string
   specimen_collector_sample_id: string
   biosample_accession: string
   sample_collected_by: string
@@ -46,14 +44,12 @@ export interface CommonCaseData {
   geo_loc_name_country: string
   geo_loc_name_state_province_territory: string
   isolate_id: string
-  organism: string
+  fasta_header_name: string
+  fasta_file_name: string
   purpose_of_sequencing: string
   sequencing_date: string
   sequencing_instrument: string
   reference_genome_accession: string
-  lineage_clade_name: string
-  subject_age_at_time_of_specimen_collection: number | string
-  study_id: string
 }
 
 export type PathogenCaseRow = CommonCaseData & Record<string, any>

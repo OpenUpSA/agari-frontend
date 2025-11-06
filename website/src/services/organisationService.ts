@@ -29,6 +29,7 @@ export interface OrganisationMember {
   user_id: string;
   email: string;
   name?: string;
+  surname?: string;
   username?: string;
   role?: string;
   joined_at?: string;
@@ -138,10 +139,129 @@ class OrganisationService {
       }
       
       const data = await response.json();
-      return Array.isArray(data) ? data : data.members || data.users || [];
+      const rawMembers = Array.isArray(data) ? data : data.members || data.users || [];
+      
+      const mappedMembers = rawMembers.map((member: any) => {
+        const orgRole = member.roles?.find((role: string) => 
+          role.startsWith('agari-org-')
+        );
+        
+        let mappedRole = null;
+        if (orgRole) {
+          const roleMap: { [key: string]: string } = {
+            'agari-org-owner': 'Owner',
+            'agari-org-admin': 'Organisation Admin',
+            'agari-org-contributor': 'Organisation Contributor',
+            'agari-org-viewer': 'Organisation Viewer'
+          };
+          mappedRole = roleMap[orgRole] || orgRole;
+        }
+        
+        return {
+          user_id: member.user_id,
+          email: member.email,
+          name: member.attributes?.name?.[0],
+          surname: member.attributes?.surname?.[0],
+          role: mappedRole,
+          username: member.username,
+          joined_at: member.joined_at
+        };
+      });
+      
+      return mappedMembers;
     } catch (error) {
       console.error('Error listing organisation members:', error);
       return [];
+    }
+  }
+
+  async inviteOrganisationMember(
+    orgId: string, 
+    email: string, 
+    role: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
+  ): Promise<void> {
+    try {
+      const createUserResponse = await folioApi.createUser({
+        email,
+        redirect_uri: window.location.origin,
+        send_email: false
+      });
+
+      if (!createUserResponse.ok) {
+        const errorText = await createUserResponse.text();
+        throw new Error(`Failed to create user: ${errorText}`);
+      }
+
+      const userData = await createUserResponse.json();
+      const userId = userData.user_id;
+
+      const addMemberResponse = await folioApi.addMemberToOrganisation(orgId, {
+        user_id: userId,
+        email: email,
+        role: role,
+        redirect_uri: window.location.origin,
+        send_email: true
+      });
+
+      if (!addMemberResponse.ok) {
+        const errorText = await addMemberResponse.text();
+        throw new Error(`Failed to invite member: ${errorText}`);
+      }
+    } catch (error) {
+      console.error('Error inviting organisation member:', error);
+      throw error;
+    }
+  }
+
+  async updateOrganisationMemberRole(
+    orgId: string, 
+    userId: string, 
+    role: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
+  ): Promise<void> {
+    try {
+      const getRedirectUri = (): string => {
+        if (typeof window === 'undefined') {
+          return 'http://localhost:3000';
+        }
+        return window.location.origin;
+      };
+
+      const response = await folioApi.updateOrganisationUserRole(orgId, {
+        user_id: userId,
+        role: role,
+        redirect_uri: getRedirectUri(),
+        force_role: true
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to update member role: ${response.status} ${errorText}`);
+      }
+    } catch (error) {
+      console.error('Error updating organisation member role:', error);
+      throw error;
+    }
+  }
+
+  async removeOrganisationMember(orgId: string, userId: string): Promise<void> {
+    try {
+      const response = await folioApi.removeMemberFromOrganisation(orgId, { user_id: userId });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        
+        if (response.status === 404 && errorText.includes('User not found in Keycloak')) {
+          throw new Error(
+            'This user no longer exists in the authentication system. ' +
+            'Please contact support to clean up this member record.'
+          );
+        }
+        
+        throw new Error(`Failed to remove member: ${response.status} ${errorText}`);
+      }
+    } catch (error) {
+      console.error('Error removing organisation member:', error);
+      throw error;
     }
   }
 }

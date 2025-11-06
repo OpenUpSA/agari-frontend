@@ -4,6 +4,10 @@ import { c } from '@/components/custom/grid/columns'
 import type { CommonCaseData } from './types'
 
 export interface MalariaVectorSpecificData {
+  organism: string
+  sequenced_by: string
+  study_id: string
+  
   // Database Identifiers
   case_id: string
   sequence_read_accession: string
@@ -38,16 +42,16 @@ export interface MalariaVectorSpecificData {
   
   // Strain and isolation information
   other_organism: string
-  strain: string
-  genotype: string
-  phenotype: string
   
   // Host information
-  host_subject_id: string
-  host_scientific_name: string
+  second_host_subject_id: string
+  second_host_scientific_name: string
   other_host_scientific_name: string
-  host_complex: string
-  host_sex: string
+  second_host_complex: string
+  second_host_strain: string
+  second_host_sex: string
+  second_host_genotype: string
+  second_host_phenotype: string
   infectious_agent: string
   second_host_health_state: string
   attribute_of_vector: string
@@ -59,7 +63,6 @@ export interface MalariaVectorSpecificData {
   anopheles_developmental_stage: string
   
   // Sequencing
-  sequenced_by: string
   sequencing_assay_type: string
   other_sequencing_assay_type: string
   other_sequencing_instrument: string
@@ -78,6 +81,11 @@ export type MalariaVectorCaseRow = CommonCaseData & Partial<MalariaVectorSpecifi
 
 export function getMalariaVectorSpecificColumns(): ColumnDef<MalariaVectorCaseRow>[] {
   return [
+    c.text<MalariaVectorCaseRow>('organism', 'Organism', { showByDefault: true, group: 'Pathogen Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_scientific_name', 'Scientific Name', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('sequenced_by', 'Sequenced By', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<MalariaVectorCaseRow>('study_id', 'Study ID', { showByDefault: true, group: 'Sample Identification' }),
+    
     // Database Identifiers
     c.text<MalariaVectorCaseRow>('case_id', 'Case ID', { showByDefault: false, group: 'Sample Identification' }),
     c.text<MalariaVectorCaseRow>('sequence_read_accession', 'Read Accession', { showByDefault: false, group: 'Sample Identification' }),
@@ -112,16 +120,15 @@ export function getMalariaVectorSpecificColumns(): ColumnDef<MalariaVectorCaseRo
 
     // Pathogen Information
     c.text<MalariaVectorCaseRow>('other_organism', 'Other Organism', { showByDefault: false, group: 'Pathogen Information' }),
-    c.text<MalariaVectorCaseRow>('strain', 'Strain', { showByDefault: false, group: 'Pathogen Information' }),
-    c.text<MalariaVectorCaseRow>('genotype', 'Genotype', { showByDefault: false, group: 'Pathogen Information' }),
-    c.text<MalariaVectorCaseRow>('phenotype', 'Phenotype', { showByDefault: false, group: 'Pathogen Information' }),
 
     // Vector/Host Information
-    c.text<MalariaVectorCaseRow>('host_subject_id', 'Subject ID', { showByDefault: false, group: 'Vector Information' }),
-    c.text<MalariaVectorCaseRow>('host_scientific_name', 'Scientific Name', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_subject_id', 'Subject ID', { showByDefault: false, group: 'Vector Information' }),
     c.text<MalariaVectorCaseRow>('other_host_scientific_name', 'Other Scientific Name', { showByDefault: false, group: 'Vector Information' }),
-    c.text<MalariaVectorCaseRow>('host_complex', 'Complex', { showByDefault: false, group: 'Vector Information' }),
-    c.text<MalariaVectorCaseRow>('host_sex', 'Sex', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_complex', 'Complex', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_strain', 'Strain', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_sex', 'Sex', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_genotype', 'Genotype', { showByDefault: false, group: 'Vector Information' }),
+    c.text<MalariaVectorCaseRow>('second_host_phenotype', 'Phenotype', { showByDefault: false, group: 'Vector Information' }),
     c.text<MalariaVectorCaseRow>('infectious_agent', 'Infectious Agent', { showByDefault: false, group: 'Vector Information' }),
     c.text<MalariaVectorCaseRow>('second_host_health_state', 'Health State', { showByDefault: false, group: 'Vector Information' }),
     c.text<MalariaVectorCaseRow>('attribute_of_vector', 'Vector Attributes', { showByDefault: false, group: 'Vector Information' }),
@@ -133,7 +140,6 @@ export function getMalariaVectorSpecificColumns(): ColumnDef<MalariaVectorCaseRo
     c.text<MalariaVectorCaseRow>('anopheles_developmental_stage', 'Development Stage', { showByDefault: false, group: 'Processing Information' }),
 
     // Sequencing
-    c.text<MalariaVectorCaseRow>('sequenced_by', 'Sequenced By', { showByDefault: false, group: 'Sequencing Information' }),
     c.text<MalariaVectorCaseRow>('sequencing_assay_type', 'Sequencing Assay', { showByDefault: false, group: 'Sequencing Information' }),
     c.text<MalariaVectorCaseRow>('other_sequencing_assay_type', 'Other Sequencing Assay', { showByDefault: false, group: 'Sequencing Information' }),
     c.text<MalariaVectorCaseRow>('other_sequencing_instrument', 'Other Sequencing Instrument', { showByDefault: false, group: 'Sequencing Information' }),
@@ -151,7 +157,94 @@ export function getMalariaVectorSpecificColumns(): ColumnDef<MalariaVectorCaseRo
 
 export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(): FilterSpec<T, any>[] {
   return [
-    // Collection Details
+    {
+      id: 'organism',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).organism,
+      gateByColumnVisibility: false,
+    },
+    {
+      id: 'second_host_scientific_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).second_host_scientific_name,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sequenced_by',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).sequenced_by,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'study_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).study_id,
+      gateByColumnVisibility: true,
+    },
+    
+    // Database Identifiers (positions 4-6)
+    {
+      id: 'case_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).case_id,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sequence_read_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).sequence_read_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'assembly_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).assembly_accession,
+      gateByColumnVisibility: true,
+    },
+    
+    // Sample Collection Details (positions 7-24)
+    {
+      id: 'other_sample_collected_by',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_sample_collected_by,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'study_site_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).study_site_id,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'population',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).population,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'altitude',
+      type: 'numberRange' as const,
+      defaultValue: [0, 0] as [number, number],
+      getValue: (r: T) => (r as any).altitude,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'depth',
+      type: 'numberRange' as const,
+      defaultValue: [0, 0] as [number, number],
+      getValue: (r: T) => (r as any).depth,
+      gateByColumnVisibility: true,
+    },
     {
       id: 'breeding_habitat',
       type: 'multiSelect' as const,
@@ -181,10 +274,24 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       gateByColumnVisibility: true,
     },
     {
+      id: 'other_anatomical_material',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_anatomical_material,
+      gateByColumnVisibility: true,
+    },
+    {
       id: 'anatomical_part',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).anatomical_part,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_anatomical_part',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_anatomical_part,
       gateByColumnVisibility: true,
     },
     {
@@ -195,10 +302,24 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       gateByColumnVisibility: true,
     },
     {
+      id: 'other_body_product',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_body_product,
+      gateByColumnVisibility: true,
+    },
+    {
       id: 'environmental_material',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).environmental_material,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_environmental_material',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_environmental_material,
       gateByColumnVisibility: true,
     },
     {
@@ -208,8 +329,22 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       getValue: (r: T) => (r as any).detection_of_parasite_procedure,
       gateByColumnVisibility: true,
     },
+    {
+      id: 'other_detection_of_parasite_procedure',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_detection_of_parasite_procedure,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'biospecimen_processing_date',
+      type: 'dateRange' as const,
+      defaultValue: { from: undefined, to: undefined },
+      getValue: (r: T) => (r as any).biospecimen_processing_date,
+      gateByColumnVisibility: true,
+    },
 
-    // Insecticide Resistance
+    // Insecticide Resistance (positions 25-28)
     {
       id: 'insecticide_class',
       type: 'multiSelect' as const,
@@ -239,35 +374,63 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       gateByColumnVisibility: true,
     },
 
-    // Pathogen Information
+    // Pathogen Information (position 29)
     {
-      id: 'phenotype',
+      id: 'other_organism',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).phenotype,
+      getValue: (r: T) => (r as any).other_organism,
       gateByColumnVisibility: true,
     },
 
-    // Vector Information
+    // Vector/Host Information (positions 30-40)
     {
-      id: 'host_scientific_name',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).host_scientific_name,
+      id: 'second_host_subject_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).second_host_subject_id,
       gateByColumnVisibility: true,
     },
     {
-      id: 'host_complex',
+      id: 'other_host_scientific_name',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).host_complex,
+      getValue: (r: T) => (r as any).other_host_scientific_name,
       gateByColumnVisibility: true,
     },
     {
-      id: 'host_sex',
+      id: 'second_host_complex',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).host_sex,
+      getValue: (r: T) => (r as any).second_host_complex,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'second_host_strain',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).second_host_strain,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'second_host_sex',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).second_host_sex,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'second_host_genotype',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).second_host_genotype,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'second_host_phenotype',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).second_host_phenotype,
       gateByColumnVisibility: true,
     },
     {
@@ -285,6 +448,13 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       gateByColumnVisibility: true,
     },
     {
+      id: 'attribute_of_vector',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).attribute_of_vector,
+      gateByColumnVisibility: true,
+    },
+    {
       id: 'second_vector_invasive_status',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
@@ -292,7 +462,7 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       gateByColumnVisibility: true,
     },
 
-    // Processing Information
+    // Specimen Processing (positions 41-43)
     {
       id: 'specimen_processing',
       type: 'multiSelect' as const,
@@ -315,12 +485,77 @@ export function getMalariaVectorSpecificFilters<T extends MalariaVectorCaseRow>(
       gateByColumnVisibility: true,
     },
 
-    // Sequencing Information
+    // Sequencing (positions 44-46)
     {
       id: 'sequencing_assay_type',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).sequencing_assay_type,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_sequencing_assay_type',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_sequencing_assay_type,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_sequencing_instrument',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_sequencing_instrument,
+      gateByColumnVisibility: true,
+    },
+
+    // Bioinformatics & QC (positions 47-52)
+    {
+      id: 'breadth_of_coverage_value',
+      type: 'numberRange' as const,
+      defaultValue: [0, 1] as [number, number],
+      getValue: (r: T) => (r as any).breadth_of_coverage_value,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'depth_of_coverage_value',
+      type: 'numberRange' as const,
+      defaultValue: [0, 1000] as [number, number],
+      getValue: (r: T) => (r as any).depth_of_coverage_value,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'bioinformatics_protocol',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).bioinformatics_protocol,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_lineage_clade_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_lineage_clade_name,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'virulence_factor_gene',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).virulence_factor_gene,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'resistance_variant',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).resistance_variant,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_resistance_variant',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_resistance_variant,
       gateByColumnVisibility: true,
     },
   ]

@@ -10,7 +10,7 @@ import { folioApi } from '@/utils/apiClient'
 import { OrganisationConfigurationSection } from '@/components/custom/settings/OrganisationConfigurationSection'
 import { MembersSection } from '@/components/custom/settings/MembersSection'
 import { OrganisationActivityLogSection } from '@/components/custom/settings/OrganisationActivityLogSection'
-import { ProjectInviteMembersDialog } from '@/components/custom/project/ProjectInviteMembersDialog'
+import { OrganisationInviteMembersDialog, type OrganisationInviteRole } from '@/components/custom/settings/OrganisationInviteMembersDialog'
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
 import { useState } from 'react'
 
@@ -65,6 +65,11 @@ export function SettingsOrganizationScreen() {
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [isManageRoleDialogOpen, setIsManageRoleDialogOpen] = useState(false)
   const [selectedMember, setSelectedMember] = useState<ProjectMember | null>(null)
+  const [manageRoleData, setManageRoleData] = useState<{
+    projectRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}>;
+    availableProjects: Array<{id: string; title: string}>;
+  }>({ projectRoles: [], availableProjects: [] })
+  const [loadingRoles, setLoadingRoles] = useState(false)
 
   const userQuery = useQuery({
     queryKey: ['user-info'],
@@ -144,26 +149,175 @@ export function SettingsOrganizationScreen() {
     saveMutation.mutate(data)
   }
 
-  const handleMembersInvited = () => {
+  const handleMembersInvited = (invitedEmails: string[], selectedRole: OrganisationInviteRole) => {
     const orgId = userQuery.data?.organisation_id?.[0]
     if (orgId) {
       queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] })
     }
-    setIsInviteDialogOpen(false)
   }
 
   const handleInviteMembers = () => {
     setIsInviteDialogOpen(true)
   }
 
-  const handleManageMember = (member: ProjectMember) => {
-    setSelectedMember(member)
-    setIsManageRoleDialogOpen(true)
+  const handleManageMember = async (member: ProjectMember) => {
+    if (member.role === 'Owner') {
+      return;
+    }
+    
+    setLoadingRoles(true);
+    setSelectedMember(member);
+    
+    try {
+      let userData: any = null;
+      
+      try {
+        const orgId = userQuery.data?.organisation_id?.[0];
+        if (!orgId) {
+          return;
+        }
+        
+        const orgResponse = await folioApi.listOrganisationMembers(orgId);
+        
+        if (orgResponse.ok) {
+          const orgData = await orgResponse.json();
+          const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
+          
+          userData = orgMembers.find((m: any) => 
+            m.user_id === member.id && m.email === member.email
+          );
+        }
+      } catch (error) {
+      }
+      
+      if (!userData) {
+        toast.error('User data not found');
+        return;
+      }
+      
+      const attributes = userData.attributes || {};
+      const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
+      
+      if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
+        attributes['project-admin'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Admin', active: true });
+        });
+      }
+
+      if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
+        attributes['project-contributor'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Contributor', active: true });
+        });
+      }
+      
+      if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
+        attributes['project-viewer'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Viewer', active: true });
+        });
+      }
+      
+      const userAssignedProjectIds = userRoles.map(ur => ur.projectId);
+      const userAssignedProjects: Array<{id: string; title: string}> = [];
+      
+      if (userAssignedProjectIds.length > 0) {
+        const results = await Promise.allSettled(
+          userAssignedProjectIds.map(async (projectId) => {
+            try {
+              const response = await folioApi.getProject(projectId);
+              
+              if (response.ok) {
+                const projectData = await response.json();
+                return { id: projectData.id, title: projectData.name || 'Untitled' };
+              }
+            } catch (error) {
+            }
+            return null;
+          })
+        );
+        
+        const validResults = results
+          .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
+            r.status === 'fulfilled' && r.value !== null)
+          .map(r => r.value!);
+        
+        userAssignedProjects.push(...validResults);
+      }
+      
+      setManageRoleData({
+        projectRoles: userRoles,
+        availableProjects: userAssignedProjects
+      });
+      
+      setIsManageRoleDialogOpen(true);
+      
+    } catch (error) {
+      toast.error('Failed to load user project roles');
+    } finally {
+      setLoadingRoles(false);
+    }
   }
 
-  const handleRoleSave = (role: string, isActive: boolean) => {
-    setIsManageRoleDialogOpen(false)
-    setSelectedMember(null)
+  const handleRoleSave = async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
+    if (!selectedMember) return;
+    
+    const orgId = userQuery.data?.organisation_id?.[0];
+    if (!orgId) return;
+    
+    const memberName = selectedMember.name;
+    
+    try {
+      const orgRoleMap: { [key: string]: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer' } = {
+        'Organisation Admin': 'org-admin',
+        'Organisation Contributor': 'org-contributor', 
+        'Organisation Viewer': 'org-viewer',
+        'Owner': 'org-owner',
+        'org-admin': 'org-admin',
+        'org-contributor': 'org-contributor',
+        'org-viewer': 'org-viewer'
+      };
+      
+      const mappedRole = orgRoleMap[newRole];
+      if (!mappedRole) {
+        throw new Error(`Invalid organization role: ${newRole}`);
+      }
+      
+      await organisationService.updateOrganisationMemberRole(orgId, selectedMember.id, mappedRole);
+      
+      toast.success(`Successfully updated organization role for ${memberName}`);
+      
+      await queryClient.refetchQueries({ queryKey: ['organisation-members', orgId] });
+      
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : `Failed to update role for ${memberName}`;
+      toast.error(errorMessage);
+    } finally {
+      setIsManageRoleDialogOpen(false);
+      setSelectedMember(null);
+    }
+  }
+
+  const handleDeleteMember = async (member: ProjectMember) => {
+    const orgId = userQuery.data?.organisation_id?.[0]
+    if (!orgId) return
+
+    const previousMembers = queryClient.getQueryData(['organisation-members', orgId])
+
+    queryClient.setQueryData(['organisation-members', orgId], (old: any) => {
+      if (!Array.isArray(old)) return old
+      return old.filter((m: any) => (m.user_id || m.id) !== member.id)
+    })
+
+    try {
+      const response = await organisationService.removeOrganisationMember(orgId, member.id)
+    } catch (error) {
+      queryClient.setQueryData(['organisation-members', orgId], previousMembers)
+      
+      const errorMessage = error instanceof Error ? error.message : 'Failed to remove member'
+      toast.error(errorMessage)
+      throw error
+    } finally {
+      await queryClient.refetchQueries({ queryKey: ['organisation-members', orgId] })
+    }
   }
 
   if (userQuery.isLoading || orgQuery.isLoading) {
@@ -172,7 +326,6 @@ export function SettingsOrganizationScreen() {
         <div className="max-w-[1440px] mx-auto px-6 py-6">
           <div className="mb-8">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
-            <InlineLoading>Loading organization settings…</InlineLoading>
           </div>
           <SettingsSkeleton />
         </div>
@@ -218,13 +371,30 @@ export function SettingsOrganizationScreen() {
   const orgName = orgQuery.data?.name
   const orgId = userQuery.data?.organisation_id?.[0] || ''
 
-  const mappedMembers: ProjectMember[] = (membersQuery.data || []).map((member: any) => ({
-    id: member.user_id || member.id,
-    name: member.name || member.full_name || member.username || member.email?.split('@')[0] || 'Unknown User',
-    email: member.email,
-    role: member.role || 'Member',
-    status: 'Active'
-  }))
+  const mappedMembers: ProjectMember[] = (membersQuery.data || [])
+    .filter((member: any) => {
+      const role = member.role || 'Member';
+      const name = member.name || '';
+      const email = member.email || '';
+      
+      return !role.toLowerCase().includes('system-admin') && 
+             role !== 'System Admin' &&
+             !name.toLowerCase().includes('system.admin') &&
+             !email.toLowerCase().includes('system.admin');
+    })
+    .map((member: any) => {
+      const fullName = member.name && member.surname 
+        ? `${member.name} ${member.surname}` 
+        : member.name || member.surname || member.email?.split('@')[0] || 'Unknown User';
+      
+      return {
+        id: member.user_id || member.id,
+        name: fullName,
+        email: member.email,
+        role: member.role || 'Member',
+        status: 'Active'
+      };
+    })
   
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -272,6 +442,8 @@ export function SettingsOrganizationScreen() {
               saving={false}
               onInviteMembers={handleInviteMembers}
               onManageMember={handleManageMember}
+              onDeleteMember={handleDeleteMember}
+              organisationId={orgId}
             />
             
             <OrganisationActivityLogSection />
@@ -279,11 +451,11 @@ export function SettingsOrganizationScreen() {
         </div>
       </div>
 
-      <ProjectInviteMembersDialog
+      <OrganisationInviteMembersDialog
         open={isInviteDialogOpen}
         onOpenChange={setIsInviteDialogOpen}
-        projectId={orgId}
-        defaultRole="Viewer"
+        organisationId={orgId}
+        defaultRole="Organisation Viewer"
         onSuccess={handleMembersInvited}
       />
 
@@ -294,6 +466,9 @@ export function SettingsOrganizationScreen() {
           memberName={selectedMember.name}
           currentRole={selectedMember.role}
           isActive={selectedMember.status === 'Active'}
+          projectRoles={manageRoleData.projectRoles}
+          availableProjects={manageRoleData.availableProjects}
+          projectId={undefined}
           onSave={handleRoleSave}
         />
       )}

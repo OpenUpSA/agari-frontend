@@ -12,7 +12,7 @@ export type ProjectMember = {
   id: string;
   name: string;
   email: string;
-  role: 'Owner' | 'Organisation Admin' | 'Admin' | 'Contributor' | 'Viewer';
+  role: 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Admin' | 'Contributor' | 'Viewer';
   status?: 'Active' | 'Pending' | 'Inactive';
 }
 
@@ -77,40 +77,127 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
         setLoading(true);
         setError(null);
         
-        const usersResponse = await folioApi.listProjectUsers(projectId);
+        const [usersResponse, orgResponse] = await Promise.all([
+          folioApi.listProjectUsers(projectId),
+          folioApi.listOrganisationMembers('47a832e3-5ab2-495e-9120-dfdc382a55fd')
+        ]);
         
         let confirmedUsers: ProjectMember[] = [];
+        
         if (usersResponse.ok) {
           const usersData = await usersResponse.json();
           
+          let orgMembers: any[] = [];
+          if (orgResponse.ok) {
+            const orgData = await orgResponse.json();
+            orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
+          }
+          
+          const orgRoleMap = new Map<string, { role: string; isOrgMember: boolean }>();
+          orgMembers.forEach((orgMember: any) => {
+            const key = `${orgMember.user_id}:${orgMember.email}`;
+            let displayRole = '';
+            if (orgMember.roles?.includes('agari-org-owner')) {
+              displayRole = 'Owner';
+            } else if (orgMember.roles?.includes('agari-org-admin')) {
+              displayRole = 'Organisation Admin';
+            } else if (orgMember.roles?.includes('agari-org-contributor')) {
+              displayRole = 'Organisation Contributor';  
+            } else if (orgMember.roles?.includes('agari-org-viewer')) {
+              displayRole = 'Organisation Viewer';
+            }
+            
+            if (displayRole) {
+              orgRoleMap.set(key, { role: displayRole, isOrgMember: true });
+            }
+          });
+          
+          const determineHighestRole = (user: any, projectRole: 'Admin' | 'Contributor' | 'Viewer') => {
+            const key = `${user.id || user.user_id}:${user.email}`;
+            const orgInfo = orgRoleMap.get(key);
+            
+            if (orgInfo?.isOrgMember) {
+              const roleHierarchy = ['Owner', 'Organisation Admin', 'Organisation Contributor', 'Organisation Viewer'];
+              if (roleHierarchy.includes(orgInfo.role)) {
+                return orgInfo.role as ProjectMember['role'];
+              }
+            }
+            
+            return projectRole;
+          };
+          
+          const determineUserName = (user: any) => {
+            const key = `${user.id || user.user_id}:${user.email}`;
+            const orgMember = orgMembers.find((m: any) => 
+              m.user_id === (user.id || user.user_id) && m.email === user.email
+            );
+            
+            if (orgMember) {
+              const firstName = orgMember.attributes?.name?.[0] || '';
+              const lastName = orgMember.attributes?.surname?.[0] || '';
+              const fullName = `${firstName} ${lastName}`.trim();
+              
+              if (fullName) {
+                return fullName;
+              }
+              
+              if (orgMember.username && orgMember.username !== orgMember.email) {
+                return orgMember.username;
+              }
+            }
+            
+            if (user.attributes) {
+              const firstName = user.attributes.name?.[0] || '';
+              const lastName = user.attributes.surname?.[0] || '';
+              const fullName = `${firstName} ${lastName}`.trim();
+              
+              if (fullName) {
+                return fullName;
+              }
+            }
+            
+            if (user.name && user.name !== user.email) {
+              return user.name;
+            }
+            if (user.full_name && user.full_name !== user.email) {
+              return user.full_name;
+            }
+            if (user.username && user.username !== user.email) {
+              return user.username;
+            }
+            
+            return user.email?.split('@')[0] || 'Unknown User';
+          };
+          
           const admins = (usersData.project_admins || []).map((user: any) => ({
             id: user.id || user.user_id,
-            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            name: determineUserName(user),
             email: user.email,
-            role: 'Admin',
-            status: 'Active'
+            role: determineHighestRole(user, 'Admin'),
+            status: 'Active' as const
           }));
           
           const contributors = (usersData.project_contributors || []).map((user: any) => ({
             id: user.id || user.user_id,
-            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            name: determineUserName(user),
             email: user.email,
-            role: 'Contributor',
-            status: 'Active'
+            role: determineHighestRole(user, 'Contributor'),
+            status: 'Active' as const
           }));
           
           const viewers = (usersData.project_viewers || []).map((user: any) => ({
             id: user.id || user.user_id,
-            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            name: determineUserName(user),
             email: user.email,
-            role: 'Viewer',
-            status: 'Active'
+            role: determineHighestRole(user, 'Viewer'),
+            status: 'Active' as const
           }));
           
           confirmedUsers = [...admins, ...contributors, ...viewers];
         }
-
+        
         setMembers(confirmedUsers);
+        
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load members');
       } finally {
@@ -121,47 +208,81 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     fetchMembers();
   }, [projectId, refreshTrigger]);
 
-  const handleManageRole = async (member: ProjectMember) => {
+  const handleManageRole = React.useCallback(async (member: ProjectMember) => {
+    if (member.role === 'Owner') {
+      return;
+    }
+    
     setLoadingRoles(true);
     
     try {
-      const userResponse = await folioApi.getUser(member.id);
-      if (!userResponse.ok) throw new Error('Failed to fetch user');
+      let userData: any = null;
       
-      const userData = await userResponse.json();
-      const attributes = userData.attributes || {};
-      
-      const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
-      const projectRoleMap = new Map<string, 'Admin' | 'Contributor' | 'Viewer'>();
-
-      ['project-viewer', 'project-contributor', 'project-admin'].forEach(attrKey => {
-        if (attributes[attrKey] && Array.isArray(attributes[attrKey])) {
-          const role = attrKey === 'project-admin' ? 'Admin' : 
-                      attrKey === 'project-contributor' ? 'Contributor' : 'Viewer';
-          attributes[attrKey].forEach((projectId: string) => {
-            // Always overwrite with the current role (later processed roles win)
-            projectRoleMap.set(projectId, role);
-          });
+      try {
+        const orgResponse = await folioApi.listOrganisationMembers('47a832e3-5ab2-495e-9120-dfdc382a55fd');
+        
+        if (orgResponse.ok) {
+          const orgData = await orgResponse.json();
+          const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
+          
+          userData = orgMembers.find((m: any) => 
+            m.user_id === member.id && m.email === member.email
+          );
         }
-      });
+      } catch (error) {
+        // Handle error silently
+      }
+      
+      if (!userData) {
+        const userRoles = [{ projectId: projectId!, role: member.role as 'Admin' | 'Contributor' | 'Viewer', active: true }];
+        
+        let currentProject: {id: string; title: string} | null = null;
+        try {
+          const response = await folioApi.getProject(projectId!);
+          if (response.ok) {
+            const projectData = await response.json();
+            currentProject = { id: projectData.id, title: projectData.name || 'Current Project' };
+          }
+        } catch (error) {
+          // Handle error silently
+        }
+        
+        setManageRoleDialog({
+          open: true,
+          member,
+          projectRoles: userRoles,
+          availableProjects: currentProject ? [currentProject] : []
+        });
+        return;
+      }
+      
+      const attributes = userData.attributes || {};
+      const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
+      
+      if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
+        attributes['project-admin'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Admin', active: true });
+        });
+      }
 
-      projectRoleMap.forEach((role, projectId) => {
-        userRoles.push({ projectId, role, active: true });
-      });
+      if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
+        attributes['project-contributor'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Contributor', active: true });
+        });
+      }
       
-      const projectsResponse = await folioApi.listProjects({ limit: 1000 });
-      const projectsData = await projectsResponse.json();
-      let allProjects = (projectsData.projects || []).map((p: any) => ({
-        id: p.id,
-        title: p.name
-      }));
+      if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
+        attributes['project-viewer'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Viewer', active: true });
+        });
+      }
       
-      const availableIds = new Set(allProjects.map((p: any) => p.id));
-      const missingIds = userRoles.map(ur => ur.projectId).filter(id => !availableIds.has(id));
+      const userAssignedProjectIds = userRoles.map(ur => ur.projectId);
+      const userAssignedProjects: Array<{id: string; title: string}> = [];
       
-      if (missingIds.length > 0) {
-        const fetchedProjects = await Promise.all(
-          missingIds.map(async (projectId) => {
+      if (userAssignedProjectIds.length > 0) {
+        const results = await Promise.allSettled(
+          userAssignedProjectIds.map(async (projectId) => {
             try {
               const response = await folioApi.getProject(projectId);
               if (response.ok) {
@@ -169,51 +290,77 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                 return { id: projectData.id, title: projectData.name || 'Untitled' };
               }
             } catch (error) {
-              console.warn(`Failed to fetch project ${projectId}`);
             }
             return null;
           })
         );
         
-        const validProjects = fetchedProjects.filter((p): p is {id: string; title: string} => p !== null);
-        allProjects = [...allProjects, ...validProjects];
+        const validResults = results
+          .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
+            r.status === 'fulfilled' && r.value !== null)
+          .map(r => r.value!);
+        
+        userAssignedProjects.push(...validResults);
       }
       
       setManageRoleDialog({
         open: true,
         member,
         projectRoles: userRoles,
-        availableProjects: allProjects
+        availableProjects: userAssignedProjects
       });
       
     } catch (error) {
-      console.error('Failed to fetch user project roles:', error);
       toast.error('Failed to load user project roles');
     } finally {
       setLoadingRoles(false);
     }
-  };
+  }, []);
 
-  const handleSaveRole = async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
+  const handleSaveRole = React.useCallback(async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
     if (!manageRoleDialog.member || !projectId) return;
     
     const memberName = manageRoleDialog.member.name;
     
     try {
-      if (projectRoles && projectRoles.length > 0) {
-        for (const projectRole of projectRoles) {
-          if (projectRole.active) {
-            try {
-              await projectService.changeUserRole(
-                projectRole.projectId, 
-                manageRoleDialog.member.id, 
-                projectRole.role,
-                true
-              );
-            } catch (error) {
-              console.warn(`Failed to update role for project ${projectRole.projectId}:`, error);
-            }
-          }
+      const isOrgRole = newRole === 'project-admin' || newRole === 'project-contributor' || newRole === 'project-viewer';
+      
+      if (isOrgRole) {
+        const orgRoleMap = {
+          'project-admin': 'org-admin',
+          'project-contributor': 'org-contributor', 
+          'project-viewer': 'org-viewer'
+        };
+        
+        const orgRole = orgRoleMap[newRole as keyof typeof orgRoleMap];
+        
+        await folioApi.addMemberToOrganisation('47a832e3-5ab2-495e-9120-dfdc382a55fd', {
+          user_id: manageRoleDialog.member.id,
+          email: manageRoleDialog.member.email,
+          role: orgRole,
+          redirect_uri: window.location.origin,
+          send_email: false
+        });
+        
+      } else if (projectRoles && projectRoles.length > 0) {
+        const batchSize = 3;
+        for (let i = 0; i < projectRoles.length; i += batchSize) {
+          const batch = projectRoles.slice(i, i + batchSize);
+          await Promise.allSettled(
+            batch.map(async (projectRole) => {
+              if (projectRole.active) {
+                try {
+                  await projectService.changeUserRole(
+                    projectRole.projectId, 
+                    manageRoleDialog.member!.id, 
+                    projectRole.role,
+                    true
+                  );
+                } catch (error) {
+                }
+              }
+            })
+          );
         }
       } else {
         await projectService.changeUserRole(
@@ -228,45 +375,51 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
       
       const usersResponse = await folioApi.listProjectUsers(projectId);
+      
+      let confirmedUsers: ProjectMember[] = [];
+      
       if (usersResponse.ok) {
         const usersData = await usersResponse.json();
-        const admins = (usersData.project_admins || []).map((user: any) => ({
-          id: user.id || user.user_id,
-          name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
-          email: user.email,
-          role: 'Admin',
-          status: 'Active'
-        }));
-        const contributors = (usersData.project_contributors || []).map((user: any) => ({
-          id: user.id || user.user_id,
-          name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
-          email: user.email,
-          role: 'Contributor',
-          status: 'Active'
-        }));
-        const viewers = (usersData.project_viewers || []).map((user: any) => ({
-          id: user.id || user.user_id,
-          name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
-          email: user.email,
-          role: 'Viewer',
-          status: 'Active'
-        }));
-        setMembers([...admins, ...contributors, ...viewers]);
+        
+        const mapUserData = (users: any[], role: ProjectMember['role']) => 
+          (users || []).map((user: any) => ({
+            id: user.id || user.user_id,
+            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            email: user.email,
+            role,
+            status: 'Active' as const
+          }));
+
+        const admins = mapUserData(usersData.project_admins, 'Admin');
+        const contributors = mapUserData(usersData.project_contributors, 'Contributor');
+        const viewers = mapUserData(usersData.project_viewers, 'Viewer');
+        
+        confirmedUsers = [...admins, ...contributors, ...viewers];
       }
+      
+      setMembers(confirmedUsers);
     } catch (error) {
       toast.error(`Failed to update role for ${memberName}`);
       setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
     }
-  };
+  }, [manageRoleDialog.member, projectId]);
 
   const getRoleIcon = (role: string) => {
     switch (role) {
+      case 'Owner':
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+            <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"></path>
+          </svg>
+        );
+      case 'Organisation Admin':
       case 'Admin':
         return (
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
             <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
           </svg>
         );
+      case 'Organisation Contributor':
       case 'Contributor':
         return (
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
@@ -276,6 +429,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             <circle cx="11" cy="11" r="2"></circle>
           </svg>
         );
+      case 'Organisation Viewer':
       case 'Viewer':
         return (
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
@@ -352,7 +506,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                   <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                     <td className="px-6 py-4">
                       <div>
-                        <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{member.name}</div>
+                        <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.name}</div>
                         <div className="text-sm text-gray-500 dark:text-gray-400">{member.email}</div>
                       </div>
                     </td>
@@ -360,8 +514,12 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                       <div className="flex items-center space-x-2">
                         {getRoleIcon(member.role)}
                         <div>
-                          <div className="text-sm text-gray-900 dark:text-gray-100">{member.role}</div>
-                          <div className="text-sm text-gray-500 dark:text-gray-400">All projects</div>
+                          <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.role}</div>
+                          {(member.role === 'Owner' || member.role === 'Organisation Admin' || member.role === 'Organisation Contributor' || member.role === 'Organisation Viewer') && (
+                            <div className="text-sm text-gray-500 dark:text-gray-400">
+                              All projects
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -378,17 +536,42 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-40 z-50">
-                          {member.role !== 'Owner' && (
-                            <DropdownMenuItem onClick={() => handleManageRole(member)} className="cursor-pointer" disabled={loadingRoles}>
+                          {member.status !== 'Pending' && (
+                            <DropdownMenuItem 
+                              onClick={() => handleManageRole(member)} 
+                              className={member.role === 'Owner' ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                              disabled={loadingRoles || member.role === 'Owner'}
+                            >
                               {loadingRoles ? 'Loading...' : 'Manage role'}
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuItem onClick={() => onDisableUser(member.id)} className="cursor-pointer">
-                            Disable user
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onDeleteUser(member.id)} className="cursor-pointer text-red-600">
-                            Delete user
-                          </DropdownMenuItem>
+                          {member.status === 'Pending' ? (
+                            <>
+                              <DropdownMenuItem className="cursor-pointer">
+                                Resend invitation
+                              </DropdownMenuItem>
+                              <DropdownMenuItem className="cursor-pointer text-red-600">
+                                Cancel invitation
+                              </DropdownMenuItem>
+                            </>
+                          ) : (
+                            <>
+                              <DropdownMenuItem 
+                                onClick={() => onDisableUser(member.id)} 
+                                className={member.role === 'Owner' ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                disabled={member.role === 'Owner'}
+                              >
+                                Disable user
+                              </DropdownMenuItem>
+                              <DropdownMenuItem 
+                                onClick={() => onDeleteUser(member.id)} 
+                                className={member.role === 'Owner' ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                disabled={member.role === 'Owner'}
+                              >
+                                Delete user
+                              </DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>

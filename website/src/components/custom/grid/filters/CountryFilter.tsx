@@ -19,7 +19,6 @@ export function CountryFilter({
   onSelectedCountriesChange,
   icon,
 }: CountryFilterProps) {
-  // Function to convert underscored names to proper display names
   const formatCountryName = (countryName: string) => {
     return countryName.replace(/_/g, ' ');
   };
@@ -74,11 +73,12 @@ export function CountryFilter({
                     key={countryName}
                     value={countryName}
                     onSelect={() => handleSelect(countryName)}
+                    className="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-gray-100 dark:hover:bg-gray-800"
                   >
                     <Checkbox
                       checked={isSelected}
                       onCheckedChange={() => handleSelect(countryName)}
-                      className="mr-2"
+                      className="peer relative flex h-4 w-4 shrink-0 items-center justify-center rounded-none border border-green-800 dark:border-green-700 ring-offset-white focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 bg-transparent mr-2"
                     />
                     {countryCode && (
                       <img
@@ -93,7 +93,7 @@ export function CountryFilter({
                         }}
                       />
                     )}
-                    <span className="truncate">{formatCountryName(countryName)}</span>
+                    <span className="text-sm truncate">{formatCountryName(countryName)}</span>
                   </CommandItem>
                 );
               })}
@@ -118,3 +118,4 @@ export function CountryFilter({
     </Popover>
   );
 }
+

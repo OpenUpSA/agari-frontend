@@ -21,7 +21,20 @@ export function NumberRangeFilter({
   onChange: (v: [number, number]) => void
   prefixIcon?: React.ReactNode
 }) {
-  const [from, to] = value
+
+  const [from, to] = React.useMemo(() => {
+    const [valueFrom, valueTo] = value
+
+    if (valueFrom === 0 && valueTo === 0 && (min !== 0 || max !== 0)) {
+      return [min, max]
+    }
+
+    return [
+      Math.max(min, Math.min(max, valueFrom)),
+      Math.max(min, Math.min(max, valueTo))
+    ]
+  }, [value, min, max])
+  
   const [open, setOpen] = React.useState(false)
   
   const isFiltered = from !== min || to !== max
@@ -46,9 +59,9 @@ export function NumberRangeFilter({
         <Button
           variant="outline"
           size="sm"
-          className="h-9"
+          className="h-9 min-w-[90px] max-w-[140px] justify-start font-medium"
         >
-          {prefixIcon}
+          {prefixIcon && <span className="mr-2">{prefixIcon}</span>}
           <span>{label}</span>
           {isFiltered && (
             <span className="ml-1 px-1.5 py-0.5 text-xs bg-gray-100 dark:bg-gray-800 rounded">
@@ -65,7 +78,7 @@ export function NumberRangeFilter({
         aria-label={`${label} min`}
         value={Number.isFinite(from) ? from : ''}
         onChange={(e) => setFrom(e.target.value)}
-        className="h-9 w-[100px]"
+        className="h-9 w-[100px] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]"
       />
       <span className="text-gray-500 dark:text-gray-400">–</span>
       <Input
@@ -73,7 +86,7 @@ export function NumberRangeFilter({
         aria-label={`${label} max`}
         value={Number.isFinite(to) ? to : ''}
         onChange={(e) => setTo(e.target.value)}
-        className="h-9 w:[100px] w-[100px]"
+        className="h-9 w-[100px] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]"
       />
       </div>
       <div className="min-w-[200px] max-w-[260px]">
@@ -98,3 +111,4 @@ export function NumberRangeFilter({
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n))
 }
+

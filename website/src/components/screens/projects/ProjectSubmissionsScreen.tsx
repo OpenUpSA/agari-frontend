@@ -50,9 +50,18 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   const currentPolicy = React.useMemo(() => {
     const projectData = projectQuery.data
 
-    const policyType = (projectData?.privacy || 'public') as SharingPolicy
+    if (!projectData) {
+      const defaultPolicy = policyInfo['public']
+      return {
+        icon: defaultPolicy.icon,
+        title: defaultPolicy.title,
+        description: defaultPolicy.description
+      }
+    }
+
+    const policyType = (projectData.privacy || 'public') as SharingPolicy
     
-    const policy = policyInfo[policyType]
+    const policy = policyInfo[policyType] || policyInfo['public']
     
     return {
       icon: policy.icon,

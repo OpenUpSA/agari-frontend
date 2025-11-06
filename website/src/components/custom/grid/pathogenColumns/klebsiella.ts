@@ -4,166 +4,181 @@ import { c } from '@/components/custom/grid/columns'
 import type { CommonCaseData } from './types'
 
 export interface KlebsiellaSpecificData {
+  organism: string
+  sequenced_by: string
+  study_id: string
+  specimen_source_material_category: string
+  biospecimen: string
+  
   // Database Identifiers
   sra_accession: string
-
+  genbank_accession: string
+  gisaid_accession: string
+  
   // Sample collection and processing
-  sample_receive_date: string
-  specimen_source_material_category: string
-  specimen_source_context: string
-  biospecimen: string
-  other_biospecimen: string
-
-  // Geographic Location (additional to common)
-  geo_loc_name_city: string
-  geo_loc_latitude: number | string
-  geo_loc_longitude: number | string
-
-  // Host Information
-  host_scientific_name: string
-  other_host_scientific_name: string
-  host_age_bin: string
-  host_age: number | string
-  host_age_unit: string
+  collected_by: string
+  collector_sample_id: string
+  sample_storage_conditions: string
+  
+  // Strain and isolation information
+  strain: string
+  isolate: string
+  collected_by_laboratory_typing: string
+  
+  // Subject (host) information
+  subject_exposure: string
   subject_sex: string
-  infection_acquisition: string
-  finding_by_cause: string
-  host_disease: string
-  other_host_disease: string
-  host_disease_outcome: string
-  host_health_state: string
-
-  // Bioinformatics and QC metrics
-  assembly_method: string
-  sequence_assembly_software_name: string
-  sequence_assembly_software_version: string
-  depth_of_coverage: number | string
-  assembly_genome_size: number | string
-  n50: number | string
-  number_of_contigs: number | string
-  percent_gc: number | string
-
-  // Molecular typing method
-  k_type: string
-  o_type: string
-  wzi: string
-  sequence_typing_method: string
-  sequence_type: string
-
-  // Phenotypic AMR results (18 total)
-  amikacin_resistance_phenotype: string
-  gentamycin_resistance_phenotype: string
-  tobramycin_resistance_phenotype: string
-  ampicillin_sulbactam_resistance_phenotype: string
-  aztreonam_resistance_phenotype: string
-  ceftazidime_resistance_phenotype: string
-  ceftriaxone_resistance_phenotype: string
-  cefepime_resistance_phenotype: string
-  ceftazidime_avibactam_resistance_phenotype: string
-  ceftolozane_tazobactam_resistance_phenotype: string
-  ertapenem_resistance_phenotype: string
-  imipenem_resistance_phenotype: string
-  meropenem_resistance_phenotype: string
-  ciprofloxacin_resistance_phenotype: string
-  levofloxacin_resistance_phenotype: string
-  piperacillin_tazobactam_resistance_phenotype: string
-  trimethoprim_sulfamethoxazole_resistance_phenotype: string
-  tetracycline_resistance_phenotype: string
-  tigecycline_resistance_phenotype: string
-
-  // Functional genomic features
-  resistance_genes: string
-  other_resistance_gene: string
-  virulence_factor_gene: string
-  other_virulence_factor_gene: string
-  antimicrobial_resistant_plasmid_type: string
-  other_antimicrobial_resistant_plasmid_type: string
+  subject_age: number | string
+  signs_and_symptoms: string
+  
+  // Specimen source
+  anatomical_material: string
+  anatomical_part: string
+  body_product: string
+  environmental_material: string
+  environmental_site: string
+  collection_device: string
+  collection_method: string
+  
+  // Sample processing
+  specimen_processing: string
+  lab_host: string
+  passage_number: string
+  passage_method: string
+  biomaterial_extracted: string
+  
+  // Strain and isolate details
+  serovar: string
+  serotype: string
+  
+  // Antimicrobial resistance and testing
+  antimicrobial_resistance_phenotype: string
+  antimicrobial_agent: string
+  resistance_mechanism: string
+  antimicrobial_phenotype: string
+  
+  // Sequencing
+  library_id: string
+  amplicon_pcr_primer_scheme: string
+  amplicon_size: string
+  library_preparation_kit: string
+  flow_cell_barcode: string
+  sequencing_protocol_name: string
+  sequencing_kit_number: string
+  
+  // Raw sequence data processing
+  dehosting_method: string
+  
+  // Bioinformatics and quality control
+  bioinformatics_protocol: string
+  gene_name_1: string
+  diagnostic_pcr_ct_value_1: string
+  authors: string
+  
+  // Public health information
+  purpose_of_surveillance: string
+  
+  // Database identifiers
+  bioproject_accession: string
+  biosample_accession: string
 }
 
 export type KlebsiellaCaseRow = CommonCaseData & Partial<KlebsiellaSpecificData>
 
 export function getKlebsiellaSpecificColumns(): ColumnDef<KlebsiellaCaseRow>[] {
   return [
+    // Additional required fields
+    c.text<KlebsiellaCaseRow>('organism', 'Organism', { showByDefault: true, group: 'Pathogen Information' }),
+    c.text<KlebsiellaCaseRow>('sequenced_by', 'Sequenced By', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('study_id', 'Study ID', { showByDefault: true, group: 'Sample Identification' }),
+    c.text<KlebsiellaCaseRow>('specimen_source_material_category', 'Specimen Source', { showByDefault: false, group: 'Collection Details' }),
+    c.text<KlebsiellaCaseRow>('biospecimen', 'Biospecimen', { showByDefault: false, group: 'Collection Details' }),
+    
     // Database Identifiers
     c.text<KlebsiellaCaseRow>('sra_accession', 'SRA Accession', { showByDefault: false, group: 'Sample Identification' }),
+    c.text<KlebsiellaCaseRow>('genbank_accession', 'GenBank Accession', { showByDefault: false, group: 'Sample Identification' }),
+    c.text<KlebsiellaCaseRow>('gisaid_accession', 'GISAID Accession', { showByDefault: false, group: 'Sample Identification' }),
+    c.text<KlebsiellaCaseRow>('bioproject_accession', 'BioProject Accession', { showByDefault: false, group: 'Sample Identification' }),
 
-    // Sample Collection Details
-    c.date<KlebsiellaCaseRow>('sample_receive_date', 'Sample Received', { showByDefault: false, group: 'Collection Details' }),
-    c.text<KlebsiellaCaseRow>('specimen_source_material_category', 'Source Material', { showByDefault: false, group: 'Collection Details' }),
-    c.text<KlebsiellaCaseRow>('specimen_source_context', 'Source Context', { showByDefault: false, group: 'Collection Details' }),
-    c.text<KlebsiellaCaseRow>('biospecimen', 'Biospecimen', { showByDefault: false, group: 'Collection Details' }),
-    c.text<KlebsiellaCaseRow>('other_biospecimen', 'Other Biospecimen', { showByDefault: false, group: 'Collection Details' }),
+    // Sample Collection
+    c.text<KlebsiellaCaseRow>('collected_by', 'Collected By', { showByDefault: false, group: 'Collection Details' }),
+    c.text<KlebsiellaCaseRow>('collector_sample_id', 'Collector Sample ID', { showByDefault: false, group: 'Collection Details' }),
+    c.text<KlebsiellaCaseRow>('sample_storage_conditions', 'Storage Conditions', { showByDefault: false, group: 'Collection Details' }),
 
-    // Geographic Information (additional to common)
-    c.text<KlebsiellaCaseRow>('geo_loc_name_city', 'City', { showByDefault: false, group: 'Geographic Information' }),
-    c.number<KlebsiellaCaseRow>('geo_loc_latitude', 'Latitude', { showByDefault: false, group: 'Geographic Information' }),
-    c.number<KlebsiellaCaseRow>('geo_loc_longitude', 'Longitude', { showByDefault: false, group: 'Geographic Information' }),
+    // Strain and Isolation
+    c.text<KlebsiellaCaseRow>('strain', 'Strain', { showByDefault: false, group: 'Pathogen Information' }),
+    c.text<KlebsiellaCaseRow>('isolate', 'Isolate', { showByDefault: false, group: 'Pathogen Information' }),
+    c.text<KlebsiellaCaseRow>('collected_by_laboratory_typing', 'Lab Typing', { showByDefault: false, group: 'Pathogen Information' }),
 
-    // Host Information
-    c.text<KlebsiellaCaseRow>('host_scientific_name', 'Scientific Name', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('other_host_scientific_name', 'Other Scientific Name', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('host_age_bin', 'Age Bin', { showByDefault: false, group: 'Host Information' }),
-    c.number<KlebsiellaCaseRow>('host_age', 'Host Age', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('host_age_unit', 'Age Unit', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('subject_sex', 'Subject Sex', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('infection_acquisition', 'Infection Acquisition', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('finding_by_cause', 'Cause Finding', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('host_disease', 'Disease', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('other_host_disease', 'Other Disease', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('host_disease_outcome', 'Disease Outcome', { showByDefault: false, group: 'Host Information' }),
-    c.text<KlebsiellaCaseRow>('host_health_state', 'Health State', { showByDefault: false, group: 'Host Information' }),
+    // Subject Information
+    c.text<KlebsiellaCaseRow>('subject_exposure', 'Subject Exposure', { showByDefault: false, group: 'Subject Information' }),
+    c.text<KlebsiellaCaseRow>('subject_sex', 'Sex', { showByDefault: false, group: 'Subject Information' }),
+    c.number<KlebsiellaCaseRow>('subject_age', 'Age', { showByDefault: false, group: 'Subject Information' }),
+    c.text<KlebsiellaCaseRow>('signs_and_symptoms', 'Symptoms', { showByDefault: false, group: 'Subject Information' }),
 
-    // Bioinformatics & QC
-    c.text<KlebsiellaCaseRow>('assembly_method', 'Assembly Method', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.text<KlebsiellaCaseRow>('sequence_assembly_software_name', 'Assembly Software', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.text<KlebsiellaCaseRow>('sequence_assembly_software_version', 'Software Version', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.number<KlebsiellaCaseRow>('depth_of_coverage', 'Coverage Depth', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.number<KlebsiellaCaseRow>('assembly_genome_size', 'Genome Size', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.number<KlebsiellaCaseRow>('n50', 'N50 Value', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.number<KlebsiellaCaseRow>('number_of_contigs', 'Contig Count', { showByDefault: false, group: 'Sequencing Quality' }),
-    c.number<KlebsiellaCaseRow>('percent_gc', 'GC Content', { showByDefault: false, group: 'Sequencing Quality' }),
+    // Specimen Source
+    c.text<KlebsiellaCaseRow>('anatomical_material', 'Anatomical Material', { showByDefault: false, group: 'Specimen Source' }),
+    c.text<KlebsiellaCaseRow>('anatomical_part', 'Anatomical Part', { showByDefault: false, group: 'Specimen Source' }),
+    c.text<KlebsiellaCaseRow>('body_product', 'Body Product', { showByDefault: false, group: 'Specimen Source' }),
+    c.text<KlebsiellaCaseRow>('environmental_material', 'Environmental Material', { showByDefault: false, group: 'Specimen Source' }),
+    c.text<KlebsiellaCaseRow>('environmental_site', 'Environmental Site', { showByDefault: false, group: 'Specimen Source' }),
+    c.text<KlebsiellaCaseRow>('collection_device', 'Collection Device', { showByDefault: false, group: 'Specimen Source' }),
+    c.text<KlebsiellaCaseRow>('collection_method', 'Collection Method', { showByDefault: false, group: 'Specimen Source' }),
 
-    // Molecular Typing
-    c.text<KlebsiellaCaseRow>('k_type', 'Capsule Type', { showByDefault: false, group: 'Molecular Typing' }),
-    c.text<KlebsiellaCaseRow>('o_type', 'O Antigen', { showByDefault: false, group: 'Molecular Typing' }),
-    c.text<KlebsiellaCaseRow>('wzi', 'wzi Allele', { showByDefault: false, group: 'Molecular Typing' }),
-    c.text<KlebsiellaCaseRow>('sequence_typing_method', 'Typing Method', { showByDefault: false, group: 'Molecular Typing' }),
-    c.text<KlebsiellaCaseRow>('sequence_type', 'Sequence Type', { showByDefault: false, group: 'Molecular Typing' }),
+    // Sample Processing
+    c.text<KlebsiellaCaseRow>('specimen_processing', 'Specimen Processing', { showByDefault: false, group: 'Processing Information' }),
+    c.text<KlebsiellaCaseRow>('lab_host', 'Lab Host', { showByDefault: false, group: 'Processing Information' }),
+    c.text<KlebsiellaCaseRow>('passage_number', 'Passage Number', { showByDefault: false, group: 'Processing Information' }),
+    c.text<KlebsiellaCaseRow>('passage_method', 'Passage Method', { showByDefault: false, group: 'Processing Information' }),
+    c.text<KlebsiellaCaseRow>('biomaterial_extracted', 'Biomaterial Extracted', { showByDefault: false, group: 'Processing Information' }),
 
-    // AMR Results (18 total)
-    c.text<KlebsiellaCaseRow>('amikacin_resistance_phenotype', 'Amikacin', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('gentamycin_resistance_phenotype', 'Gentamicin', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('tobramycin_resistance_phenotype', 'Tobramycin', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ampicillin_sulbactam_resistance_phenotype', 'Ampicillin/Sulbactam', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('aztreonam_resistance_phenotype', 'Aztreonam', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ceftazidime_resistance_phenotype', 'Ceftazidime', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ceftriaxone_resistance_phenotype', 'Ceftriaxone', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('cefepime_resistance_phenotype', 'Cefepime', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ceftazidime_avibactam_resistance_phenotype', 'Ceftazidime/Avibactam', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ceftolozane_tazobactam_resistance_phenotype', 'Ceftolozane/Tazobactam', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ertapenem_resistance_phenotype', 'Ertapenem', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('imipenem_resistance_phenotype', 'Imipenem', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('meropenem_resistance_phenotype', 'Meropenem', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('ciprofloxacin_resistance_phenotype', 'Ciprofloxacin', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('levofloxacin_resistance_phenotype', 'Levofloxacin', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('piperacillin_tazobactam_resistance_phenotype', 'Piperacillin/Tazobactam', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('trimethoprim_sulfamethoxazole_resistance_phenotype', 'Trimethoprim/Sulfamethoxazole', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('tetracycline_resistance_phenotype', 'Tetracycline', { showByDefault: false, group: 'Antimicrobial Resistance' }),
-    c.text<KlebsiellaCaseRow>('tigecycline_resistance_phenotype', 'Tigecycline', { showByDefault: false, group: 'Antimicrobial Resistance' }),
+    // Strain Details
+    c.text<KlebsiellaCaseRow>('serovar', 'Serovar', { showByDefault: false, group: 'Pathogen Information' }),
+    c.text<KlebsiellaCaseRow>('serotype', 'Serotype', { showByDefault: false, group: 'Pathogen Information' }),
 
-    // Genomic Features
-    c.text<KlebsiellaCaseRow>('resistance_genes', 'Resistance Genes', { showByDefault: false, group: 'Genomic Features' }),
-    c.text<KlebsiellaCaseRow>('other_resistance_gene', 'Other Resistance Gene', { showByDefault: false, group: 'Genomic Features' }),
-    c.text<KlebsiellaCaseRow>('virulence_factor_gene', 'Virulence Genes', { showByDefault: false, group: 'Genomic Features' }),
-    c.text<KlebsiellaCaseRow>('other_virulence_factor_gene', 'Other Virulence Gene', { showByDefault: false, group: 'Genomic Features' }),
-    c.text<KlebsiellaCaseRow>('antimicrobial_resistant_plasmid_type', 'Resistant Plasmid', { showByDefault: false, group: 'Genomic Features' }),
-    c.text<KlebsiellaCaseRow>('other_antimicrobial_resistant_plasmid_type', 'Other Resistant Plasmid', { showByDefault: false, group: 'Genomic Features' }),
+    // Antimicrobial Resistance
+    c.text<KlebsiellaCaseRow>('antimicrobial_resistance_phenotype', 'Resistance Phenotype', { showByDefault: false, group: 'Antimicrobial Resistance' }),
+    c.text<KlebsiellaCaseRow>('antimicrobial_agent', 'Antimicrobial Agent', { showByDefault: false, group: 'Antimicrobial Resistance' }),
+    c.text<KlebsiellaCaseRow>('resistance_mechanism', 'Resistance Mechanism', { showByDefault: false, group: 'Antimicrobial Resistance' }),
+    c.text<KlebsiellaCaseRow>('antimicrobial_phenotype', 'Antimicrobial Phenotype', { showByDefault: false, group: 'Antimicrobial Resistance' }),
+
+    // Sequencing
+    c.text<KlebsiellaCaseRow>('library_id', 'Library ID', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('amplicon_pcr_primer_scheme', 'PCR Primer Scheme', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('amplicon_size', 'Amplicon Size', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('library_preparation_kit', 'Library Prep Kit', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('flow_cell_barcode', 'Flow Cell Barcode', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('sequencing_protocol_name', 'Sequencing Protocol', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<KlebsiellaCaseRow>('sequencing_kit_number', 'Sequencing Kit', { showByDefault: false, group: 'Sequencing Information' }),
+
+    // Data Processing
+    c.text<KlebsiellaCaseRow>('dehosting_method', 'Dehosting Method', { showByDefault: false, group: 'Sequencing Quality' }),
+    c.text<KlebsiellaCaseRow>('bioinformatics_protocol', 'Bioinformatics Protocol', { showByDefault: false, group: 'Sequencing Quality' }),
+    c.text<KlebsiellaCaseRow>('gene_name_1', 'Gene Name', { showByDefault: false, group: 'Sequencing Quality' }),
+    c.text<KlebsiellaCaseRow>('diagnostic_pcr_ct_value_1', 'PCR Ct Value', { showByDefault: false, group: 'Sequencing Quality' }),
+
+    // Additional Information
+    c.text<KlebsiellaCaseRow>('authors', 'Authors', { showByDefault: false, group: 'Sample Identification' }),
+    c.text<KlebsiellaCaseRow>('purpose_of_surveillance', 'Surveillance Purpose', { showByDefault: false, group: 'Collection Details' }),
   ]
 }
 
 export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): FilterSpec<T, any>[] {
   return [
-    // Sample Collection (filterable fields from spec)
+    {
+      id: 'organism',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).organism,
+      gateByColumnVisibility: false,
+    },
+    {
+      id: 'sequenced_by',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).sequenced_by,
+      gateByColumnVisibility: true,
+    },
     {
       id: 'specimen_source_material_category',
       type: 'multiSelect' as const,
@@ -178,13 +193,59 @@ export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): Fil
       getValue: (r: T) => (r as any).biospecimen,
       gateByColumnVisibility: true,
     },
-
-    // Host Information (filterable fields from spec)
+    
+    // Sample Collection
     {
-      id: 'host_age_bin',
+      id: 'collected_by',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).host_age_bin,
+      getValue: (r: T) => (r as any).collected_by,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sample_storage_conditions',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).sample_storage_conditions,
+      gateByColumnVisibility: true,
+    },
+
+    // Pathogen Information
+    {
+      id: 'strain',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).strain,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'isolate',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).isolate,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'serovar',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).serovar,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'serotype',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).serotype,
+      gateByColumnVisibility: true,
+    },
+
+    // Subject Information
+    {
+      id: 'subject_exposure',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).subject_exposure,
       gateByColumnVisibility: true,
     },
     {
@@ -194,176 +255,283 @@ export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): Fil
       getValue: (r: T) => (r as any).subject_sex,
       gateByColumnVisibility: true,
     },
-
-    // Molecular Typing
     {
-      id: 'k_type',
+      id: 'signs_and_symptoms',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).k_type,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'o_type',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).o_type,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'amikacin_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).amikacin_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'gentamycin_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).gentamycin_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'tobramycin_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).tobramycin_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ampicillin_sulbactam_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ampicillin_sulbactam_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'aztreonam_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).aztreonam_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ceftazidime_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ceftazidime_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ceftriaxone_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ceftriaxone_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'cefepime_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).cefepime_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ceftazidime_avibactam_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ceftazidime_avibactam_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ceftolozane_tazobactam_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ceftolozane_tazobactam_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ertapenem_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ertapenem_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'imipenem_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).imipenem_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'meropenem_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).meropenem_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'ciprofloxacin_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).ciprofloxacin_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'levofloxacin_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).levofloxacin_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'piperacillin_tazobactam_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).piperacillin_tazobactam_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'trimethoprim_sulfamethoxazole_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).trimethoprim_sulfamethoxazole_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'tetracycline_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).tetracycline_resistance_phenotype,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'tigecycline_resistance_phenotype',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).tigecycline_resistance_phenotype,
+      getValue: (r: T) => (r as any).signs_and_symptoms,
       gateByColumnVisibility: true,
     },
 
-    // Genomic Features
+    // Specimen Source
     {
-      id: 'resistance_genes',
+      id: 'anatomical_material',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).resistance_genes,
+      getValue: (r: T) => (r as any).anatomical_material,
       gateByColumnVisibility: true,
     },
     {
-      id: 'virulence_factor_gene',
+      id: 'anatomical_part',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).virulence_factor_gene,
+      getValue: (r: T) => (r as any).anatomical_part,
       gateByColumnVisibility: true,
     },
     {
-      id: 'antimicrobial_resistant_plasmid_type',
+      id: 'body_product',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).antimicrobial_resistant_plasmid_type,
+      getValue: (r: T) => (r as any).body_product,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'environmental_material',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).environmental_material,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'environmental_site',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).environmental_site,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'collection_device',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).collection_device,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'collection_method',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).collection_method,
+      gateByColumnVisibility: true,
+    },
+
+    // Processing Information
+    {
+      id: 'specimen_processing',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).specimen_processing,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'lab_host',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).lab_host,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'biomaterial_extracted',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).biomaterial_extracted,
+      gateByColumnVisibility: true,
+    },
+
+    // Antimicrobial Resistance
+    {
+      id: 'antimicrobial_resistance_phenotype',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).antimicrobial_resistance_phenotype,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'antimicrobial_agent',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).antimicrobial_agent,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'resistance_mechanism',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).resistance_mechanism,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'antimicrobial_phenotype',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).antimicrobial_phenotype,
+      gateByColumnVisibility: true,
+    },
+
+    // Sequencing Information
+    {
+      id: 'library_preparation_kit',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).library_preparation_kit,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sequencing_protocol_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).sequencing_protocol_name,
+      gateByColumnVisibility: true,
+    },
+
+    // Data Processing
+    {
+      id: 'dehosting_method',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).dehosting_method,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'bioinformatics_protocol',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).bioinformatics_protocol,
+      gateByColumnVisibility: true,
+    },
+
+    // Database Identifiers
+    {
+      id: 'sra_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).sra_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'genbank_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).genbank_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'gisaid_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).gisaid_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'bioproject_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).bioproject_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'collector_sample_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).collector_sample_id,
+      gateByColumnVisibility: true,
+    },
+
+    // Missing Laboratory and Processing Filters
+    {
+      id: 'collected_by_laboratory_typing',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).collected_by_laboratory_typing,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'subject_age',
+      type: 'numberRange' as const,
+      defaultValue: [0, 120] as [number, number],
+      getValue: (r: T) => (r as any).subject_age,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'passage_number',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).passage_number,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'passage_method',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).passage_method,
+      gateByColumnVisibility: true,
+    },
+
+    // Missing Sequencing Filters
+    {
+      id: 'library_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).library_id,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'amplicon_pcr_primer_scheme',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).amplicon_pcr_primer_scheme,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'amplicon_size',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).amplicon_size,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'flow_cell_barcode',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).flow_cell_barcode,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sequencing_kit_number',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).sequencing_kit_number,
+      gateByColumnVisibility: true,
+    },
+
+    // Missing QC and Analysis Filters
+    {
+      id: 'gene_name_1',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).gene_name_1,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'diagnostic_pcr_ct_value_1',
+      type: 'numberRange' as const,
+      defaultValue: [0, 40] as [number, number],
+      getValue: (r: T) => (r as any).diagnostic_pcr_ct_value_1,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'authors',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).authors,
+      gateByColumnVisibility: true,
+    },
+
+    // Additional
+    {
+      id: 'purpose_of_surveillance',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).purpose_of_surveillance,
       gateByColumnVisibility: true,
     },
   ]

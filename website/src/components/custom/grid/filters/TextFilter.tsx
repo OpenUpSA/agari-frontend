@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Hash } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 
 export function TextFilter({
@@ -16,11 +17,9 @@ export function TextFilter({
 }) {
   return (
     <div className="relative">
-      {prefixIcon && (
-        <div className="absolute left-3 top-1/2 -translate-y-1/2">
-          {prefixIcon}
-        </div>
-      )}
+      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+        <Hash className="h-4 w-4" />
+      </div>
       <Input
         placeholder={placeholder ?? `Filter ${label.toLowerCase()
         .replace('isolate id', 'isolate ID')
@@ -28,7 +27,7 @@ export function TextFilter({
         .replace('sample id', 'sample IDs')}...`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`h-9 w-40 lg:w-48 ${prefixIcon ? 'pl-9' : ''}`}
+        className="h-9 w-40 lg:w-48 border-gray-400 dark:border-gray-700 pl-9"
       />
     </div>
   )

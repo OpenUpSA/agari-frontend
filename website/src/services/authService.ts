@@ -49,7 +49,6 @@ class AuthService {
     try {
       localStorage.setItem(key, value);
     } catch (error) {
-      console.warn('Failed to save to localStorage:', error);
     }
   }
 
@@ -58,7 +57,6 @@ class AuthService {
     try {
       localStorage.removeItem(key);
     } catch (error) {
-      console.warn('Failed to remove from localStorage:', error);
     }
   }
 
@@ -243,12 +241,10 @@ class AuthService {
       
       if (!response.ok) {
         const errorText = await response.text().catch(() => 'Unknown error');
-        console.error('Accept terms response:', response.status, errorText);
         throw new Error(`Failed to save terms acceptance: ${response.status} - ${errorText}`);
       }
       
     } catch (error) {
-      console.error('Accept terms error:', error);
       throw error;
     }
   }
@@ -430,7 +426,6 @@ class AuthService {
         });
         
       } catch (error) {
-        console.warn('Keycloak logout failed, clearing local tokens anyway:', error);
       }
     }
     
@@ -518,11 +513,27 @@ class AuthService {
       try {
         const header = JSON.parse(atob(token.split('.')[0]));
       } catch (e) {
-        console.error('Invalid JWT header:', e);
       }
     } else {
+    }
+  }
+
+  async handleExpiredSession(): Promise<boolean> {
+    const refreshToken = this.safeGetItem(this.refreshTokenKey);
+    if (!refreshToken) {
+      this.clearToken();
+      return false;
+    }
+
+    try {
+      await this.refreshAccessToken();
+      return true;
+    } catch (error) {
+      this.clearToken();
+      return false;
     }
   }
 }
 
 export const authService = new AuthService();
+

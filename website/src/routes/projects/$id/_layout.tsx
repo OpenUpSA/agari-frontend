@@ -21,3 +21,7 @@ function ProjectLayout() {
     </div>
   )
 }
+
+export const Route = createFileRoute('/projects/$id/_layout')({
+  component: ProjectLayout,
+})

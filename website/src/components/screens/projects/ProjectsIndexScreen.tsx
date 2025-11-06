@@ -182,7 +182,7 @@ const getAssignedProjectIds = (
     });
   }
   
-  if (userInfo?.user_id) {
+  if (userInfo?.user_id && allProjects && Array.isArray(allProjects)) {
     allProjects.forEach(project => {
       if (project.owner === userInfo.user_id) {
         projectIds.add(project.id);
@@ -310,13 +310,20 @@ export function ProjectsIndexScreen() {
     refetchOnWindowFocus: false,
   })
 
-  const { data: projectsData, isLoading: projectsLoading } = useQuery({
+  const { data: projectsData, isLoading: projectsLoading, error: projectsError } = useQuery({
     queryKey: ['projects', 'all'],
     queryFn: () => fetchProjects({ limit: 100 }),
     staleTime: 3 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
     enabled: !!userAndOrgData,
+    retry: (failureCount, error) => {
+      if (error?.message?.includes('No authentication token available') && failureCount < 3) {
+        return true;
+      }
+      return failureCount < 2;
+    },
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 3000),
   })
 
   const { data: pathogensData } = useQuery({

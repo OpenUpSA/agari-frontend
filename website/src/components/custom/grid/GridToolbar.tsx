@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { Hash, X, SlidersHorizontal } from 'lucide-react'
 import type { ColumnDef } from '../grid/useDataGrid'
-import type { FilterRegistry, FilterEntry, FilterSpec, DateRange as RegistryDateRange } from './filters/registry'
+import type { FilterRegistry, FilterEntry, FilterSpec, FilterType, DateRange as RegistryDateRange } from './filters/registry'
 import { TextFilter } from './filters/TextFilter'
 import { DateRangeFilter, type DateRange as FilterDateRange } from './filters/DateRangeFilter'
 import { NumberRangeFilter } from './filters/NumberRangeFilter'
@@ -43,17 +43,46 @@ export function GridToolbar<T>({
   }, [registry.signature])
 
   const visibleEntries = React.useMemo(() => {
-    return registry.entries.filter((e) => {
+    if (!registry || !registry.entries || !Array.isArray(registry.entries)) {
+      return []
+    }
+
+    const filtered = registry.entries.filter((e) => {
+      if (!e || !e.spec) return false
+      
       const { spec } = e
       const gateByColumnVisibility = spec.gateByColumnVisibility ?? true
 
       if (!gateByColumnVisibility) return true
       
-      if (!columnVisibility) return false
-      const isColumnVisible = columnVisibility[spec.id] === true
-      return isColumnVisible
+      const column = columns?.find(col => col.id === spec.id)
+      const isMandatory = column?.showByDefault === true
+      const isCurrentlyVisible = Boolean(columnVisibility?.[spec.id])
+      
+      return isMandatory || isCurrentlyVisible || (!column && isCurrentlyVisible)
     })
-  }, [registry.entries, columnVisibility])
+
+    return filtered.sort((a, b) => {
+      if (!a || !a.spec || !b || !b.spec) return 0
+      
+      const isAlwaysVisibleA = a.spec.gateByColumnVisibility === false
+      const isAlwaysVisibleB = b.spec.gateByColumnVisibility === false
+      
+      if (isAlwaysVisibleA && !isAlwaysVisibleB) return -1
+      if (!isAlwaysVisibleA && isAlwaysVisibleB) return 1
+      const indexA = columns?.findIndex(col => col.id === a.spec.id) ?? -1
+      const indexB = columns?.findIndex(col => col.id === b.spec.id) ?? -1
+      
+      if (indexA !== -1 && indexB !== -1) {
+        return indexA - indexB
+      }
+      
+      if (indexA !== -1 && indexB === -1) return -1
+      if (indexA === -1 && indexB !== -1) return 1
+      
+      return a.spec.id.localeCompare(b.spec.id)
+    })
+  }, [registry.entries, columnVisibility, columns])
 
   const anyActive = registry.isFiltered()
 
@@ -132,6 +161,7 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
           label={label}
           value={value as FilterDateRange | undefined}
           onChange={(v) => setValue(v)}
+          prefixIcon={icon}
         />
       )
 
@@ -195,6 +225,7 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
           options={opts}
           value={value as Set<string>}
           onChange={(v) => setValue(v)}
+          prefixIcon={icon}
         />
       )
     }
@@ -207,6 +238,7 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
           options={opts}
           value={value as Set<string>}
           onChange={(v) => setValue(v)}
+          prefixIcon={icon}
         />
       )
     }
@@ -222,4 +254,30 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
 function toTitleCase(s: string) {
   const withSpaces = s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')
   return withSpaces.charAt(0).toUpperCase() + withSpaces.slice(1)
+}
+
+function getFilterTypeForColumn<T>(column: ColumnDef<T>): FilterType {
+  // Determine filter type based on column type or ID patterns
+  if (column.id.includes('date')) return 'dateRange'
+  if (column.id.includes('altitude') || column.id.includes('depth') || column.id.includes('coverage')) return 'numberRange'
+  return 'text' // default fallback
+}
+
+function getDefaultValueForColumnType(filterType: FilterType): any {
+  switch (filterType) {
+    case 'text':
+      return ''
+    case 'dateRange':
+      return { from: undefined, to: undefined }
+    case 'numberRange':
+      return [0, 0] as [number, number]
+    case 'multiSelect':
+      return new Set<string>()
+    case 'arrayAny':
+      return new Set<string>()
+    case 'geoRange':
+      return [0, 0] as [number, number]
+    default:
+      return ''
+  }
 }

@@ -20,12 +20,14 @@ export function ArrayAnyFilter({
   value,
   onChange,
   placeholder,
+  prefixIcon,
 }: {
   label: string
   options: readonly string[]
   value: Set<string>
   onChange: (v: Set<string>) => void
   placeholder?: string
+  prefixIcon?: React.ReactNode
 }) {
   const [search, setSearch] = React.useState('')
   const selectedCount = value.size
@@ -53,7 +55,8 @@ export function ArrayAnyFilter({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="justify-start text-left font-normal">
+        <Button variant="outline" size="sm" className="justify-start text-left font-medium max-w-[140px]">
+          {prefixIcon && <span className="mr-2">{prefixIcon}</span>}
           <span className="truncate pr-2">{displayLabel}</span>
           <ChevronDown className="ml-2 h-4 w-4" />
         </Button>
@@ -100,3 +103,4 @@ export function ArrayAnyFilter({
     </DropdownMenu>
   )
 }
+

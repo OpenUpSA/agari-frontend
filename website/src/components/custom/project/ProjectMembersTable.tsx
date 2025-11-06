@@ -5,6 +5,7 @@ import { Plus, MoreHorizontal, Pencil } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
 import { folioApi } from '@/utils/apiClient';
 import { projectService } from '@/services/projectService';
+import { organisationService } from '@/services/organisationService';
 import { toast } from 'sonner';
 
 export type ProjectMember = {
@@ -12,12 +13,14 @@ export type ProjectMember = {
   name: string;
   email: string;
   role: 'Owner' | 'Organisation Admin' | 'Admin' | 'Contributor' | 'Viewer';
+  organizationRole?: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer';
   status?: 'Active' | 'Pending' | 'Inactive';
 }
 
 interface MembersTableProps {
   members: ProjectMember[];
   projectId: string;
+  organisationId?: string;
   onInviteMembers: () => void;
   onManageRole?: (memberId: string) => void;
   onDisableUser?: (memberId: string) => void;
@@ -49,6 +52,7 @@ const getStatusDescription = (status: string): string => {
 export const ProjectMembersTable: React.FC<MembersTableProps> = ({ 
   members, 
   projectId,
+  organisationId,
   onInviteMembers,
   onManageRole = () => {},
   onDisableUser = () => {},
@@ -64,6 +68,7 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
   const [userProjectRoles, setUserProjectRoles] = useState<Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}>>([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
   const [userSpecificProjects, setUserSpecificProjects] = useState<Array<{id: string; title: string}>>([]);
+  const [organizationMembers, setOrganizationMembers] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     const fetchProjects = async () => {
@@ -90,46 +95,80 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
     fetchProjects();
   }, []);
 
+  useEffect(() => {
+    const fetchOrganizationMembers = async () => {
+      if (!organisationId) return;
+      
+      try {
+        const orgMembers = await organisationService.listOrganisationMembers(organisationId);
+        const roleMap = new Map<string, string>();
+        
+        orgMembers.forEach(member => {
+          if (member.role) {
+            roleMap.set(member.user_id, member.role);
+          }
+        });
+        
+        setOrganizationMembers(roleMap);
+      } catch (error) {
+      }
+    };
+
+    fetchOrganizationMembers();
+  }, [organisationId]);
+
   const handleManageRole = async (member: ProjectMember) => {
     setLoadingRoles(true);
-    setManageRoleDialog({ open: true, member });
-    
     setUserSpecificProjects([]);
+    setUserProjectRoles([]);
     
     try {
-      const userResponse = await folioApi.getUser(member.id);
-      
-      if (!userResponse.ok) {
-        throw new Error('Failed to fetch user details');
+      // COMPLETELY BYPASS any cached or wrong data by forcing fresh data from org endpoint
+      if (!organisationId) {
+        throw new Error('No organization ID available');
       }
       
-      const userData = await userResponse.json();
+      const orgResponse = await folioApi.listOrganisationMembers(organisationId);
+      if (!orgResponse.ok) {
+        throw new Error('Failed to fetch organization members');
+      }
       
-      const attributes = userData.attributes || {};
+      const orgData = await orgResponse.json();
+      const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
       
+      // Find THIS EXACT user by BOTH ID and EMAIL
+      const targetUser = orgMembers.find((m: any) => 
+        m.user_id === member.id && m.email === member.email
+      );
+      
+      if (!targetUser) {
+        throw new Error(`User ${member.email} not found in organization`);
+      }
+      
+      // ONLY process THIS user's attributes - ignore everything else
+      const userAttributes = targetUser.attributes || {};
       const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
       
-      if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
-        console.log('Found project-admin:', attributes['project-admin']);
-        attributes['project-admin'].forEach((projectId: string) => {
+      // Extract project roles ONLY for this specific user
+      if (userAttributes['project-admin'] && Array.isArray(userAttributes['project-admin'])) {
+        userAttributes['project-admin'].forEach((projectId: string) => {
           userRoles.push({ projectId, role: 'Admin', active: true });
         });
       }
 
-      if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
-        console.log('Found project-contributor:', attributes['project-contributor']);
-        attributes['project-contributor'].forEach((projectId: string) => {
+      if (userAttributes['project-contributor'] && Array.isArray(userAttributes['project-contributor'])) {
+        userAttributes['project-contributor'].forEach((projectId: string) => {
           userRoles.push({ projectId, role: 'Contributor', active: true });
         });
       }
       
-      if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
-        console.log('Found project-viewer:', attributes['project-viewer']);
-        attributes['project-viewer'].forEach((projectId: string) => {
+      if (userAttributes['project-viewer'] && Array.isArray(userAttributes['project-viewer'])) {
+        userAttributes['project-viewer'].forEach((projectId: string) => {
           userRoles.push({ projectId, role: 'Viewer', active: true });
         });
       }
       
+      // Get project details for missing projects
       const availableProjectIds = new Set(availableProjects.map(p => p.id));
       const missingProjectIds = userRoles
         .map(ur => ur.projectId)
@@ -155,13 +194,11 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
         );
         
         const newProjects = fetchedProjects.filter((p): p is {id: string; title: string} => p !== null);
-        
-        if (newProjects.length > 0) {
-          setUserSpecificProjects(newProjects);
-        }
+        setUserSpecificProjects(newProjects);
       }
       
       setUserProjectRoles(userRoles);
+      setManageRoleDialog({ open: true, member });
       
     } catch (error) {
       console.error('Failed to fetch user project roles:', error);
@@ -322,7 +359,19 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
                           {member.role}
                         </div>
                         <div className="text-sm text-gray-500 dark:text-gray-400">
-                          All projects
+                          {(() => {
+                            const orgRole = organizationMembers.get(member.id);
+                            if (orgRole) {
+                              const orgRoleDisplay = {
+                                'org-owner': 'Organisation Owner',
+                                'org-admin': 'Organisation Admin', 
+                                'org-contributor': 'Organisation Contributor',
+                                'org-viewer': 'Organisation Viewer'
+                              }[orgRole] || orgRole;
+                              return orgRoleDisplay;
+                            }
+                            return 'Project specific';
+                          })()}
                         </div>
                       </div>
                     </div>

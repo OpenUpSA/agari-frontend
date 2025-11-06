@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import * as React from 'react';
 import { FileText, Users, History, Shield } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { ProjectInviteMembersDialog } from '@/components/custom/project/ProjectInviteMembersDialog';
@@ -56,7 +56,7 @@ const settingsNav = [
   { id: 'log', title: 'Activity Log', icon: History },
 ];
 
-export function ProjectSettingsPanel({
+export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
   project,
   members = [],
   activityLog = [],
@@ -67,40 +67,35 @@ export function ProjectSettingsPanel({
 }: ProjectSettingsPanelProps) {
   
   const navigate = useNavigate();
-  const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
-  const [logSearchTerm, setLogSearchTerm] = useState('');
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [currentSharingPolicy, setCurrentSharingPolicy] = useState<SharingPolicy | undefined>(
-    project?.privacy ?? undefined
-  );
-  const [localMembers, setLocalMembers] = useState<ProjectMember[]>([]);
+  const [isInviteDialogOpen, setIsInviteDialogOpen] = React.useState(false);
+  const [logSearchTerm, setLogSearchTerm] = React.useState('');
+  const [refreshTrigger, setRefreshTrigger] = React.useState(0);
 
-  useEffect(() => {
-    if (project?.privacy) {
-      setCurrentSharingPolicy(project.privacy);
+  const currentSharingPolicy = React.useMemo(() => project?.privacy, [project?.privacy]);
+
+  const [localMembers, setLocalMembers] = React.useState(members);
+  
+  React.useEffect(() => {
+    if (!project?.id) {
+      setLocalMembers(members);
+      return;
     }
-  }, [project?.privacy]);
-
-  useEffect(() => {
-    const pendingKey = `pending-invitations-${project?.id || 'unknown'}`;
-    const pendingInvitations = localStorage.getItem(pendingKey);
-    const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
-    
-    const newLocalMembers = [...members, ...pending];
-    setLocalMembers(prevMembers => {
-      if (prevMembers.length !== newLocalMembers.length) {
-        return newLocalMembers;
-      }
-
-      const hasChanged = newLocalMembers.some((member, index) => 
-        !prevMembers[index] || prevMembers[index].id !== member.id
-      );
-      
-      return hasChanged ? newLocalMembers : prevMembers;
-    });
+    const timeoutId = setTimeout(() => {
+      try {
+      const pendingKey = `pending-invitations-${project.id}`;
+      const pendingInvitations = localStorage.getItem(pendingKey);
+      const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
+      setLocalMembers([...members, ...pending]);
+    } catch (error) {
+      console.warn('Failed to load pending invitations:', error);
+      setLocalMembers(members);
+    }
+  }, 0);
+  
+  return () => clearTimeout(timeoutId);
   }, [members, project?.id]);
 
-  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
+  const handleNavClick = React.useCallback((e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
     const element = document.getElementById(targetId);
     if (element) {
@@ -109,25 +104,24 @@ export function ProjectSettingsPanel({
         block: 'start'
       });
     }
-  };
+  }, []);
 
-  const handleMembersInvited = (invitedData: { emails: string[]; role: string }) => {
+  const handleMembersInvited = React.useCallback((invitedData: { emails: string[]; role: string }) => {
     setTimeout(() => {
       setRefreshTrigger(prev => prev + 1);
     }, 3000);
     onMembersInvited?.();
-  };
+  }, [onMembersInvited]);
 
-  const handleSharingPolicyChange = (policy: SharingPolicy) => {
-    setCurrentSharingPolicy(policy);
-    onSavePolicy?.(policy);
-  };
-
-  const handleDownloadLog = () => {
+  const handleDownloadLog = React.useCallback(() => {
     console.log('Download log must be wired up here');
-  };
+  }, []);
 
-  const handleDeleteProject = async () => {
+  const handleSharingPolicyChange = React.useCallback((policy: SharingPolicy) => {
+    onSavePolicy?.(policy);
+  }, [onSavePolicy]);
+
+  const handleDeleteProject = React.useCallback(async () => {
     if (!project?.id) {
       console.error('No project ID available for deletion');
       return;
@@ -179,7 +173,7 @@ export function ProjectSettingsPanel({
         }
       }
     }
-  };
+  }, [project, navigate]);
 
   return (
     <>
@@ -252,4 +246,4 @@ export function ProjectSettingsPanel({
       />
     </>
   );
-}
+});

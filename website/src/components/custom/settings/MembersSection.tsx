@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Plus, ArrowRight } from 'lucide-react';
+import { Plus, ArrowRight, Eye } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
+import { toast } from 'sonner';
+import { DeleteOrgMemberDialog } from './DeleteOrgMemberDialog';
+import type { OrganisationMember } from '@/services/organisationService';
 
 export type OrgMember = {
   id: string;
@@ -16,17 +19,28 @@ interface MembersSectionProps {
   saving: boolean;
   onInviteMembers: () => void;
   onManageMember?: (member: OrgMember) => void;
+  onDeleteMember?: (member: OrgMember) => void;
+  organisationId?: string;
 }
+
+const isOwnerRole = (role: string) => {
+  return role === 'Owner' || role === 'agari-org-owner';
+};
 
 export function MembersSection({ 
   members, 
   saving, 
   onInviteMembers,
-  onManageMember 
+  onManageMember,
+  onDeleteMember,
+  organisationId
 }: MembersSectionProps) {
   const navigate = useNavigate();
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [memberToDelete, setMemberToDelete] = useState<OrganisationMember | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   React.useEffect(() => {
     const handleClickOutside = () => setOpenDropdown(null);
@@ -56,15 +70,64 @@ export function MembersSection({
 
   const handleManageRole = (member: OrgMember) => {
     setOpenDropdown(null);
+    // Prevent action for org owners
+    if (isOwnerRole(member.role)) {
+      return;
+    }
     onManageMember?.(member);
   };
 
   const handleDisableUser = (member: OrgMember) => {
     setOpenDropdown(null);
+    // Prevent action for org owners
+    if (isOwnerRole(member.role)) {
+      return;
+    }
   };
 
   const handleDeleteUser = (member: OrgMember) => {
     setOpenDropdown(null);
+    // Prevent action for org owners
+    if (isOwnerRole(member.role)) {
+      return;
+    }
+    const orgMember: OrganisationMember = {
+      user_id: member.id,
+      email: member.email,
+      name: member.name,
+      role: member.role
+    };
+    setMemberToDelete(orgMember);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!memberToDelete || !organisationId) return;
+    
+    setDeleting(true);
+    try {
+      if (onDeleteMember) {
+        const orgMember: OrgMember = {
+          id: memberToDelete.user_id,
+          name: memberToDelete.name || '',
+          email: memberToDelete.email,
+          role: memberToDelete.role || '',
+          status: 'Active'
+        };
+        await onDeleteMember(orgMember);
+      }
+      
+      const displayName = memberToDelete.name || memberToDelete.email;
+      toast.success(`${displayName} has been successfully removed from the organization.`);
+      
+      setDeleteDialogOpen(false);
+      setMemberToDelete(null);
+    } catch (error) {
+      console.error('Failed to delete member:', error);
+      toast.error('Failed to delete member. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleGoToProjects = () => {
@@ -117,25 +180,23 @@ export function MembersSection({
             </div>
           </div>
 
-          <div className="rounded-md border border-gray-200 dark:border-gray-800">
+          <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-gray-800">
-                  <th className="text-left p-4 font-medium text-sm text-gray-900 dark:text-gray-100">Name</th>
-                  <th className="text-left p-4 font-medium text-sm text-gray-900 dark:text-gray-100">Role</th>
-                  <th className="text-left p-4 font-medium text-sm text-gray-900 dark:text-gray-100">Status</th>
-                  <th className="w-20"></th>
+                  <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Name</th>
+                  <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Role</th>
+                  <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Status</th>
+                  <th className="h-12 px-4 text-right align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
                 {members.map((member) => (
-                  <tr key={member.id} className="border-b border-gray-100 dark:border-gray-800 last:border-0">
-                    <td className="p-4">
-                      <div className="flex items-center space-x-3">
-                        <div>
-                          <p className="font-medium text-gray-900 dark:text-gray-50">{member.name}</p>
-                          <p className="text-sm text-gray-500 dark:text-gray-400">{member.email}</p>
-                        </div>
+                  <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                    <td className="px-6 py-4">
+                      <div>
+                        <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.name}</div>
+                        <div className="text-sm text-gray-500 dark:text-gray-400">{member.email}</div>
                       </div>
                     </td>
                     <td className="p-4">
@@ -196,11 +257,14 @@ export function MembersSection({
                               )}
                             </div>
                           )}
+                          {member.role === 'Organisation Viewer' && (
+                            <Eye className="h-4 w-4 text-gray-500 dark:text-gray-400" />
+                          )}
                           <div>
-                            <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                            <p className="font-medium text-base text-gray-900 dark:text-gray-100">
                               {member.role}
                             </p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                            <p className="text-sm text-gray-500 dark:text-gray-400">
                               {member.role === 'Mixed' ? '2 projects' : 'All projects'}
                             </p>
                           </div>
@@ -236,19 +300,34 @@ export function MembersSection({
                             <div className="py-1">
                               <button
                                 onClick={() => handleManageRole(member)}
-                                className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                disabled={isOwnerRole(member.role)}
+                                className={`w-full text-left px-4 py-2 text-sm ${
+                                  isOwnerRole(member.role)
+                                    ? 'text-gray-400 dark:text-gray-500'
+                                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                }`}
                               >
                                 Manage role(s)
                               </button>
                               <button
                                 onClick={() => handleDisableUser(member)}
-                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                disabled={isOwnerRole(member.role)}
+                                className={`w-full text-left px-4 py-2 text-sm ${
+                                  isOwnerRole(member.role)
+                                    ? 'text-gray-400 dark:text-gray-500'
+                                    : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                }`}
                               >
                                 Disable user
                               </button>
                               <button
                                 onClick={() => handleDeleteUser(member)}
-                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                disabled={isOwnerRole(member.role)}
+                                className={`w-full text-left px-4 py-2 text-sm ${
+                                  isOwnerRole(member.role)
+                                    ? 'text-gray-400 dark:text-gray-500'
+                                    : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                }`}
                               >
                                 Delete user
                               </button>
@@ -264,6 +343,14 @@ export function MembersSection({
           </div>
         </div>
       </div>
+
+      <DeleteOrgMemberDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        memberToDelete={memberToDelete}
+        onConfirmDelete={handleConfirmDelete}
+        deleting={deleting}
+      />
     </section>
   );
 }

@@ -135,6 +135,22 @@ export function getCholeraSpecificColumns(): ColumnDef<CholeraCaseRow>[] {
 
 export function getCholeraSpecificFilters<T extends CholeraCaseRow>(): FilterSpec<T, any>[] {
   return [
+    // Database Identifiers
+    {
+      id: 'sra_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).sra_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'case_identifier',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).case_identifier,
+      gateByColumnVisibility: true,
+    },
+
     // Sample Collection
     {
       id: 'specimen_source_material_category',
@@ -155,6 +171,20 @@ export function getCholeraSpecificFilters<T extends CholeraCaseRow>(): FilterSpe
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).collection_device,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sample_receive_date',
+      type: 'dateRange' as const,
+      defaultValue: { from: undefined, to: undefined },
+      getValue: (r: T) => (r as any).sample_receive_date,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'nucleic_acid_extraction_method',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).nucleic_acid_extraction_method,
       gateByColumnVisibility: true,
     },
 

@@ -88,7 +88,10 @@ export function DataGrid<T>({
   const pageRows = grid.paginatedRows
   const selectedIds = React.useMemo(() => Object.keys(selection).filter((k) => selection[k]), [selection])
   const selectedOnPageCount = React.useMemo(
-    () => pageRows.reduce((acc, r) => (selection[getRowId(r)] ? acc + 1 : acc), 0),
+    () => {
+      if (!pageRows || !Array.isArray(pageRows)) return 0
+      return pageRows.reduce((acc, r) => (selection[getRowId(r)] ? acc + 1 : acc), 0)
+    },
     [pageRows, selection, getRowId]
   )
   const headerCheckboxState: boolean | 'indeterminate' =
@@ -156,7 +159,18 @@ export function DataGrid<T>({
   const visibleColumns = React.useMemo(() => {
     const vis = effectiveVisibility
     if (!vis) return columns
-    return columns.filter((c) => vis[c.id] === true)
+    
+    const filtered = columns.filter((c) => vis[c.id] === true)
+    
+    return filtered.sort((a, b) => {
+      const isMandatoryA = a.showByDefault === true
+      const isMandatoryB = b.showByDefault === true
+      
+      if (isMandatoryA && !isMandatoryB) return -1
+      if (!isMandatoryA && isMandatoryB) return 1
+      
+      return 0
+    })
   }, [columns, effectiveVisibility])
 
   return (
@@ -378,8 +392,19 @@ function ColumnManager<T>({
       if (!m.has(key)) m.set(key, [])
       m.get(key)!.push(col)
     }
-    // sort groups by name; and items by header
-    const entries = Array.from(m.entries()).map(([k, arr]) => [k, arr.sort((a, b) => String(a.header).localeCompare(String(b.header))) ] as const)
+    
+    const entries = Array.from(m.entries()).map(([k, arr]) => [
+      k, 
+      arr.sort((a, b) => {
+        const isMandatoryA = a.showByDefault === true
+        const isMandatoryB = b.showByDefault === true
+        
+        if (isMandatoryA && !isMandatoryB) return -1
+        if (!isMandatoryA && isMandatoryB) return 1
+        
+        return String(a.header).localeCompare(String(b.header))
+      })
+    ] as const)
     entries.sort((a, b) => a[0].localeCompare(b[0]))
     return entries
   }, [columns])
@@ -432,19 +457,24 @@ function ColumnManager<T>({
                     <div className="space-y-3">
                       {filtered.map((col) => {
                         const isChecked = visibility[col.id] === true
+                        
+                        const handleToggle = (e: React.MouseEvent) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          setVisibility((prev) => ({ ...prev, [col.id]: !isChecked }))
+                        }
+                        
                         return (
-                          <label
+                          <div
                             key={`${groupTitle}-${col.id}-${filtered.indexOf(col)}`}
                             className="flex items-center space-x-3 cursor-pointer group"
+                            onClick={handleToggle}
                           >
                             <div 
                               className="relative w-4 h-4 rounded border-2 cursor-pointer transition-colors"
                               style={{
                                 backgroundColor: isChecked ? '#166534' : 'white',
                                 borderColor: isChecked ? '#166534' : '#d1d5db'
-                              }}
-                              onClick={() => {
-                                setVisibility((prev) => ({ ...prev, [col.id]: !isChecked }))
                               }}
                             >
                               {isChecked && (
@@ -458,7 +488,7 @@ function ColumnManager<T>({
                             <span className="text-sm text-gray-700 group-hover:text-gray-900 font-medium">
                               {col.header}
                             </span>
-                          </label>
+                          </div>
                         )
                       })}
                     </div>
@@ -507,5 +537,5 @@ function renderCell<T>(row: T, value: unknown, col: ColumnDef<T>): React.ReactNo
       </div>
     )
   }
-  return <span className="truncate">{String(value as Primitive ?? '')}</span>
+  return <span className="truncate font-semibold">{String(value as Primitive ?? '')}</span>
 }

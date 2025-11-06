@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Building, Users, Activity } from 'lucide-react';
 import { OrganisationConfigurationSection } from './OrganisationConfigurationSection';
-import { MembersSection } from './MembersSection';
+import { MembersSection, type OrgMember } from './MembersSection';
 import { OrganisationActivityLogSection } from './OrganisationActivityLogSection';
-import { ProjectInviteMembersDialog } from '@/components/custom/project/ProjectInviteMembersDialog';
+import { OrganisationInviteMembersDialog, type OrganisationInviteRole } from './OrganisationInviteMembersDialog';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
+import { organisationService } from '@/services/organisationService';
 
 export type OrgForm = {
   name: string;
@@ -34,6 +35,7 @@ export interface OrganisationSettingsPanelProps {
   initial?: OrgForm;
   saving?: boolean;
   onSave: (data: OrgForm) => void;
+  organisationId?: string;
 }
 
 const settingsNav = [
@@ -47,7 +49,8 @@ const initialMembers: ProjectMember[] = [];
 export function OrganisationSettingsPanel({
   initial,
   saving = false,
-  onSave
+  onSave,
+  organisationId
 }: OrganisationSettingsPanelProps) {
   
   const [currentOrg, setCurrentOrg] = useState<OrgForm>({
@@ -88,18 +91,22 @@ export function OrganisationSettingsPanel({
     onSave(data);
   };
 
-  const handleMembersInvited = (invitedEmails: string[]) => {
-    
+  const handleMembersInvited = (invitedEmails: string[], selectedRole: OrganisationInviteRole) => {
+    const roleMapping: Record<OrganisationInviteRole, string> = {
+      'Organisation Admin': 'Organisation Admin',
+      'Organisation Contributor': 'Organisation Contributor', 
+      'Organisation Viewer': 'Organisation Viewer'
+    };
+
     const newMembers: ProjectMember[] = invitedEmails.map((email, index) => ({
       id: `invited-${Date.now()}-${index}`,
       name: email.split('@')[0],
       email: email,
-      role: 'Viewer',
+      role: roleMapping[selectedRole],
       status: 'Active'
     }));
 
     setMembers(prevMembers => [...prevMembers, ...newMembers]);
-    setIsInviteDialogOpen(false);
   };
 
   const handleInviteMembers = () => {
@@ -111,7 +118,7 @@ export function OrganisationSettingsPanel({
     setIsManageRoleDialogOpen(true);
   };
 
-  const handleRoleSave = (role: string, isActive: boolean) => {
+  const handleRoleSave = async (role: string, isActive: boolean) => {
     if (selectedMember) {
       setMembers(prevMembers => 
         prevMembers.map(member => 
@@ -124,6 +131,25 @@ export function OrganisationSettingsPanel({
     
     setIsManageRoleDialogOpen(false);
     setSelectedMember(null);
+  };
+
+  const handleDeleteMember = async (member: OrgMember) => {
+    if (!organisationId) {
+      console.error('Organisation ID is required to delete member');
+      return;
+    }
+
+    try {
+      await organisationService.removeOrganisationMember(member.id, currentUserId);
+      
+      setMembers(prevMembers => 
+        prevMembers.filter(m => m.id !== member.id)
+      );
+      
+    } catch (error) {
+      console.error('Failed to delete member:', error);
+      throw error;
+    }
   };
 
   return (
@@ -166,17 +192,19 @@ export function OrganisationSettingsPanel({
             saving={saving}
             onInviteMembers={handleInviteMembers}
             onManageMember={handleManageMember}
+            onDeleteMember={handleDeleteMember}
+            organisationId={organisationId}
           />
           
           <OrganisationActivityLogSection />
         </main>
       </div>
 
-      <ProjectInviteMembersDialog
+      <OrganisationInviteMembersDialog
         open={isInviteDialogOpen}
         onOpenChange={setIsInviteDialogOpen}
-        projectId="org-1"
-        defaultRole="Viewer"
+        organisationId="org-1"
+        defaultRole="Organisation Viewer"
         onSuccess={handleMembersInvited}
       />
 
@@ -187,9 +215,13 @@ export function OrganisationSettingsPanel({
           memberName={selectedMember.name}
           currentRole={selectedMember.role}
           isActive={selectedMember.status === 'Active'}
+          projectRoles={[]}
+          availableProjects={[]}
+          projectId=""
           onSave={handleRoleSave}
         />
       )}
     </>
   );
 }
+

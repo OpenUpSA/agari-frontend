@@ -43,14 +43,32 @@ export const Spinner: React.FC<SpinnerProps> = ({
       height="24"
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
       className={cn(`animate-spin ${sizeClass} ${colorClass}`, className)}
       {...props}
     >
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        fill="none"
+        strokeDasharray="31.416"
+        strokeDashoffset="31.416"
+        opacity="0.25"
+      />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        fill="none"
+        strokeDasharray="31.416"
+        strokeDashoffset="23.562"
+      />
     </svg>
   );
 };

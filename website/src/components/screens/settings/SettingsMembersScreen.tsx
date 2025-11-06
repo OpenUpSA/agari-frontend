@@ -3,21 +3,58 @@ import axios from 'axios'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { OrganizationMembersTable, type OrgMember } from '@/components/custom/settings/OrganizationMembersTable'
 import { InviteMembersDialog } from '@/components/custom/settings/InviteMembersDialog'
+import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
+import { organisationService } from '@/services/organisationService'
+import { folioApi } from '@/utils/apiClient'
+import { toast } from 'sonner'
 
-const fetchMembers = async (): Promise<OrgMember[]> => {
-  const res = await axios.get('http://localhost:3001/org/members')
-  return (res.data?.members ?? []) as OrgMember[]
+interface SettingsMembersScreenProps {
+  organisationId: string;
 }
 
-export function SettingsMembersScreen() {
+const fetchMembers = async (orgId: string): Promise<OrgMember[]> => {
+  try {
+    console.log('=== SETTINGS MEMBERS SCREEN: Fetching members for orgId:', orgId)
+    const members = await organisationService.listOrganisationMembers(orgId)
+    console.log('=== SETTINGS MEMBERS SCREEN: Raw members from service:', members)
+    
+    const mappedMembers = members
+      .filter(member => member.role)
+      .map(member => ({
+        id: member.user_id,
+        name: member.name ? `${member.name}${member.surname ? ` ${member.surname}` : ''}` : member.username || member.email?.split('@')[0] || 'Unknown User',
+        email: member.email,
+        role: member.role!,
+        status: 'Active'
+      }))
+    
+    console.log('=== SETTINGS MEMBERS SCREEN: Final mapped members:', mappedMembers)
+    return mappedMembers
+  } catch (error) {
+    console.error('=== SETTINGS MEMBERS SCREEN: Error fetching members:', error)
+    throw error
+  }
+}
+
+export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenProps) {
   const queryClient = useQueryClient()
   const [inviteOpen, setInviteOpen] = React.useState(false)
+  const [manageRoleDialog, setManageRoleDialog] = React.useState<{
+    open: boolean;
+    member: OrgMember | null;
+    projectRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}>;
+    availableProjects: Array<{id: string; title: string}>;
+  }>({ open: false, member: null, projectRoles: [], availableProjects: [] });
+  const [loadingRoles, setLoadingRoles] = React.useState(false);
+
+  console.log('=== SETTINGS MEMBERS SCREEN: Component rendering with organisationId:', organisationId)
 
   // Load members
   const membersQuery = useQuery({
-    queryKey: ['org', 'members'],
-    queryFn: fetchMembers,
+    queryKey: ['org', 'members', organisationId],
+    queryFn: () => fetchMembers(organisationId),
+    enabled: !!organisationId,
   })
 
   // Change role
@@ -58,13 +95,160 @@ export function SettingsMembersScreen() {
 
   const members = membersQuery.data ?? []
 
+  const handleManageMember = React.useCallback(async (member: OrgMember) => {
+    if (member.role === 'Owner') {
+      return;
+    }
+    
+    setLoadingRoles(true);
+    
+    try {
+      let userData: any = null;
+      
+      try {
+        const orgResponse = await folioApi.listOrganisationMembers(organisationId);
+        
+        if (orgResponse.ok) {
+          const orgData = await orgResponse.json();
+          const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
+          
+          userData = orgMembers.find((m: any) => 
+            m.user_id === member.id && m.email === member.email
+          );
+        }
+      } catch (error) {
+        console.warn('Failed to get user from organization endpoint:', error);
+      }
+      
+      if (!userData) {
+        toast.error('User data not found');
+        return;
+      }
+      
+      const attributes = userData.attributes || {};
+      const userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
+      
+      if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
+        attributes['project-admin'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Admin', active: true });
+        });
+      }
+
+      if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
+        attributes['project-contributor'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Contributor', active: true });
+        });
+      }
+      
+      if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
+        attributes['project-viewer'].forEach((projectId: string) => {
+          userRoles.push({ projectId, role: 'Viewer', active: true });
+        });
+      }
+      
+      const userAssignedProjectIds = userRoles.map(ur => ur.projectId);
+      const userAssignedProjects: Array<{id: string; title: string}> = [];
+      
+      if (userAssignedProjectIds.length > 0) {
+        const results = await Promise.allSettled(
+          userAssignedProjectIds.map(async (projectId) => {
+            try {
+              const response = await folioApi.getProject(projectId);
+              
+              if (response.ok) {
+                const projectData = await response.json();
+                return { id: projectData.id, title: projectData.name || 'Untitled' };
+              } else {
+                const errorText = await response.text();
+              }
+            } catch (error) {
+            }
+            return null;
+          })
+        );
+        
+        
+        const validResults = results
+          .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
+            r.status === 'fulfilled' && r.value !== null)
+          .map(r => r.value!);
+        
+        console.log('=== ORG SETTINGS: Valid project results:', validResults);
+        userAssignedProjects.push(...validResults);
+      }
+      
+      setManageRoleDialog({
+        open: true,
+        member,
+        projectRoles: userRoles,
+        availableProjects: userAssignedProjects
+      });
+      
+    } catch (error) {
+      console.error('Failed to fetch user project roles:', error);
+      toast.error('Failed to load user project roles');
+    } finally {
+      setLoadingRoles(false);
+    }
+  }, [organisationId]);
+
+  const handleSaveRole = React.useCallback(async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
+    if (!manageRoleDialog.member) return;
+    
+    const memberName = manageRoleDialog.member.name;
+    
+    try {
+      const isOrgRole = newRole === 'org-admin' || newRole === 'org-contributor' || newRole === 'org-viewer';
+      
+      if (isOrgRole) {
+        await organisationService.updateOrganisationMemberRole(
+          organisationId,
+          manageRoleDialog.member.id,
+          newRole as 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
+        );
+        
+      } else if (projectRoles && projectRoles.length > 0) {
+        const batchSize = 3;
+        for (let i = 0; i < projectRoles.length; i += batchSize) {
+          const batch = projectRoles.slice(i, i + batchSize);
+          await Promise.allSettled(
+            batch.map(async (projectRole) => {
+              if (projectRole.active) {
+                try {
+                  await folioApi.updateProjectUserRole(projectRole.projectId, {
+                    user_id: manageRoleDialog.member!.id,
+                    role: projectRole.role,
+                    redirect_uri: window.location.origin,
+                    force_role: true
+                  });
+                } catch (error) {
+                  console.warn(`Failed to update role for project ${projectRole.projectId}:`, error);
+                }
+              }
+            })
+          );
+        }
+      }
+      
+      toast.success(`Successfully updated role for ${memberName}`);
+      setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
+      
+      queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
+      
+    } catch (error) {
+      console.error('Failed to update member role:', error);
+      toast.error(`Failed to update role for ${memberName}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
+    }
+  }, [manageRoleDialog.member, organisationId, queryClient]);
+
   return (
     <div className="space-y-4">
       <OrganizationMembersTable
         members={members}
-        onInviteClick={() => setInviteOpen(true)}
-        onRoleChange={handleRoleChange}
-        onRemove={handleRemove}
+        saving={roleMutation.isPending || removeMutation.isPending}
+        onInviteMembers={() => setInviteOpen(true)}
+        onManageMember={handleManageMember}
       />
 
       <InviteMembersDialog
@@ -72,9 +256,20 @@ export function SettingsMembersScreen() {
         onOpenChange={setInviteOpen}
         defaultRole="Member"
         onSuccess={() => {
-          // Refresh list after successful invites
-          queryClient.invalidateQueries({ queryKey: ['org', 'members'] })
+          queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] })
         }}
+      />
+
+      <ManageRoleDialog
+        open={manageRoleDialog.open}
+        onOpenChange={(open) => setManageRoleDialog({ open, member: manageRoleDialog.member, projectRoles: [], availableProjects: [] })}
+        memberName={manageRoleDialog.member?.name || ''}
+        currentRole={manageRoleDialog.member?.role || ''}
+        isActive={manageRoleDialog.member?.status === 'Active'}
+        projectRoles={manageRoleDialog.projectRoles}
+        availableProjects={manageRoleDialog.availableProjects}
+        projectId={undefined}
+        onSave={handleSaveRole}
       />
     </div>
   )

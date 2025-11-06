@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import * as React from 'react';
 import { useParams } from '@tanstack/react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   ProjectSettingsPanel, 
   type ProjectData, 
@@ -10,82 +10,66 @@ import { type ProjectMember } from '@/components/custom/project/ProjectMembersTa
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { projectService } from '@/services/projectService';
 import { toast } from 'sonner';
-import { useUserPrefs } from '@/hooks/useUserPrefs';
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton';
 
-
-const ErrorMessage = ({ message }: { message: string }) => (
+const ErrorMessage = React.memo(({ message }: { message: string }) => (
   <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
     <div className="bg-red-50 border border-red-200 text-red-800 px-6 py-4 rounded-lg shadow-lg max-w-md">
       <h3 className="font-medium mb-2">Error Loading Project</h3>
       <p>{message}</p>
     </div>
   </div>
-);
+));
 
 export function ProjectSettingsScreen() {
   const { id: studyId } = useParams({ from: '/projects/$id/settings' });
   const queryClient = useQueryClient();
-  const [project, setProject] = useState<ProjectData | undefined>();
-  const [error, setError] = useState<string | null>(null);
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    const fetchProjectData = async () => {
-      if (!studyId) {
-        setError('No study ID provided');
-        setIsLoading(false);
-        return;
-      }
+  const projectQuery = useQuery({
+    queryKey: ['project', studyId, 'settings'],
+    queryFn: async (): Promise<ProjectData> => {
+      const studyResponse = await projectService.getProject(studyId);
+      return {
+        id: studyResponse.id,
+        title: studyResponse.name,
+        description: studyResponse.description,
+        pathogen: studyResponse.info?.pathogen,
+        privacy: (studyResponse.privacy || studyResponse.info?.privacy) as SharingPolicy
+      };
+    },
+    staleTime: 10 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: 1,
+  });
 
+  const activityLogQuery = useQuery({
+    queryKey: ['project', studyId, 'activity-log'],
+    queryFn: async (): Promise<ActivityLogEntry[]> => {
       try {
-        setIsLoading(true);
-        setError(null);
-
-        const studyResponse = await projectService.getProject(studyId);
-        
-        const projectData: ProjectData = {
-          id: studyResponse.id,
-          title: studyResponse.name,
-          description: studyResponse.description,
-          pathogen: studyResponse.info?.pathogen,
-          privacy: (studyResponse.privacy || studyResponse.info?.privacy) as SharingPolicy
-        };
-
-        setProject(projectData);
-
-        try {
-          const analyses = await projectService.getProjectAnalyses(studyId);
-          const activities: ActivityLogEntry[] = analyses.map((analysis: any, index: number) => ({
-            id: analysis.analysisId || `activity-${index}`,
-            timestamp: analysis.createdAt || new Date().toISOString(),
-            action: analysis.status === 'published' ? 'Published' : 'Uploaded',
-            userName: analysis.info?.submittedBy || 'System User',
-            userEmail: '',
-            projectId: studyId,
-            projectTitle: projectData.title,
-            submissionId: analysis.analysisId,
-            uploadedFiles: analysis.files?.map((f: any) => f.fileName) || []
-          }));
-          setActivityLog(activities);
-        } catch (activityError) {
-          console.warn('Could not fetch activity log:', activityError);
-        }
-
-        setIsLoading(false);
+        const analyses = await projectService.getProjectAnalyses(studyId);
+        return analyses.map((analysis: any, index: number) => ({
+          id: analysis.analysisId || `activity-${index}`,
+          timestamp: analysis.createdAt || new Date().toISOString(),
+          action: analysis.status === 'published' ? 'Published' : 'Uploaded',
+          userName: analysis.info?.submittedBy || 'System User',
+          userEmail: '',
+          projectId: studyId,
+          projectTitle: projectQuery.data?.title || 'Unknown Project',
+          submissionId: analysis.analysisId,
+          uploadedFiles: analysis.files?.map((f: any) => f.fileName) || []
+        }));
       } catch (error) {
-        console.error('Failed to fetch project data:', error);
-        setError('Failed to load project data. Please check if the study exists and try again.');
-        setIsLoading(false);
+        return [];
       }
-    };
+    },
+    enabled: !!studyId,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 20 * 60 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
 
-    fetchProjectData();
-  }, [studyId]);
-
-  const displayToast = (message: string, type: 'success' | 'error' = 'success') => {
+  const displayToast = React.useCallback((message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'success') {
       toast(
         <div className="flex items-start">
@@ -103,9 +87,10 @@ export function ProjectSettingsScreen() {
     } else {
       toast.error(message);
     }
-  };
+  }, []);
 
-  const handleSaveProject = async (data: { title: string; description: string }) => {
+  const handleSaveProject = React.useCallback(async (data: { title: string; description: string }) => {
+    const project = projectQuery.data;
     if (!project) return;
 
     try {
@@ -114,11 +99,13 @@ export function ProjectSettingsScreen() {
         description: data.description
       });
       
-      setProject(prev => prev ? { 
-        ...prev, 
-        title: data.title, 
-        description: data.description 
-      } : undefined);
+      queryClient.setQueryData(['project', studyId, 'settings'], (prev: ProjectData | undefined) => 
+        prev ? { 
+          ...prev, 
+          title: data.title, 
+          description: data.description 
+        } : undefined
+      );
 
       queryClient.invalidateQueries({ queryKey: ['projects'] });
       queryClient.invalidateQueries({ queryKey: ['study', project.id] });
@@ -127,17 +114,20 @@ export function ProjectSettingsScreen() {
     } catch (error) {
       displayToast('Failed to update project. Please try again.', 'error');
     }
-  };
+  }, [projectQuery.data, queryClient, studyId, displayToast]);
 
-  const handleSavePolicy = async (policy: SharingPolicy) => {
+  const handleSavePolicy = React.useCallback(async (policy: SharingPolicy) => {
+    const project = projectQuery.data;
     if (!project) return;
 
     try {
       await projectService.updateProject(project.id, {
         privacy: policy
       });
-      
-      setProject(prev => prev ? { ...prev, privacy: policy } : undefined);
+
+      queryClient.setQueryData(['project', studyId, 'settings'], (prev: ProjectData | undefined) => 
+        prev ? { ...prev, privacy: policy } : undefined
+      );
       
       queryClient.invalidateQueries({ queryKey: ['projects'] });
       queryClient.invalidateQueries({ queryKey: ['study', project.id] });
@@ -147,14 +137,17 @@ export function ProjectSettingsScreen() {
     } catch (error) {
       displayToast('Failed to update sharing policy. Please try again.', 'error');
     }
-  };
+  }, [projectQuery.data, queryClient, studyId, displayToast]);
 
-  const handleMembersInvited = () => {
-  };
+  const handleMembersInvited = React.useCallback(() => {
+    activityLogQuery.refetch();
+  }, [activityLogQuery]);
 
-  if (error) return <ErrorMessage message={error} />;
+  if (projectQuery.error) {
+    return <ErrorMessage message="Failed to load project data. Please check if the study exists and try again." />;
+  }
   
-  if (isLoading) {
+  if (projectQuery.isLoading) {
     return (
       <div className="min-h-screen bg-neutral-50">
         <div className="pl-0 pr-6 py-2">
@@ -164,15 +157,15 @@ export function ProjectSettingsScreen() {
     );
   }
   
-  if (!project) return null;
+  if (!projectQuery.data) return null;
 
   return (
-    <div className={`min-h-screen bg-neutral-50`}>
+    <div className="min-h-screen bg-neutral-50">
       <div className="pl-0 pr-6 py-2">        
         <ProjectSettingsPanel
-          project={project}
-          members={members}
-          activityLog={activityLog}
+          project={projectQuery.data}
+          members={[]}
+          activityLog={activityLogQuery.data || []}
           onSaveProject={handleSaveProject}
           onSavePolicy={handleSavePolicy}
           onMembersInvited={handleMembersInvited}
@@ -181,3 +174,4 @@ export function ProjectSettingsScreen() {
     </div>
   );
 }
+

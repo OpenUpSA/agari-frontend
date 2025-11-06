@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Plus, ArrowRight } from 'lucide-react';
+import { Plus, ArrowRight, Eye } from 'lucide-react';
 
 export type OrgMember = {
   id: string;
@@ -17,6 +17,42 @@ export interface OrganizationMembersTableProps {
   onManageMember?: (member: OrgMember) => void;
 }
 
+const isOwnerRole = (role: string) => {
+  const isOwner = role === 'Owner' || role === 'agari-org-owner';
+  console.log('=== IS OWNER ROLE CHECK: role="' + role + '", isOwner=' + isOwner);
+  return isOwner;
+};
+
+const getOrgRoleIcon = (role: string) => {
+  switch (role) {
+    case 'Owner':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"></path>
+        </svg>
+      );
+    case 'Organisation Admin':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+        </svg>
+      );
+    case 'Organisation Contributor':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="m12 19 7-7 3 3-7 7-3-3z"></path>
+          <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+          <path d="m2 2 7.586 7.586"></path>
+          <circle cx="11" cy="11" r="2"></circle>
+        </svg>
+      );
+    case 'Organisation Viewer':
+      return <Eye className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
+    default:
+      return <div className="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600"></div>;
+  }
+};
+
 export function OrganizationMembersTable({ 
   members, 
   saving, 
@@ -25,6 +61,12 @@ export function OrganizationMembersTable({
 }: OrganizationMembersTableProps) {
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+
+  // Debug log to confirm component is rendering
+  console.log('=== ORGANIZATION MEMBERS TABLE: Rendering with', members.length, 'members');
+  members.forEach(member => {
+    console.log('=== MEMBER:', member.name, 'role:', member.role, 'isOwner:', isOwnerRole(member.role));
+  });
 
   useEffect(() => {
     const handleClickOutside = () => setOpenDropdown(null);
@@ -40,16 +82,29 @@ export function OrganizationMembersTable({
   };
 
   const handleManageRole = (member: OrgMember) => {
+    console.log('=== HANDLE MANAGE ROLE: Member role:', member.role);
     setOpenDropdown(null);
+    if (isOwnerRole(member.role)) {
+      console.log('=== BLOCKING action for owner role:', member.role);
+      return;
+    }
     onManageMember?.(member);
   };
 
   const handleDisableUser = (member: OrgMember) => {
     setOpenDropdown(null);
+    if (isOwnerRole(member.role)) {
+      return;
+    }
+    // TODO: Implement disable user logic
   };
 
   const handleDeleteUser = (member: OrgMember) => {
     setOpenDropdown(null);
+    if (isOwnerRole(member.role)) {
+      return;
+    }
+    // TODO: Implement delete user logic
   };
 
   return (
@@ -80,7 +135,7 @@ export function OrganizationMembersTable({
 
             <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
               <div>
-                <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite members with organisation-wide access</h4>
+                <h4 className="font-semibold text-gray-900 dark:text-gray-50">INVITE members with organisation-wide access</h4>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                   Invite Organisation Admins, Contributors, or Viewers who require access to all current and future projects.
                 </p>
@@ -112,16 +167,21 @@ export function OrganizationMembersTable({
                   <tr key={member.id} className="border-b border-gray-100 dark:border-gray-800 last:border-0">
                     <td className="p-4">
                       <div>
-                        <p className="font-medium text-gray-900 dark:text-gray-50">{member.name}</p>
+                        <p className="text-sm font-medium text-gray-900 dark:text-gray-50">{member.name}</p>
                         <p className="text-sm text-gray-500 dark:text-gray-400">{member.email}</p>
                       </div>
                     </td>
 
                     <td className="p-4">
-                      <p className="font-medium text-sm text-gray-900 dark:text-gray-100">{member.role}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {member.role === 'Mixed' ? '2 projects' : 'All projects'}
-                      </p>
+                      <div className="flex items-center space-x-2">
+                        {getOrgRoleIcon(member.role)}
+                        <div>
+                          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{member.role}</p>
+                          <p className="text-sm text-gray-500 dark:text-gray-400">
+                            {member.role === 'Mixed' ? '2 projects' : 'All projects'}
+                          </p>
+                        </div>
+                      </div>
                     </td>
 
                     <td className="p-4">
@@ -152,20 +212,38 @@ export function OrganizationMembersTable({
                         <div className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg z-20">
                           <div className="py-1">
                             <button
-                              onClick={() => handleManageRole(member)}
-                              className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                              onClick={() => {
+                                console.log('=== BUTTON CLICKED: Member:', member.name, 'Role:', member.role);
+                                handleManageRole(member);
+                              }}
+                              disabled={isOwnerRole(member.role)}
+                              className={`w-full text-left px-4 py-2 text-sm ${
+                                isOwnerRole(member.role)
+                                  ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                              }`}
                             >
                               Manage role(s)
                             </button>
                             <button
                               onClick={() => handleDisableUser(member)}
-                              className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                              disabled={isOwnerRole(member.role)}
+                              className={`w-full text-left px-4 py-2 text-sm ${
+                                isOwnerRole(member.role)
+                                  ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                                  : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                              }`}
                             >
                               Disable user
                             </button>
                             <button
                               onClick={() => handleDeleteUser(member)}
-                              className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                              disabled={isOwnerRole(member.role)}
+                              className={`w-full text-left px-4 py-2 text-sm ${
+                                isOwnerRole(member.role)
+                                  ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                                  : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                              }`}
                             >
                               Delete user
                             </button>
@@ -183,4 +261,3 @@ export function OrganizationMembersTable({
     </section>
   );
 }
-

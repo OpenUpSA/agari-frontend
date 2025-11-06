@@ -68,6 +68,7 @@ export function ProfileScreen() {
       const surname = nameParts.slice(1).join(' ') || ''
       
       await onboardingStore.setProfileAsync({
+        title: '',
         firstName,
         surname,
         email: editForm.email

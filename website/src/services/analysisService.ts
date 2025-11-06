@@ -100,12 +100,18 @@ class AnalysisService {
     }
   
     if (normalizedName.includes('malaria') || normalizedName.includes('plasmodium')) {
-      const schemaType = malariaSchemaType || 'human';
-      return { name: `malaria_${schemaType}_schema`, version: 3 }
+      if (!malariaSchemaType) {
+        throw new Error('malariaSchemaType is required for malaria. Please pass "human" or "vector".')
+      }
+      if (malariaSchemaType !== 'human' && malariaSchemaType !== 'vector') {
+        throw new Error(`Invalid malariaSchemaType: ${malariaSchemaType}. Must be "human" or "vector".`)
+      }
+      return { name: `malaria_${malariaSchemaType}_schema`, version: 3 }
     }
-
+  
     throw new Error(`No schema found for pathogen: ${pathogenName}. Please ensure a schema exists for this pathogen.`)
   }
+  
 
   async listAnalyses(studyId: string) {
     try {

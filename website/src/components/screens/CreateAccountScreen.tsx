@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { folioApi } from "@/utils/apiClient"
+import { useOnboardingStore } from "@/hooks/useOnboardingStore"
 import { toast } from "sonner"
 
 const titles = ["Mr", "Mrs", "Miss", "Ms", "Mx", "Dr", "Prof", "Rev", "Pastor", "Fr", "Sr (Sister)", "Br (Brother)", "Rabbi", "Imam", "Sheikh", "Capt", "Maj", "Col", "Lt", "Cmdr", "Judge", "Justice", "Hon", "Adv", "Eng", "Sir", "Dame", "Lord", "Lady", "Chief", "None / Prefer no title", "Other"]
@@ -28,6 +29,7 @@ function StepIndicator({ currentStep, totalSteps }: { currentStep: number; total
 
 export function CreateAccountScreen() {
   const navigate = useNavigate()
+  const onboardingStore = useOnboardingStore()
   const [form, setForm] = useState({
     title: "",
     firstName: "",
@@ -88,12 +90,19 @@ export function CreateAccountScreen() {
         ...(form.email !== userInfo.email && { email: form.email })
       }
   
-      const response = await folioApi.updateUserProfile(userInfo.user_id, updatePayload)
-      
-      console.log('Profile save response:', response)
+      await Promise.all([
+        folioApi.updateUserProfile(userInfo.user_id, updatePayload),
+        onboardingStore.setProfileAsync({
+          title: form.title,
+          firstName: form.firstName,
+          surname: form.surname,
+          email: form.email
+        })
+      ])
 
       navigate({ to: "/create-account/terms" })
     } catch (error) {
+      console.error('Profile save error:', error)
       toast.error('Failed to save profile. Please try again.')
     } finally {
       setSaving(false)

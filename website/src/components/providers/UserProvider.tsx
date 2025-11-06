@@ -3,6 +3,7 @@ import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { authService } from '@/services/authService'
 import { projectService } from '@/services/projectService'
 import { folioApi } from '@/utils/apiClient'
+import { useTokenManager } from '@/hooks/useTokenManager'
 
 type Role = 'Owner' | 'Organisation Admin' | 'Contributor' | 'Viewer'
 
@@ -32,6 +33,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const onboardingName = [firstName, surname].filter(Boolean).join(' ').trim()
   const onboardingEmail = profileEmail?.trim() || ''
 
+  useTokenManager()
+
   const fetchUserInfo = useCallback(async () => {
     if (!authService.isAuthenticated()) {
       setIsAuthenticated(false)
@@ -40,21 +43,61 @@ export function UserProvider({ children }: { children: ReactNode }) {
     
     setIsAuthenticated(true)
     
+    const fetchWithTimeoutAndRetry = async (
+      fetchFn: () => Promise<any>,
+      timeoutMs = 20000,
+      maxRetries = 2,
+      retryDelay = 2000
+    ) => {
+      let lastError: Error | null = null
+      
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error(`Request timeout after ${timeoutMs}ms (attempt ${attempt}/${maxRetries})`)), timeoutMs)
+          )
+          
+          const result = await Promise.race([fetchFn(), timeoutPromise])
+          return result
+        } catch (error) {
+          lastError = error as Error
+          
+          if (error instanceof Error) {
+            const errorMessage = error.message.toLowerCase()
+            if (errorMessage.includes('401') || 
+                errorMessage.includes('403') || 
+                errorMessage.includes('unauthorized') ||
+                errorMessage.includes('forbidden')) {
+              throw error
+            }
+          }
+          
+          if (attempt < maxRetries) {
+            console.warn(`User info fetch attempt ${attempt} failed, retrying in ${retryDelay}ms...`, error)
+            await new Promise(resolve => setTimeout(resolve, retryDelay * attempt))
+          }
+        }
+      }
+      
+      throw lastError || new Error('All retry attempts failed')
+    }
+    
     try {
-      const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('User info fetch timeout')), 2000)
+      const userInfo = await fetchWithTimeoutAndRetry(
+        () => projectService.getUserInfo(),
+        20000,
+        2,
+        2000
       )
       
-      const userInfo = await Promise.race([
-        projectService.getUserInfo(),
-        timeoutPromise
-      ]) as any
-      
       if (userInfo && userInfo.user_id) {
-        const userResponse = await Promise.race([
-          folioApi.getUser(userInfo.user_id),
-          timeoutPromise
-        ]) as Response
+        const userResponse = await fetchWithTimeoutAndRetry(
+          () => folioApi.getUser(userInfo.user_id),
+          15000,
+          2,
+          2000
+        )
+        
         const userData = await userResponse.json()
 
         const fullName = [userData.name, userData.surname].filter(Boolean).join(' ').trim() || 
@@ -85,6 +128,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
       }
     } catch (error) {
       console.error('Failed to fetch user info:', error)
+      if (error instanceof Error) {
+        const errorMessage = error.message.toLowerCase()
+        if (errorMessage.includes('401') || 
+            errorMessage.includes('unauthorized') ||
+            errorMessage.includes('session expired')) {
+          console.warn('Authentication error detected, user may need to re-login')
+        }
+      }
     }
   }, [])
 
@@ -144,3 +195,4 @@ export function useUser() {
   if (!ctx) throw new Error('useUser must be used within UserProvider')
   return ctx
 }
+

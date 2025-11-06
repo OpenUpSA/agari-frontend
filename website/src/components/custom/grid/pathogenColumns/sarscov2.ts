@@ -4,8 +4,14 @@ import { c } from '@/components/custom/grid/columns'
 import type { CommonCaseData } from './types'
 
 export interface SarsCov2SpecificData {
+  organism: string
+  host_scientific_name: string
+  host_disease: string
+  sequenced_by: string
+  lineage_clade_name: string
+  
+  // Database Identifiers
   case_id: string
-  biosample_accession: string
   sequence_read_accession: string
   assembly_accession: string
 
@@ -27,7 +33,6 @@ export interface SarsCov2SpecificData {
   other_organism: string
 
   // Host information
-  host_scientific_name: string
   other_host_scientific_name: string
   host_age: number | string
   host_age_unit: string
@@ -38,7 +43,6 @@ export interface SarsCov2SpecificData {
   host_health_state: string
   host_health_status_details: string
   other_host_health_status_details: string
-  host_disease: string
   host_health_outcome: string
   other_host_health_outcome: string
   host_residence_geo_loc_name_country: string
@@ -62,7 +66,6 @@ export interface SarsCov2SpecificData {
   prior_sars_cov_2_treatment_agent: string
 
   // Sequencing
-  sequenced_by: string
   other_purpose_of_sequencing: string
   other_sequencing_instrument: string
 
@@ -82,9 +85,15 @@ export type SarsCov2CaseRow = CommonCaseData & Partial<SarsCov2SpecificData>
 
 export function getSarsCov2SpecificColumns(): ColumnDef<SarsCov2CaseRow>[] {
   return [
+    // Additional required fields
+    c.text<SarsCov2CaseRow>('organism', 'Organism', { showByDefault: true, group: 'Pathogen Information' }),
+    c.text<SarsCov2CaseRow>('host_scientific_name', 'Scientific Name', { showByDefault: false, group: 'Host Information' }),
+    c.text<SarsCov2CaseRow>('host_disease', 'Disease', { showByDefault: false, group: 'Host Information' }),
+    c.text<SarsCov2CaseRow>('sequenced_by', 'Sequenced By', { showByDefault: false, group: 'Sequencing Information' }),
+    c.text<SarsCov2CaseRow>('lineage_clade_name', 'Lineage Name', { showByDefault: true, group: 'Pathogen Information' }),
+    
     // Database Identifiers
     c.text<SarsCov2CaseRow>('case_id', 'Case ID', { showByDefault: false, group: 'Sample Identification' }),
-    c.text<SarsCov2CaseRow>('biosample_accession', 'Biosample Accession', { showByDefault: false, group: 'Sample Identification' }),
     c.text<SarsCov2CaseRow>('sequence_read_accession', 'Read Accession', { showByDefault: false, group: 'Sample Identification' }),
     c.text<SarsCov2CaseRow>('assembly_accession', 'Assembly Accession', { showByDefault: false, group: 'Sample Identification' }),
 
@@ -106,7 +115,6 @@ export function getSarsCov2SpecificColumns(): ColumnDef<SarsCov2CaseRow>[] {
     c.text<SarsCov2CaseRow>('other_organism', 'Other Organism', { showByDefault: false, group: 'Pathogen Information' }),
 
     // Host Information
-    c.text<SarsCov2CaseRow>('host_scientific_name', 'Scientific Name', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('other_host_scientific_name', 'Other Scientific Name', { showByDefault: false, group: 'Host Information' }),
     c.number<SarsCov2CaseRow>('host_age', 'Age', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('host_age_unit', 'Age Unit', { showByDefault: false, group: 'Host Information' }),
@@ -117,7 +125,6 @@ export function getSarsCov2SpecificColumns(): ColumnDef<SarsCov2CaseRow>[] {
     c.text<SarsCov2CaseRow>('host_health_state', 'Health State', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('host_health_status_details', 'Health Status', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('other_host_health_status_details', 'Other Health Status', { showByDefault: false, group: 'Host Information' }),
-    c.text<SarsCov2CaseRow>('host_disease', 'Disease', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('host_health_outcome', 'Health Outcome', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('other_host_health_outcome', 'Other Health Outcome', { showByDefault: false, group: 'Host Information' }),
     c.text<SarsCov2CaseRow>('host_residence_geo_loc_name_country', 'Residence Country', { showByDefault: false, group: 'Host Information' }),
@@ -141,7 +148,6 @@ export function getSarsCov2SpecificColumns(): ColumnDef<SarsCov2CaseRow>[] {
     c.text<SarsCov2CaseRow>('prior_sars_cov_2_treatment_agent', 'Treatment Agent', { showByDefault: false, group: 'Reinfection Information' }),
 
     // Sequencing
-    c.text<SarsCov2CaseRow>('sequenced_by', 'Sequenced By', { showByDefault: false, group: 'Sequencing Information' }),
     c.text<SarsCov2CaseRow>('other_purpose_of_sequencing', 'Other Sequencing Purpose', { showByDefault: false, group: 'Sequencing Information' }),
     c.text<SarsCov2CaseRow>('other_sequencing_instrument', 'Other Sequencing Instrument', { showByDefault: false, group: 'Sequencing Information' }),
 
@@ -160,6 +166,42 @@ export function getSarsCov2SpecificColumns(): ColumnDef<SarsCov2CaseRow>[] {
 
 export function getSarsCov2SpecificFilters<T extends SarsCov2CaseRow>(): FilterSpec<T, any>[] {
   return [
+    {
+      id: 'organism',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).organism,
+      gateByColumnVisibility: false,
+    },
+    {
+      id: 'lineage_clade_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).lineage_clade_name,
+      gateByColumnVisibility: false,
+    },
+    {
+      id: 'sequenced_by',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).sequenced_by,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'host_scientific_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).host_scientific_name,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'host_disease',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).host_disease,
+      gateByColumnVisibility: true,
+    },
+    
     // Sample Collection
     {
       id: 'sample_collected_in_quarantine',
@@ -206,17 +248,17 @@ export function getSarsCov2SpecificFilters<T extends SarsCov2CaseRow>(): FilterS
 
     // Host Information
     {
-      id: 'host_scientific_name',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).host_scientific_name,
-      gateByColumnVisibility: true,
-    },
-    {
       id: 'host_age_bin',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).host_age_bin,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'host_age_unit',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).host_age_unit,
       gateByColumnVisibility: true,
     },
     {
@@ -238,13 +280,6 @@ export function getSarsCov2SpecificFilters<T extends SarsCov2CaseRow>(): FilterS
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).host_health_status_details,
-      gateByColumnVisibility: true,
-    },
-    {
-      id: 'host_disease',
-      type: 'multiSelect' as const,
-      defaultValue: new Set<string>(),
-      getValue: (r: T) => (r as any).host_disease,
       gateByColumnVisibility: true,
     },
     {
@@ -301,12 +336,190 @@ export function getSarsCov2SpecificFilters<T extends SarsCov2CaseRow>(): FilterS
       gateByColumnVisibility: true,
     },
 
+    // Database Identifiers
+    {
+      id: 'case_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).case_id,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'sequence_read_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).sequence_read_accession,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'assembly_accession',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).assembly_accession,
+      gateByColumnVisibility: true,
+    },
+
+    // Collection Details 
+    {
+      id: 'sample_received_date',
+      type: 'dateRange' as const,
+      defaultValue: { from: undefined, to: undefined },
+      getValue: (r: T) => (r as any).sample_received_date,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'culture_collection',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).culture_collection,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_anatomical_material',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_anatomical_material,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_anatomical_part',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_anatomical_part,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_body_product',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_body_product,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_environmental_material',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_environmental_material,
+      gateByColumnVisibility: true,
+    },
+
+    // Host Information
+    {
+      id: 'host_age',
+      type: 'numberRange' as const,
+      defaultValue: [0, 120] as [number, number],
+      getValue: (r: T) => (r as any).host_age,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_host_scientific_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_host_scientific_name,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_host_gender',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_host_gender,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'host_subject_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).host_subject_id,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_host_health_status_details',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_host_health_status_details,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'other_host_health_outcome',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).other_host_health_outcome,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'symptom_onset_date',
+      type: 'dateRange' as const,
+      defaultValue: { from: undefined, to: undefined },
+      getValue: (r: T) => (r as any).symptom_onset_date,
+      gateByColumnVisibility: true,
+    },
+
+    // Vaccination
+    {
+      id: 'vaccine_name',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).vaccine_name,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'vaccination_history',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).vaccination_history,
+      gateByColumnVisibility: true,
+    },
+
+    // Sequencing & QC
+    {
+      id: 'breadth_of_coverage_value',
+      type: 'numberRange' as const,
+      defaultValue: [0, 1] as [number, number],
+      getValue: (r: T) => (r as any).breadth_of_coverage_value,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'depth_of_coverage_value',
+      type: 'numberRange' as const,
+      defaultValue: [0, 1000] as [number, number],
+      getValue: (r: T) => (r as any).depth_of_coverage_value,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'bioinformatics_protocol',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).bioinformatics_protocol,
+      gateByColumnVisibility: true,
+    },
+
     // Diagnostic Testing
     {
       id: 'gene_name_1',
       type: 'multiSelect' as const,
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).gene_name_1,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'gene_symbol_1',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).gene_symbol_1,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'diagnostic_pcr_protocol_1',
+      type: 'multiSelect' as const,
+      defaultValue: new Set<string>(),
+      getValue: (r: T) => (r as any).diagnostic_pcr_protocol_1,
+      gateByColumnVisibility: true,
+    },
+    {
+      id: 'diagnostic_pcr_Ct_value_1',
+      type: 'numberRange' as const,
+      defaultValue: [0, 40] as [number, number],
+      getValue: (r: T) => (r as any).diagnostic_pcr_Ct_value_1,
       gateByColumnVisibility: true,
     },
   ]
