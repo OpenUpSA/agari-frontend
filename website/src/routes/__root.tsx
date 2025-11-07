@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import * as React from 'react'
-import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter } from '@tanstack/react-router'
+import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter, useRouterState } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { RouterContext } from '../routerContext'
 
@@ -18,7 +18,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       // { rel: 'stylesheet', href: twCss }, 
     ],
     meta: [
-      { title: 'Agari' },
+      { title: 'AGARI - African Genomic Archive for Response & Insight' },
       { charSet: 'UTF-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1.0' }
     ],
@@ -43,10 +43,20 @@ window.__vite_plugin_react_preamble_installed__ = true`
 
 const queryClient = new QueryClient()
 
+// const noHeaderPaths = ['/', '/create-account', '/login', '/guides', '/terms-and-conditions', '/privacy-policy']
+const noHeaderPaths = ['/create-account', '/login']
+const getHeaderVisible = (path:string) => !noHeaderPaths.some((blocked) => blocked === '/' ? path === '/' : path.startsWith(blocked))
+
 function RootComponent() {
-  const router = useRouter()
-  const path = router.state.location.pathname
-  const showHeader = !(path === '/' || path.startsWith('/create-account'))
+  const path = useRouterState().resolvedLocation?.pathname || useRouter().state.location.pathname || ''
+  const showHeader = getHeaderVisible(path)
+  // const [showHeader, setShowHeader] = React.useState(getHeaderVisible(path))
+
+  // React.useEffect(() => {
+  //   const headerVisible = getHeaderVisible(path)
+  //   setShowHeader(headerVisible)
+  // }, [path])
+  
   return (
     <html lang="en">
       <head>

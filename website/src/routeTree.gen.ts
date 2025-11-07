@@ -12,12 +12,16 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as AcceptInviteProjectRouteImport } from './routes/accept-invite-project'
 import { Route as AcceptInviteOrgRouteImport } from './routes/accept-invite-org'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as GuidesIndexRouteImport } from './routes/guides/index'
 import { Route as CreateAccountIndexRouteImport } from './routes/create-account/index'
 import { Route as SettingsPolicyRouteImport } from './routes/settings/policy'
 import { Route as SettingsOrganizationRouteImport } from './routes/settings/organization'
@@ -25,6 +29,7 @@ import { Route as SettingsMembersRouteImport } from './routes/settings/members'
 import { Route as SettingsLayoutRouteImport } from './routes/settings/_layout'
 import { Route as ProjectsIdRouteImport } from './routes/projects/$id'
 import { Route as PathogenPathogenSlugRouteImport } from './routes/pathogen/$pathogenSlug'
+import { Route as GuidesGuideRouteImport } from './routes/guides/$guide'
 import { Route as CreateAccountTermsRouteImport } from './routes/create-account/terms'
 import { Route as ProjectsIdIndexRouteImport } from './routes/projects/$id/index'
 import { Route as ProjectsIdSubmissionsRouteImport } from './routes/projects/$id/submissions'
@@ -47,9 +52,24 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
+  id: '/terms-of-service',
+  path: '/terms-of-service',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
+  id: '/privacy-policy',
+  path: '/privacy-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInviteProjectRoute = AcceptInviteProjectRouteImport.update({
@@ -75,6 +95,11 @@ const SettingsIndexRoute = SettingsIndexRouteImport.update({
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesIndexRoute = GuidesIndexRouteImport.update({
+  id: '/guides/',
+  path: '/guides/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateAccountIndexRoute = CreateAccountIndexRouteImport.update({
@@ -109,6 +134,11 @@ const ProjectsIdRoute = ProjectsIdRouteImport.update({
 const PathogenPathogenSlugRoute = PathogenPathogenSlugRouteImport.update({
   id: '/pathogen/$pathogenSlug',
   path: '/pathogen/$pathogenSlug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuidesGuideRoute = GuidesGuideRouteImport.update({
+  id: '/guides/$guide',
+  path: '/guides/$guide',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateAccountTermsRoute = CreateAccountTermsRouteImport.update({
@@ -161,9 +191,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/login': typeof LoginRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
   '/profile': typeof ProfileRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
+  '/guides/$guide': typeof GuidesGuideRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
   '/projects/$id': typeof ProjectsIdLayoutRoute
   '/settings': typeof SettingsLayoutRoute
@@ -171,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
+  '/guides': typeof GuidesIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$id/details': typeof ProjectsIdDetailsRoute
@@ -185,15 +220,20 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/login': typeof LoginRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
   '/profile': typeof ProfileRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
+  '/guides/$guide': typeof GuidesGuideRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
   '/settings': typeof SettingsIndexRoute
   '/settings/members': typeof SettingsMembersRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account': typeof CreateAccountIndexRoute
+  '/guides': typeof GuidesIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$id': typeof ProjectsIdIndexRoute
   '/projects/$id/details': typeof ProjectsIdDetailsRoute
@@ -208,9 +248,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/login': typeof LoginRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
   '/profile': typeof ProfileRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
   '/welcome': typeof WelcomeRoute
   '/create-account/terms': typeof CreateAccountTermsRoute
+  '/guides/$guide': typeof GuidesGuideRoute
   '/pathogen/$pathogenSlug': typeof PathogenPathogenSlugRoute
   '/projects/$id': typeof ProjectsIdRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
@@ -219,6 +263,7 @@ export interface FileRoutesById {
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/policy': typeof SettingsPolicyRoute
   '/create-account/': typeof CreateAccountIndexRoute
+  '/guides/': typeof GuidesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/projects/$id/_layout': typeof ProjectsIdLayoutRoute
@@ -236,9 +281,13 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/login'
+    | '/privacy-policy'
     | '/profile'
+    | '/terms-of-service'
     | '/welcome'
     | '/create-account/terms'
+    | '/guides/$guide'
     | '/pathogen/$pathogenSlug'
     | '/projects/$id'
     | '/settings'
@@ -246,6 +295,7 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/policy'
     | '/create-account'
+    | '/guides'
     | '/projects'
     | '/settings/'
     | '/projects/$id/details'
@@ -260,15 +310,20 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/login'
+    | '/privacy-policy'
     | '/profile'
+    | '/terms-of-service'
     | '/welcome'
     | '/create-account/terms'
+    | '/guides/$guide'
     | '/pathogen/$pathogenSlug'
     | '/settings'
     | '/settings/members'
     | '/settings/organization'
     | '/settings/policy'
     | '/create-account'
+    | '/guides'
     | '/projects'
     | '/projects/$id'
     | '/projects/$id/details'
@@ -282,9 +337,13 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/login'
+    | '/privacy-policy'
     | '/profile'
+    | '/terms-of-service'
     | '/welcome'
     | '/create-account/terms'
+    | '/guides/$guide'
     | '/pathogen/$pathogenSlug'
     | '/projects/$id'
     | '/settings'
@@ -293,6 +352,7 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/policy'
     | '/create-account/'
+    | '/guides/'
     | '/projects/'
     | '/settings/'
     | '/projects/$id/_layout'
@@ -309,13 +369,18 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcceptInviteOrgRoute: typeof AcceptInviteOrgRoute
   AcceptInviteProjectRoute: typeof AcceptInviteProjectRoute
+  LoginRoute: typeof LoginRoute
+  PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   ProfileRoute: typeof ProfileRoute
+  TermsOfServiceRoute: typeof TermsOfServiceRoute
   WelcomeRoute: typeof WelcomeRoute
   CreateAccountTermsRoute: typeof CreateAccountTermsRoute
+  GuidesGuideRoute: typeof GuidesGuideRoute
   PathogenPathogenSlugRoute: typeof PathogenPathogenSlugRoute
   ProjectsIdRoute: typeof ProjectsIdRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
   CreateAccountIndexRoute: typeof CreateAccountIndexRoute
+  GuidesIndexRoute: typeof GuidesIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
 
@@ -335,11 +400,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/terms-of-service': {
+      id: '/terms-of-service'
+      path: '/terms-of-service'
+      fullPath: '/terms-of-service'
+      preLoaderRoute: typeof TermsOfServiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy-policy': {
+      id: '/privacy-policy'
+      path: '/privacy-policy'
+      fullPath: '/privacy-policy'
+      preLoaderRoute: typeof PrivacyPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accept-invite-project': {
@@ -375,6 +461,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/': {
+      id: '/guides/'
+      path: '/guides'
+      fullPath: '/guides'
+      preLoaderRoute: typeof GuidesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create-account/': {
@@ -424,6 +517,13 @@ declare module '@tanstack/react-router' {
       path: '/pathogen/$pathogenSlug'
       fullPath: '/pathogen/$pathogenSlug'
       preLoaderRoute: typeof PathogenPathogenSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/$guide': {
+      id: '/guides/$guide'
+      path: '/guides/$guide'
+      fullPath: '/guides/$guide'
+      preLoaderRoute: typeof GuidesGuideRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create-account/terms': {
@@ -542,13 +642,18 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcceptInviteOrgRoute: AcceptInviteOrgRoute,
   AcceptInviteProjectRoute: AcceptInviteProjectRoute,
+  LoginRoute: LoginRoute,
+  PrivacyPolicyRoute: PrivacyPolicyRoute,
   ProfileRoute: ProfileRoute,
+  TermsOfServiceRoute: TermsOfServiceRoute,
   WelcomeRoute: WelcomeRoute,
   CreateAccountTermsRoute: CreateAccountTermsRoute,
+  GuidesGuideRoute: GuidesGuideRoute,
   PathogenPathogenSlugRoute: PathogenPathogenSlugRoute,
   ProjectsIdRoute: ProjectsIdRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
   CreateAccountIndexRoute: CreateAccountIndexRoute,
+  GuidesIndexRoute: GuidesIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }
 export const routeTree = rootRouteImport
