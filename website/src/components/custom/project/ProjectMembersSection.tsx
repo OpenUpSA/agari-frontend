@@ -12,7 +12,7 @@ export type ProjectMember = {
   id: string;
   name: string;
   email: string;
-  role: 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Admin' | 'Contributor' | 'Viewer';
+  role: 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Admin' | 'Contributor' | 'Viewer' | 'Mixed';
   status?: 'Active' | 'Pending' | 'Inactive';
 }
 
@@ -95,7 +95,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           
           const orgRoleMap = new Map<string, { role: string; isOrgMember: boolean }>();
           orgMembers.forEach((orgMember: any) => {
-            const key = `${orgMember.user_id}:${orgMember.email}`;
             let displayRole = '';
             if (orgMember.roles?.includes('agari-org-owner')) {
               displayRole = 'Owner';
@@ -108,13 +107,22 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             }
             
             if (displayRole) {
-              orgRoleMap.set(key, { role: displayRole, isOrgMember: true });
+              const emailKey = orgMember.email;
+              const userIdKey = orgMember.user_id;
+              const combinedKey = `${orgMember.user_id}:${orgMember.email}`;
+              
+              orgRoleMap.set(emailKey, { role: displayRole, isOrgMember: true });
+              orgRoleMap.set(userIdKey, { role: displayRole, isOrgMember: true });
+              orgRoleMap.set(combinedKey, { role: displayRole, isOrgMember: true });
             }
           });
           
           const determineHighestRole = (user: any, projectRole: 'Admin' | 'Contributor' | 'Viewer') => {
-            const key = `${user.id || user.user_id}:${user.email}`;
-            const orgInfo = orgRoleMap.get(key);
+            const userId = user.id || user.user_id;
+            const userEmail = user.email;
+            const combinedKey = `${userId}:${userEmail}`;
+            
+            let orgInfo = orgRoleMap.get(userEmail) || orgRoleMap.get(userId) || orgRoleMap.get(combinedKey);
             
             if (orgInfo?.isOrgMember) {
               const roleHierarchy = ['Owner', 'Organisation Admin', 'Organisation Contributor', 'Organisation Viewer'];
@@ -230,7 +238,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           );
         }
       } catch (error) {
-        // Handle error silently
       }
       
       if (!userData) {
@@ -244,7 +251,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             currentProject = { id: projectData.id, title: projectData.name || 'Current Project' };
           }
         } catch (error) {
-          // Handle error silently
         }
         
         setManageRoleDialog({
@@ -435,6 +441,15 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
             <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        );
+      case 'Mixed':
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
           </svg>
         );
       default:

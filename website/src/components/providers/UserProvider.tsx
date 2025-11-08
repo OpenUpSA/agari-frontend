@@ -5,7 +5,7 @@ import { projectService } from '@/services/projectService'
 import { folioApi } from '@/utils/apiClient'
 import { useTokenManager } from '@/hooks/useTokenManager'
 
-type Role = 'Owner' | 'Organisation Admin' | 'Contributor' | 'Viewer'
+type Role = 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Contributor' | 'Viewer'
 
 export interface User {
   id: string
@@ -112,9 +112,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
         } else if (userInfo.roles?.includes('agari-org-admin')) {
           userRole = 'Organisation Admin'
         } else if (userInfo.roles?.includes('agari-org-contributor')) {
-          userRole = 'Contributor'
+          userRole = 'Organisation Contributor'
         } else if (userInfo.roles?.includes('agari-org-viewer')) {
-          userRole = 'Viewer'
+          userRole = 'Organisation Viewer'
         }
         
         setUser({

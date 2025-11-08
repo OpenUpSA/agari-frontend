@@ -24,18 +24,16 @@ export function ProjectTabs({
       { value: 'isolates', label: 'Isolates Table', to: `/projects/${projectId}/isolates` },
     ]
     
-    if (permissions.ready && !permissions.isViewerOnlyContext(projectId, projectOrgId)) {
-      if (permissions.canCreateSubmission(projectId, projectOrgId)) {
+      if (permissions.ready && (permissions.canViewOwnSubmissions(projectId, projectOrgId) || permissions.canViewAllSubmissions(projectId, projectOrgId))) {
         allItems.push({ value: 'submissions', label: 'Submissions', to: `/projects/${projectId}/submissions` })
       }
-      
-      if (permissions.canManageProjectMembers(projectId, projectOrgId)) {
+
+      if (permissions.ready && permissions.canManageProjectSettings(projectId, projectOrgId)) {
         allItems.push({ value: 'settings', label: 'Settings', to: `/projects/${projectId}/settings` })
-      }
     }
     
     return allItems
-  }, [projectId, projectOrgId, permissions.ready])
+  }, [projectId, projectOrgId, permissions])
   
   return <RouteTabs active={active} items={items} />
 }

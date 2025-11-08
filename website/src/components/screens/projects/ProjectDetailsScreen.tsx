@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
 import { projectService, type ProjectResponse } from '@/services/projectService'
+import { usePermissions } from '@/hooks/usePermissions'
 
 function mapProjectToForm(project: ProjectResponse): ProjectDetailsForm {
   return {
@@ -23,6 +24,7 @@ export interface ProjectDetailsScreenProps {
 
 export function ProjectDetailsScreen({ projectId }: ProjectDetailsScreenProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const permissions = usePermissions()
 
   const query = useQuery({
     queryKey: ['study', projectId],
@@ -32,8 +34,16 @@ export function ProjectDetailsScreen({ projectId }: ProjectDetailsScreenProps) {
     retry: 1
   })
 
+  const organisationId = query.data?.organization
+
+  const canManageSettings = permissions.canManageProjectSettings(projectId, organisationId)
+
   const saveMutation = useMutation({
     mutationFn: async (form: ProjectDetailsForm) => {
+      if (!canManageSettings) {
+        throw new Error('You do not have permission to edit project settings')
+      }
+
       return await projectService.updateProject(projectId, {
         name: form.name,
         description: form.description,
@@ -68,9 +78,11 @@ export function ProjectDetailsScreen({ projectId }: ProjectDetailsScreenProps) {
             Study ID: {projectId}
           </p>
         </div>
-        <Button onClick={() => setIsDialogOpen(true)}>
-          Edit Project Details
-        </Button>
+        {canManageSettings && (
+          <Button onClick={() => setIsDialogOpen(true)}>
+            Edit Project Details
+          </Button>
+        )}
       </div>
 
       {query.error && (

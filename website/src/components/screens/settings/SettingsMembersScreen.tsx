@@ -198,13 +198,27 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
     const memberName = manageRoleDialog.member.name;
     
     try {
+      const isOrgOwnerRole = newRole === 'org-owner';
       const isOrgRole = newRole === 'org-admin' || newRole === 'org-contributor' || newRole === 'org-viewer';
       
-      if (isOrgRole) {
+      if (isOrgOwnerRole) {
+        const currentOwner = members.find(m => m.role === 'Owner');
+        if (!currentOwner) {
+          toast.error('Cannot change ownership: Current owner not found');
+          return;
+        }
+        
+        await organisationService.changeOrganisationOwnership(
+          organisationId,
+          currentOwner.id,
+          manageRoleDialog.member.id
+        );
+        
+      } else if (isOrgRole) {
         await organisationService.updateOrganisationMemberRole(
           organisationId,
           manageRoleDialog.member.id,
-          newRole as 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
+          newRole as 'org-admin' | 'org-contributor' | 'org-viewer'
         );
         
       } else if (projectRoles && projectRoles.length > 0) {

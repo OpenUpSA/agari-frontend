@@ -33,6 +33,8 @@ export interface OrganisationMember {
   username?: string;
   role?: string;
   joined_at?: string;
+  projectCount?: number;
+  isMixed?: boolean;
 }
 
 class OrganisationService {
@@ -146,7 +148,6 @@ class OrganisationService {
           role.startsWith('agari-org-')
         );
         
-        let mappedRole = null;
         if (orgRole) {
           const roleMap: { [key: string]: string } = {
             'agari-org-owner': 'Owner',
@@ -154,7 +155,41 @@ class OrganisationService {
             'agari-org-contributor': 'Organisation Contributor',
             'agari-org-viewer': 'Organisation Viewer'
           };
-          mappedRole = roleMap[orgRole] || orgRole;
+          
+          return {
+            user_id: member.user_id,
+            email: member.email,
+            name: member.attributes?.name?.[0],
+            surname: member.attributes?.surname?.[0],
+            role: roleMap[orgRole] || orgRole,
+            username: member.username,
+            joined_at: member.joined_at,
+            projectCount: 0,
+            isMixed: false
+          };
+        }
+        
+        const projectAdminIds = member.attributes?.['project-admin'] || [];
+        const projectContributorIds = member.attributes?.['project-contributor'] || [];
+        
+        const hasProjectAdmin = projectAdminIds.length > 0;
+        const hasProjectContributor = projectContributorIds.length > 0;
+        
+        const allProjectIds = new Set([...projectAdminIds, ...projectContributorIds]);
+        const projectCount = allProjectIds.size;
+        
+        let role: string;
+        let isMixed = false;
+        
+        if (hasProjectAdmin && hasProjectContributor) {
+          role = 'Mixed';
+          isMixed = true;
+        } else if (hasProjectAdmin) {
+          role = 'Project Admin';
+        } else if (hasProjectContributor) {
+          role = 'Project Contributor';
+        } else {
+          role = 'No Role';
         }
         
         return {
@@ -162,9 +197,11 @@ class OrganisationService {
           email: member.email,
           name: member.attributes?.name?.[0],
           surname: member.attributes?.surname?.[0],
-          role: mappedRole,
+          role: role,
           username: member.username,
-          joined_at: member.joined_at
+          joined_at: member.joined_at,
+          projectCount: projectCount,
+          isMixed: isMixed
         };
       });
       
@@ -216,7 +253,7 @@ class OrganisationService {
   async updateOrganisationMemberRole(
     orgId: string, 
     userId: string, 
-    role: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
+    role: 'org-admin' | 'org-contributor' | 'org-viewer'
   ): Promise<void> {
     try {
       const getRedirectUri = (): string => {
@@ -239,6 +276,35 @@ class OrganisationService {
       }
     } catch (error) {
       console.error('Error updating organisation member role:', error);
+      throw error;
+    }
+  }
+
+  async changeOrganisationOwnership(
+    orgId: string,
+    currentOwnerId: string,
+    newOwnerId: string
+  ): Promise<void> {
+    try {
+      const getRedirectUri = (): string => {
+        if (typeof window === 'undefined') {
+          return 'http://localhost:3000';
+        }
+        return window.location.origin;
+      };
+
+      const response = await folioApi.changeOrganisationOwner(orgId, {
+        current_owner_id: currentOwnerId,
+        new_owner_id: newOwnerId,
+        redirect_uri: getRedirectUri()
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to change organisation ownership: ${response.status} ${errorText}`);
+      }
+    } catch (error) {
+      console.error('Error changing organisation ownership:', error);
       throw error;
     }
   }

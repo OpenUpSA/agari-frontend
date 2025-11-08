@@ -109,31 +109,13 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
 
   const pathogenType: PathogenType | null = React.useMemo(() => {
     if (!projectQuery.data?.info?.pathogenId || !pathogensQuery.data) {
-      console.log('Pathogen debug: Missing pathogenId or pathogens data', {
-        pathogenId: projectQuery.data?.info?.pathogenId,
-        pathogensData: pathogensQuery.data
-      })
       return null
     }
-    
-    console.log('Pathogen debug: Looking up pathogen', {
-      pathogenId: projectQuery.data.info.pathogenId,
-      availablePathogens: pathogensQuery.data.map(p => ({ id: p.id, name: p.name }))
-    })
     
     const result = pathogenService.getPathogenTypeFromId(
       projectQuery.data.info.pathogenId, 
       pathogensQuery.data
     )
-    
-    if (!result) {
-      const pathogen = pathogensQuery.data.find(p => p.id === projectQuery.data?.info?.pathogenId)
-      console.log('Pathogen debug: No pathogen type found', {
-        pathogenId: projectQuery.data?.info?.pathogenId,
-        foundPathogen: pathogen,
-        pathogenName: pathogen?.name
-      })
-    }
     
     return result
   }, [projectQuery.data?.info?.pathogenId, pathogensQuery.data])

@@ -239,6 +239,7 @@ export function ProjectsIndexScreen() {
   const [selectedPathogen, setSelectedPathogen] = useState<string>('all')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 9 })
+  const [hasInitialProjectsLoaded, setHasInitialProjectsLoaded] = useState(false)
   const hasSetInitialTab = useRef(false)
   const onboardingStore = useOnboardingStore()
   const permissions = usePermissions()
@@ -325,6 +326,17 @@ export function ProjectsIndexScreen() {
     },
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 3000),
   })
+
+  useEffect(() => {
+    if (!projectsLoading && userAndOrgData && (projectsData || projectsError)) {
+      const minimumLoadTime = hasInitialProjectsLoaded ? 0 : 800
+      const timer = setTimeout(() => {
+        setHasInitialProjectsLoaded(true)
+      }, minimumLoadTime)
+      
+      return () => clearTimeout(timer)
+    }
+  }, [projectsLoading, userAndOrgData, projectsData, projectsError, hasInitialProjectsLoaded])
 
   const { data: pathogensData } = useQuery({
     queryKey: ['pathogens'],
@@ -488,7 +500,10 @@ export function ProjectsIndexScreen() {
           )
           const isPublic = project.privacy === 'Public'
           
-          if (!isPublic && !isFromUserOrg && !isAssignedToUser) {
+          if (isFromUserOrg) {
+          } else if (isPublic) {
+
+          } else {
             return false
           }
         }
@@ -651,7 +666,9 @@ export function ProjectsIndexScreen() {
     }
   }
 
-  if (userOrgLoading || projectsLoading || (!userAndOrgData && !projectsData)) {
+  // Show loading screen while user/org data is loading or while projects are actively loading
+  // Only show content when we have user data AND either projects have loaded or we have an error with initial load complete
+  if (userOrgLoading || !userAndOrgData || projectsLoading || !hasInitialProjectsLoaded) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
         <div className="text-center">

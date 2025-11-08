@@ -304,6 +304,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
       
       <ProjectSubmissionsPanel
         projectId={projectId}
+        projectOrgId={projectQuery.data?.organization}
         pathogenId={pathogenId}
         rows={rows}
         loading={false}

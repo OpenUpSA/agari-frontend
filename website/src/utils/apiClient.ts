@@ -119,22 +119,19 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
         }
         const response = await fetchWithTimeout(url, options, timeoutMs);
 
-        if (response.status === 401) {
-          throw new Error('UNAUTHORIZED_REQUEST');
-        }
-        
-        if (response.status === 403) {
-          throw new Error('FORBIDDEN_REQUEST');
+        if (response.status >= 500) {
+          throw new Error(`Server error: ${response.status} ${response.statusText}`);
         }
         
         return response;
       } catch (error) {
         lastError = error as Error;
         
-
         if (error instanceof Error) {
-          if (error.message.includes('403') || 
-              error.message.includes('400') || error.message.includes('404')) {
+          if (error.message.includes('401') || 
+              error.message.includes('403') || 
+              error.message.includes('400') || 
+              error.message.includes('404')) {
             throw error;
           }
         }
@@ -389,6 +386,11 @@ export const folioApi = {
       method: 'DELETE',
     }),
 
+  getProjectUser: (projectId: string, userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
+      method: 'GET',
+    }),
+
 
   acceptProjectInvite: async (token: string) => {
     const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/project/${token}/accept`, {
@@ -581,17 +583,18 @@ export const folioApi = {
       method: 'GET',
     }),
 
-  addMemberToOrganisation: (orgId: string, data: {
-    user_id?: string;
-    email?: string;
-    role: string;
-    redirect_uri?: string;
-    send_email?: boolean;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    addMemberToOrganisation: (orgId: string, data: {
+      user_id?: string;
+      email?: string;
+      role: string;
+      redirect_uri?: string;
+      send_email?: boolean;
+      force_role?: boolean;
+    }) =>
+      makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
 
   removeMemberFromOrganisation: (orgId: string, data: { user_id: string }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/members`, {
@@ -612,6 +615,20 @@ export const folioApi = {
         role: data.role,
         redirect_uri: data.redirect_uri || 'http://127.0.0.1',
         force_role: data.force_role !== undefined ? data.force_role : true,
+      }),
+    }),
+
+  changeOrganisationOwner: (orgId: string, data: {
+    current_owner_id: string;
+    new_owner_id: string;
+    redirect_uri?: string;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/owner`, {
+      method: 'POST',
+      body: JSON.stringify({
+        current_owner_id: data.current_owner_id,
+        new_owner_id: data.new_owner_id,
+        redirect_uri: data.redirect_uri || window.location.origin,
       }),
     }),
 

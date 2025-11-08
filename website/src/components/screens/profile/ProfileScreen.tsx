@@ -119,6 +119,21 @@ export function ProfileScreen() {
             Organisation Admin
           </span>
         )
+      case 'Organisation Contributor':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
+            <Pencil className="h-3.5 w-3.5" />
+            Organisation Contributor
+          </span>
+        )
+
+        case 'Organisation Viewer':
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
+              <Eye className="h-3.5 w-3.5" />
+              Organisation Viewer
+            </span>
+          )
       case 'Contributor':
         return (
           <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
@@ -128,7 +143,7 @@ export function ProfileScreen() {
         )
       case 'Viewer':
         return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/50">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
             <Eye className="h-3.5 w-3.5" />
             Viewer
           </span>

@@ -1,8 +1,9 @@
 import { toast } from 'sonner'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
 import { EmptyState } from '@/components/custom/EmptyState'
-import { InlineLoading } from '@/components/custom/empty/InlineLoading'
 import { AlertTriangle, RefreshCw, Building, Users, Activity } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { organisationService } from '@/services/organisationService'
@@ -12,6 +13,7 @@ import { MembersSection } from '@/components/custom/settings/MembersSection'
 import { OrganisationActivityLogSection } from '@/components/custom/settings/OrganisationActivityLogSection'
 import { OrganisationInviteMembersDialog, type OrganisationInviteRole } from '@/components/custom/settings/OrganisationInviteMembersDialog'
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useState } from 'react'
 
 export type OrgForm = {
@@ -43,7 +45,7 @@ type OrgApi = {
   contact_email?: string
 }
 
-const settingsNav = [
+const allSettingsNav = [
   { id: 'organisation', title: 'Organisation', icon: Building },
   { id: 'members', title: 'Members', icon: Users },
   { id: 'activity', title: 'Activity Log', icon: Activity },
@@ -62,6 +64,8 @@ function mapApiToForm(api: OrgApi): OrgForm {
 
 export function SettingsOrganizationScreen() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const permissions = usePermissions()
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [isManageRoleDialogOpen, setIsManageRoleDialogOpen] = useState(false)
   const [selectedMember, setSelectedMember] = useState<ProjectMember | null>(null)
@@ -70,6 +74,7 @@ export function SettingsOrganizationScreen() {
     availableProjects: Array<{id: string; title: string}>;
   }>({ projectRoles: [], availableProjects: [] })
   const [loadingRoles, setLoadingRoles] = useState(false)
+  const [pendingNewOwnerEmail, setPendingNewOwnerEmail] = useState<string>('')
 
   const userQuery = useQuery({
     queryKey: ['user-info'],
@@ -104,10 +109,24 @@ export function SettingsOrganizationScreen() {
     staleTime: 5 * 60 * 1000,
   })
 
+  const orgId = userQuery.data?.organisation_id?.[0] || ''
+
+  useEffect(() => {
+    if (permissions.ready && orgId) {
+      if (!permissions.canAccessOrgSettings(orgId)) {
+        toast.error('You do not have permission to access organisation settings')
+        navigate({ to: '/projects' })
+      }
+    }
+  }, [permissions.ready, orgId, permissions, navigate])
+
   const saveMutation = useMutation({
     mutationFn: async (form: OrgForm) => {
-      const orgId = userQuery.data?.organisation_id?.[0]
       if (!orgId) throw new Error('No organisation found')
+      
+      if (!permissions.canManageOrgSettings(orgId)) {
+        throw new Error('You do not have permission to manage organisation settings')
+      }
   
       const payload = {
         name: form.name,
@@ -134,6 +153,68 @@ export function SettingsOrganizationScreen() {
     },
   })
 
+  const transferOwnershipMutation = useMutation({
+    mutationFn: async (email: string) => {
+      if (!orgId) throw new Error('No organisation found')
+      
+      if (!permissions.canTransferOrgOwnership(orgId)) {
+        throw new Error('You do not have permission to transfer ownership')
+      }
+      
+      const currentOwner = membersQuery.data?.find(member => 
+        member.role === 'Owner' || member.role === 'agari-org-owner'
+      )
+      
+      if (!currentOwner) {
+        throw new Error('Current owner not found')
+      }
+      
+      let newOwnerId: string
+      
+      try {
+        const createUserResponse = await folioApi.createUser({
+          email,
+          redirect_uri: window.location.origin,
+          send_email: false
+        })
+
+        if (!createUserResponse.ok) {
+          throw new Error('Failed to create user')
+        }
+
+        const userData = await createUserResponse.json()
+        newOwnerId = userData.user_id
+      } catch (error) {
+        const existingMember = membersQuery.data?.find(m => m.email === email)
+        if (existingMember) {
+          newOwnerId = existingMember.user_id
+        } else {
+          throw new Error('Failed to find or create new owner')
+        }
+      }
+      
+      await organisationService.changeOrganisationOwnership(
+        orgId,
+        currentOwner.user_id,
+        newOwnerId
+      )
+      
+      return email
+    },
+    onSuccess: (email: string) => {
+      setPendingNewOwnerEmail(email)
+      toast.success(`Ownership transfer invitation sent to ${email}`)
+      
+      if (orgId) {
+        queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] })
+      }
+    },
+    onError: (err: any) => {
+      console.error('Transfer ownership error:', err)
+      toast.error(err?.message || 'Failed to transfer ownership')
+    },
+  })
+
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault()
     const element = document.getElementById(targetId)
@@ -150,7 +231,6 @@ export function SettingsOrganizationScreen() {
   }
 
   const handleMembersInvited = (invitedEmails: string[], selectedRole: OrganisationInviteRole) => {
-    const orgId = userQuery.data?.organisation_id?.[0]
     if (orgId) {
       queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] })
     }
@@ -172,7 +252,6 @@ export function SettingsOrganizationScreen() {
       let userData: any = null;
       
       try {
-        const orgId = userQuery.data?.organisation_id?.[0];
         if (!orgId) {
           return;
         }
@@ -260,8 +339,12 @@ export function SettingsOrganizationScreen() {
   const handleRoleSave = async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
     if (!selectedMember) return;
     
-    const orgId = userQuery.data?.organisation_id?.[0];
     if (!orgId) return;
+    
+    if (!permissions.canManageOrgMembers(orgId)) {
+      toast.error('You do not have permission to manage organisation members');
+      return;
+    }
     
     const memberName = selectedMember.name;
     
@@ -297,8 +380,12 @@ export function SettingsOrganizationScreen() {
   }
 
   const handleDeleteMember = async (member: ProjectMember) => {
-    const orgId = userQuery.data?.organisation_id?.[0]
     if (!orgId) return
+
+    if (!permissions.canManageOrgMembers(orgId)) {
+      toast.error('You do not have permission to remove organisation members');
+      return;
+    }
 
     const previousMembers = queryClient.getQueryData(['organisation-members', orgId])
 
@@ -318,6 +405,15 @@ export function SettingsOrganizationScreen() {
     } finally {
       await queryClient.refetchQueries({ queryKey: ['organisation-members', orgId] })
     }
+  }
+
+  const handleAssignNewOwner = (email: string) => {
+    transferOwnershipMutation.mutate(email)
+  }
+
+  const handleCancelOwnerChange = () => {
+    setPendingNewOwnerEmail('')
+    toast.info('Ownership transfer cancelled')
   }
 
   if (userQuery.isLoading || orgQuery.isLoading) {
@@ -369,7 +465,6 @@ export function SettingsOrganizationScreen() {
 
   const initial = orgQuery.data ? mapApiToForm(orgQuery.data) : undefined
   const orgName = orgQuery.data?.name
-  const orgId = userQuery.data?.organisation_id?.[0] || ''
 
   const mappedMembers: ProjectMember[] = (membersQuery.data || [])
     .filter((member: any) => {
@@ -396,6 +491,19 @@ export function SettingsOrganizationScreen() {
       };
     })
   
+  const visibleNav = allSettingsNav.filter(item => {
+    if (item.id === 'organisation') {
+      return permissions.canManageOrgSettings(orgId)
+    }
+    if (item.id === 'members') {
+      return permissions.canManageOrgMembers(orgId)
+    }
+    if (item.id === 'activity') {
+      return permissions.canViewOrgActivityLog(orgId)
+    }
+    return false
+  })
+
   return (
     <div className="min-h-screen bg-neutral-50">
       <div className="max-w-[1440px] mx-auto px-6 py-6">
@@ -409,7 +517,7 @@ export function SettingsOrganizationScreen() {
         <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
           <nav className="md:w-56">
             <div className="sticky top-24 space-y-1">
-              {settingsNav.map((item) => (
+              {visibleNav.map((item) => (
                 <a
                   key={item.id}
                   href={`#${item.id}`}
@@ -424,29 +532,45 @@ export function SettingsOrganizationScreen() {
           </nav>
 
           <main className="flex-1 space-y-8 min-w-0">
-            <OrganisationConfigurationSection
-              currentOrg={initial || {
-                name: '',
-                slug: '',
-                region: '',
-                contactName: '',
-                contactEmail: '',
-                description: ''
-              }}
-              saving={saveMutation.isPending}
-              onSave={handleSave}
-            />
+            {permissions.canManageOrgSettings(orgId) && (
+              <OrganisationConfigurationSection
+                currentOrg={initial || {
+                  name: '',
+                  slug: '',
+                  region: '',
+                  contactName: '',
+                  contactEmail: '',
+                  description: ''
+                }}
+                members={mappedMembers}
+                currentUser={{ id: userQuery.data?.user_id || '' }}
+                saving={saveMutation.isPending}
+                onSave={handleSave}
+                pendingNewOwnerEmail={pendingNewOwnerEmail}
+                onAssignNewOwner={handleAssignNewOwner}
+                onCancelOwnerChange={handleCancelOwnerChange}
+                canManageSettings={permissions.canManageOrgSettings(orgId)}
+                canTransferOwnership={permissions.canTransferOrgOwnership(orgId)}
+              />
+            )}
             
-            <MembersSection
-              members={mappedMembers}
-              saving={false}
-              onInviteMembers={handleInviteMembers}
-              onManageMember={handleManageMember}
-              onDeleteMember={handleDeleteMember}
-              organisationId={orgId}
-            />
+            {permissions.canManageOrgMembers(orgId) && (
+              <MembersSection
+                members={mappedMembers}
+                saving={false}
+                onInviteMembers={handleInviteMembers}
+                onManageMember={handleManageMember}
+                onDeleteMember={handleDeleteMember}
+                organisationId={orgId}
+                canManageMembers={permissions.canManageOrgMembers(orgId)}
+              />
+            )}
             
-            <OrganisationActivityLogSection />
+            {permissions.canViewOrgActivityLog(orgId) && (
+              <OrganisationActivityLogSection 
+                organisationId={orgId}
+              />
+            )}
           </main>
         </div>
       </div>

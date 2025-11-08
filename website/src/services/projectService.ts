@@ -586,6 +586,28 @@ class ProjectService {
     }
   }
 
+  async getProjectUser(projectId: string, userId: string): Promise<any> {
+    try {
+      const response = await folioApi.getProjectUser(projectId, userId);
+      
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error(`User not found in project`);
+        }
+        if (response.status === 403) {
+          throw new Error(`Access denied`);
+        }
+        
+        const errorText = await response.text();
+        throw new Error(`Failed to fetch project user: ${response.status} ${errorText}`);
+      }
+      
+      return await response.json();
+    } catch (error) {
+      throw error;
+    }
+  }
+
   async changeUserRole(projectId: string, userId: string, role: string, forceRole: boolean = true): Promise<void> {
     try {
       const getRedirectUri = (): string => {

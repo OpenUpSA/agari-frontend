@@ -12,6 +12,8 @@ export type OrgMember = {
   email: string;
   role: string;
   status: string;
+  projectCount?: number;
+  isMixed?: boolean;
 };
 
 interface MembersSectionProps {
@@ -21,6 +23,7 @@ interface MembersSectionProps {
   onManageMember?: (member: OrgMember) => void;
   onDeleteMember?: (member: OrgMember) => void;
   organisationId?: string;
+  canManageMembers?: boolean;
 }
 
 const isOwnerRole = (role: string) => {
@@ -33,7 +36,8 @@ export function MembersSection({
   onInviteMembers,
   onManageMember,
   onDeleteMember,
-  organisationId
+  organisationId,
+  canManageMembers = false
 }: MembersSectionProps) {
   const navigate = useNavigate();
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
@@ -56,6 +60,10 @@ export function MembersSection({
         return 'Has full access to the organization and all projects.';
       case 'Organisation Admin':
         return 'Can manage organisation settings, members, and all projects.';
+      case 'Organisation Contributor':
+        return 'Can upload data to all current and future projects.';
+      case 'Organisation Viewer':
+        return 'Can view data from all projects.';
       case 'Mixed':
         return 'This user has different roles across multiple projects.';
       default:
@@ -70,7 +78,6 @@ export function MembersSection({
 
   const handleManageRole = (member: OrgMember) => {
     setOpenDropdown(null);
-    // Prevent action for org owners
     if (isOwnerRole(member.role)) {
       return;
     }
@@ -79,7 +86,6 @@ export function MembersSection({
 
   const handleDisableUser = (member: OrgMember) => {
     setOpenDropdown(null);
-    // Prevent action for org owners
     if (isOwnerRole(member.role)) {
       return;
     }
@@ -87,7 +93,6 @@ export function MembersSection({
 
   const handleDeleteUser = (member: OrgMember) => {
     setOpenDropdown(null);
-    // Prevent action for org owners
     if (isOwnerRole(member.role)) {
       return;
     }
@@ -168,15 +173,17 @@ export function MembersSection({
                   Invite Organisation Admins, Contributors, or Viewers who require access to all current and future projects.
                 </p>
               </div>
-              <Button 
-                variant="default" 
-                className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
-                onClick={onInviteMembers}
-                disabled={saving}
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Invite Organisation Member
-              </Button>
+              {canManageMembers && (
+                <Button 
+                  variant="default" 
+                  className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
+                  onClick={onInviteMembers}
+                  disabled={saving}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Invite Organisation Member
+                </Button>
+              )}
             </div>
           </div>
 
@@ -257,15 +264,49 @@ export function MembersSection({
                               )}
                             </div>
                           )}
+                          {member.role === 'Organisation Contributor' && (
+                            <div 
+                              className="relative"
+                              onMouseEnter={() => setHoveredMember(`${member.id}-contributor`)}
+                              onMouseLeave={() => setHoveredMember(null)}
+                            >
+                              <svg className="h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                                <path d="m12 19 7-7 3 3-7 7-3-3z"></path>
+                                <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+                                <path d="m2 2 7.586 7.586"></path>
+                                <circle cx="11" cy="11" r="2"></circle>
+                              </svg>
+                              {hoveredMember === `${member.id}-contributor` && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
+                                  Can upload data to all current and future projects.
+                                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                           {member.role === 'Organisation Viewer' && (
-                            <Eye className="h-4 w-4 text-gray-500 dark:text-gray-400" />
+                            <div 
+                              className="relative"
+                              onMouseEnter={() => setHoveredMember(`${member.id}-viewer`)}
+                              onMouseLeave={() => setHoveredMember(null)}
+                            >
+                              <Eye className="h-4 w-4 text-gray-500 dark:text-gray-400" />
+                              {hoveredMember === `${member.id}-viewer` && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
+                                  Can view data from all projects.
+                                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                </div>
+                              )}
+                            </div>
                           )}
                           <div>
                             <p className="font-medium text-base text-gray-900 dark:text-gray-100">
                               {member.role}
                             </p>
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                              {member.role === 'Mixed' ? '2 projects' : 'All projects'}
+                              {member.projectCount && member.projectCount > 0
+                                ? `${member.projectCount} project${member.projectCount !== 1 ? 's' : ''}` 
+                                : 'All projects'}
                             </p>
                           </div>
                         </div>
@@ -283,6 +324,7 @@ export function MembersSection({
                       </span>
                     </td>
                     <td className="p-4 text-right">
+                    {canManageMembers && (
                       <div className="relative">
                         <Button 
                           variant="ghost" 
@@ -335,6 +377,7 @@ export function MembersSection({
                           </div>
                         )}
                       </div>
+                    )}
                     </td>
                   </tr>
                 ))}

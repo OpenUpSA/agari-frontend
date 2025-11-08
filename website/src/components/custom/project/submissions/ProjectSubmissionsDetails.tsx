@@ -13,6 +13,7 @@ import { projectService } from '@/services/projectService'
 import { pathogenService } from '@/services/pathogenService'
 import { folioApi } from '@/utils/apiClient'
 import { useUser } from '@/components/providers/UserProvider'
+import { usePermissions } from '@/hooks/usePermissions'
 import { PathogenGrid as ProjectCasesPanel } from '@/components/custom/grid/presets/pathogen/PathogenGrid'
 import type { PathogenRow } from '@/components/custom/grid/presets/pathogen/types'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
@@ -114,6 +115,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const searchParams = useSearch({ from: '/projects/$id/submission/$submissionId' }) as any
   const { currentUser } = useUser()
   const queryClient = useQueryClient()
+  const permissions = usePermissions()
   
   const [loading, setLoading] = React.useState(true)
   const [submission, setSubmission] = React.useState<any>(null)
@@ -207,6 +209,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const isDraft = submission?.status === 'Draft'
   const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
   const canDelete = true
+
+  const canPublishAnyDraft = permissions.canPublishAnyDraft(projectId, project?.organization)
+  const canPublishOwnDraft = permissions.canPublishOwnDraft(projectId, project?.organization)
+
+  // TODO: user id linked to submission so can filter for RBAC
+  
+  const canPublishThisSubmission = canPublishAnyDraft || canPublishOwnDraft
 
   const defaultTab = React.useMemo(() => {
     if (displayableErrors.length > 0) return 'errors'
@@ -636,6 +645,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }
 
   const getPublishButtonTooltip = () => {
+    if (!canPublishThisSubmission) return "You don't have permission to publish this submission"
     if (!hasUploadedFastaFiles) return "FASTA files must be uploaded to storage before publishing"
     if (!validSamples.length) return "No valid samples to publish"
     return ""
@@ -688,7 +698,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               {isDraft ? (
                 <Button 
                   onClick={handlePublish} 
-                  disabled={!isPublishable}
+                  disabled={!isPublishable || !canPublishThisSubmission}
                   title={getPublishButtonTooltip()}
                   className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
                 >
@@ -696,10 +706,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   Publish {validSamples.length} of {totalRecords} isolates
                 </Button>
               ) : (
-                <Button variant="outline" onClick={handleUnpublish}>
-                  <Undo2 className="mr-2 h-4 w-4" />
-                  Unpublish
-                </Button>
+                canPublishThisSubmission && (
+                  <Button variant="outline" onClick={handleUnpublish}>
+                    <Undo2 className="mr-2 h-4 w-4" />
+                    Unpublish
+                  </Button>
+                )
               )}
               
               <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
