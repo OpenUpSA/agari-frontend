@@ -148,7 +148,10 @@ class OrganisationService {
           role.startsWith('agari-org-')
         );
         
-        if (orgRole) {
+        const projectAdminIds = member.attributes?.['project-admin'] || [];
+        const projectContributorIds = member.attributes?.['project-contributor'] || [];
+        
+        if (orgRole && projectAdminIds.length === 0 && projectContributorIds.length === 0) {
           const roleMap: { [key: string]: string } = {
             'agari-org-owner': 'Owner',
             'agari-org-admin': 'Organisation Admin',
@@ -169,11 +172,19 @@ class OrganisationService {
           };
         }
         
-        const projectAdminIds = member.attributes?.['project-admin'] || [];
-        const projectContributorIds = member.attributes?.['project-contributor'] || [];
-        
-        const hasProjectAdmin = projectAdminIds.length > 0;
-        const hasProjectContributor = projectContributorIds.length > 0;
+        if (orgRole === 'agari-org-owner') {
+          return {
+            user_id: member.user_id,
+            email: member.email,
+            name: member.attributes?.name?.[0],
+            surname: member.attributes?.surname?.[0],
+            role: 'Owner',
+            username: member.username,
+            joined_at: member.joined_at,
+            projectCount: 0,
+            isMixed: false
+          };
+        }
         
         const allProjectIds = new Set([...projectAdminIds, ...projectContributorIds]);
         const projectCount = allProjectIds.size;
@@ -181,15 +192,21 @@ class OrganisationService {
         let role: string;
         let isMixed = false;
         
-        if (hasProjectAdmin && hasProjectContributor) {
+        if (orgRole && projectCount > 0) {
           role = 'Mixed';
           isMixed = true;
-        } else if (hasProjectAdmin) {
+        } else if (projectAdminIds.length > 0 && projectContributorIds.length > 0) {
+          role = 'Mixed';
+          isMixed = true;
+        } else if (projectAdminIds.length > 0) {
           role = 'Project Admin';
-        } else if (hasProjectContributor) {
+          isMixed = false;
+        } else if (projectContributorIds.length > 0) {
           role = 'Project Contributor';
+          isMixed = false;
         } else {
           role = 'No Role';
+          isMixed = false;
         }
         
         return {

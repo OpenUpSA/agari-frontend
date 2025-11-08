@@ -15,19 +15,6 @@ export function getUserRoleInfo(user: any): UserRoleInfo {
   const hasOrgContributor = orgRoles.includes('agari-org-contributor');
   const hasOrgViewer = orgRoles.includes('agari-org-viewer');
 
-  if (hasOrgOwner) {
-    return { role: 'Owner', projectCount: 0, isMixed: false };
-  }
-  if (hasOrgAdmin) {
-    return { role: 'Organisation Admin', projectCount: 0, isMixed: false };
-  }
-  if (hasOrgContributor) {
-    return { role: 'Organisation Contributor', projectCount: 0, isMixed: false };
-  }
-  if (hasOrgViewer) {
-    return { role: 'Organisation Viewer', projectCount: 0, isMixed: false };
-  }
-  
   const hasProjectAdmin = projectAdminIds.length > 0;
   const hasProjectContributor = projectContributorIds.length > 0;
   const hasProjectViewer = projectViewerIds.length > 0;
@@ -38,12 +25,31 @@ export function getUserRoleInfo(user: any): UserRoleInfo {
     ...projectViewerIds
   ]);
   const projectCount = allProjectIds.size;
+
+  const orgRoleCount = [hasOrgOwner, hasOrgAdmin, hasOrgContributor, hasOrgViewer].filter(Boolean).length;
+  const projectRoleCount = [hasProjectAdmin, hasProjectContributor, hasProjectViewer].filter(Boolean).length;
   
-  const roleCount = [hasProjectAdmin, hasProjectContributor, hasProjectViewer].filter(Boolean).length;
-  const isMixed = roleCount > 1;
+  const hasAnyOrgRole = orgRoleCount > 0;
+  const hasAnyProjectRole = projectRoleCount > 0;
+  const hasMultipleProjectRoles = projectRoleCount > 1;
+  
+  const isMixed = (hasAnyOrgRole && hasAnyProjectRole) || hasMultipleProjectRoles;
   
   if (isMixed) {
     return { role: 'Mixed', projectCount, isMixed: true };
+  }
+
+  if (hasOrgOwner && !hasAnyProjectRole) {
+    return { role: 'Owner', projectCount: 0, isMixed: false };
+  }
+  if (hasOrgAdmin && !hasAnyProjectRole) {
+    return { role: 'Organisation Admin', projectCount: 0, isMixed: false };
+  }
+  if (hasOrgContributor && !hasAnyProjectRole) {
+    return { role: 'Organisation Contributor', projectCount: 0, isMixed: false };
+  }
+  if (hasOrgViewer && !hasAnyProjectRole) {
+    return { role: 'Organisation Viewer', projectCount: 0, isMixed: false };
   }
   
   if (hasProjectAdmin) {

@@ -64,8 +64,6 @@ export function MembersSection({
         return 'Can upload data to all current and future projects.';
       case 'Organisation Viewer':
         return 'Can view data from all projects.';
-      case 'Mixed':
-        return 'This user has different roles across multiple projects.';
       default:
         return '';
     }
