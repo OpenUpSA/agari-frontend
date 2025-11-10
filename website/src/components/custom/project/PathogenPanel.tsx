@@ -76,6 +76,8 @@ export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: Path
     }
   }, [rows, pathogenType])
 
+  // console.log('nr', rows)
+  
   const registry = useFilterRegistry<PathogenCaseRow>(normalizedRows, filterSpecs)
   const [visibility, setVisibility] = React.useState<Record<string, boolean>>({})
   

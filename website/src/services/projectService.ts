@@ -771,6 +771,7 @@ class ProjectService {
   }
 
   async getAllPublishedSamplesByPathogen(pathogenId: string): Promise<any[]> {
+    // console.log('getting all for pathogen', pathogenId)
     try {
 
       const projectsResponse = await this.listProjects({ 
@@ -784,7 +785,7 @@ class ProjectService {
       
       const validProjects = projectsResponse.projects.filter(project => {
         const projectPathogenId = project.info?.pathogenId;
-        return projectPathogenId === pathogenId;
+        return (projectPathogenId === pathogenId) && (project?.privacy === 'public');
       });
       
       const allCases: any[] = [];
@@ -800,7 +801,7 @@ class ProjectService {
             
             const projectCases: any[] = [];
             
-            for (const study of studies) {
+            for (const study of studies) {              
               try {
                 const studyId = study.study_id || study.studyId;
                 const analyses = await this.getStudyAnalyses(studyId);
@@ -809,6 +810,8 @@ class ProjectService {
                   const analysisState = analysis.analysisState || analysis.state || analysis.status;
                   
                   const normalizedState = typeof analysisState === 'string' ? analysisState.toUpperCase() : '';
+                  // console.log(studyId, study.status, normalizedState)
+
                   if (normalizedState !== 'PUBLISHED') {
                     continue;
                   }
