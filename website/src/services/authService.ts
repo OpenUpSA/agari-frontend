@@ -440,8 +440,15 @@ class AuthService {
 
   storeAccessToken(accessToken: string): void {
     this.safeSetItem(this.tokenKey, accessToken);
-    const expiryTime = Date.now() + (3600 * 1000);
-    this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
+    
+    try {
+      const payload = JSON.parse(atob(accessToken.split('.')[1]));
+      const expiryTime = payload.exp * 1000;
+      this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
+    } catch (error) {
+      const expiryTime = Date.now() + (3600 * 1000);
+      this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
+    }
   }
 
   async refreshAccessToken(): Promise<string> {

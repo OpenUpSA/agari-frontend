@@ -4,12 +4,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { usePermissions } from '@/hooks/usePermissions';
 
 export type ProjectData = {
   id: string;
   title: string;
   description: string;
   pathogen?: string;
+  organisation_id?: string;
 }
 
 interface ProjectDetailsSectionProps {
@@ -23,10 +25,16 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   onSaveProject,
   onDeleteProject
 }) => {
+  const permissions = usePermissions();
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [viewInDialog, setViewInDialog] = useState<'edit' | 'delete'>('edit');
   const [tempTitle, setTempTitle] = useState(project?.title || '');
   const [tempDescription, setTempDescription] = useState(project?.description || '');
+
+  const canDeleteProject = permissions.canDeleteProject(
+    project?.id || '',
+    project?.organisation_id
+  );
 
   useEffect(() => {
     if (project) {
@@ -71,7 +79,11 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
               <CardTitle>Project Details</CardTitle>
               <CardDescription>Update your project's name and description.</CardDescription>
             </div>
-            <Button variant="outline" size="sm" onClick={handleOpenDetailsDialog}>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={handleOpenDetailsDialog}
+            >
               Edit
             </Button>
           </div>
@@ -136,14 +148,16 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
             </div>
           </div>
           <DialogFooter className="flex-row justify-between sm:justify-between">
-            <Button 
-              type="button" 
-              variant="destructive" 
-              onClick={handleDelete}
-            >
-              Delete Project
-            </Button>
-            <div className="flex gap-2">
+            {canDeleteProject && (
+              <Button 
+                type="button" 
+                variant="destructive" 
+                onClick={handleDelete}
+              >
+                Delete Project
+              </Button>
+            )}
+            <div className="flex gap-2 ml-auto">
               <Button type="button" variant="outline" onClick={handleCancel}>
                 Cancel
               </Button>

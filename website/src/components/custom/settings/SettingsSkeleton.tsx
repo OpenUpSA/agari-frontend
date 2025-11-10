@@ -1,7 +1,31 @@
 import * as React from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 
-export function SettingsSkeleton() {
+interface SettingsSkeletonProps {
+  delay?: number
+  loading?: boolean
+}
+
+export function SettingsSkeleton({ delay = 300, loading = true }: SettingsSkeletonProps) {
+  const [showSkeleton, setShowSkeleton] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!loading) {
+      setShowSkeleton(false)
+      return
+    }
+
+    const timer = setTimeout(() => {
+      setShowSkeleton(true)
+    }, delay)
+
+    return () => clearTimeout(timer)
+  }, [loading, delay])
+
+  if (!loading || !showSkeleton) {
+    return null
+  }
+
   return (
     <div className="space-y-6">
       <HeaderSkeleton />

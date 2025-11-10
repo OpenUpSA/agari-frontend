@@ -15,16 +15,33 @@ export type OrgForm = {
   url?: string;
 };
 
+export type OrgMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+};
+
 interface OrganisationConfigurationSectionProps {
   currentOrg: OrgForm;
   saving: boolean;
   onSave: (data: OrgForm) => void;
   currentUser?: { id: string };
   orgOwner?: { id: string; name: string; email: string };
+  members?: OrgMember[];
   pendingNewOwnerEmail?: string;
   onAssignNewOwner?: (email: string) => void;
   onCancelOwnerChange?: () => void;
+  canManageSettings?: boolean;
+  canTransferOwnership?: boolean;
 }
+
+const isOwnerRole = (role: string) => {
+  if (!role) return false;
+  const normalizedRole = role.toLowerCase().trim();
+  return normalizedRole.includes('owner') || normalizedRole === 'agari-org-owner';
+};
 
 export function OrganisationConfigurationSection({ 
   currentOrg, 
@@ -32,9 +49,12 @@ export function OrganisationConfigurationSection({
   onSave,
   currentUser = { id: '1' },
   orgOwner = { id: '1', name: '', email: '' },
+  members = [],
   pendingNewOwnerEmail,
   onAssignNewOwner,
-  onCancelOwnerChange
+  onCancelOwnerChange,
+  canManageSettings = false,
+  canTransferOwnership = false
 }: OrganisationConfigurationSectionProps) {
   const [isNameDialogOpen, setIsNameDialogOpen] = useState(false);
   const [isAbbreviationDialogOpen, setIsAbbreviationDialogOpen] = useState(false);
@@ -117,6 +137,9 @@ export function OrganisationConfigurationSection({
   };
 
   const getInitials = (name: string) => {
+    if (!name || name.trim() === '') {
+      return '??';
+    }
     return name
       .split(' ')
       .map(n => n[0])
@@ -124,6 +147,21 @@ export function OrganisationConfigurationSection({
       .toUpperCase()
       .slice(0, 2);
   };
+
+  const owners = members.filter(member => isOwnerRole(member.role));
+
+  let displayOwners: any[] = [];
+  
+  if (owners.length > 0) {
+    displayOwners = owners;
+  } else if (orgOwner?.email && orgOwner.email.trim()) {
+    displayOwners = [orgOwner];
+  } else {
+    const currentUserMember = members.find(m => m.id === currentUser?.id);
+    if (currentUserMember) {
+      displayOwners = [currentUserMember];
+    }
+  }
 
   return (
     <>
@@ -143,9 +181,12 @@ export function OrganisationConfigurationSection({
                     {currentOrg.name || ''}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleOpenNameDialog} disabled={saving}>
-                  Change name
-                </Button>
+
+                {canManageSettings && (
+                  <Button variant="outline" size="sm" onClick={handleOpenNameDialog} disabled={saving}>
+                    Change name
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -157,9 +198,12 @@ export function OrganisationConfigurationSection({
                     {currentOrg.slug || ''}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleOpenAbbreviationDialog} disabled={saving}>
-                  Change abbreviation
-                </Button>
+
+                {canManageSettings && (
+                  <Button variant="outline" size="sm" onClick={handleOpenAbbreviationDialog} disabled={saving}>
+                    Change abbreviation
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -169,9 +213,12 @@ export function OrganisationConfigurationSection({
                   <h4 className="text-base font-semibold text-gray-900 dark:text-gray-100">Organisation URL</h4>
                   <p className="text-sm text-gray-700 dark:text-gray-300">{currentOrg.url || ''}</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleOpenUrlDialog} disabled={saving}>
-                  Edit
-                </Button>
+
+                {canManageSettings && (
+                  <Button variant="outline" size="sm" onClick={handleOpenUrlDialog} disabled={saving}>
+                    Edit
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -183,16 +230,21 @@ export function OrganisationConfigurationSection({
                     {currentOrg.description || ''}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={handleOpenAboutDialog} disabled={saving}>
-                  Edit
-                </Button>
+
+                {canManageSettings && (
+                  <Button variant="outline" size="sm" onClick={handleOpenAboutDialog} disabled={saving}>
+                    Edit
+                  </Button>
+                )}
               </div>
             </div>
 
             <div className="px-6 py-6">
               <div className="overflow-hidden rounded-md border border-gray-200 dark:border-gray-700">
                 <div className="p-4">
-                  <h4 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Organisation owner</h4>
+                  <h4 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                    Organisation owner{displayOwners.length > 1 ? 's' : ''}
+                  </h4>
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                     Transfer ownership to another member of this workspace. This action is permanent and cannot be undone.
                   </p>
@@ -203,34 +255,49 @@ export function OrganisationConfigurationSection({
                     <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
                       An invitation to become the new owner has been sent to <strong>{pendingNewOwnerEmail}</strong>. The transfer will complete once they accept.
                     </p>
-                    <Button variant="outline" size="sm" className="mt-3" onClick={handleCancelOwnerChange}>
-                      Cancel Transfer
-                    </Button>
+
+                    {canTransferOwnership && (
+                      <Button variant="outline" size="sm" className="mt-3" onClick={handleCancelOwnerChange}>
+                        Cancel Transfer
+                      </Button>
+                    )}
+                  </div>
+                ) : displayOwners.length > 0 ? (
+                  <div className="border-t border-gray-200 bg-slate-50 dark:border-gray-700 dark:bg-slate-800/50">
+                    {displayOwners.map((owner, index) => (
+                      <div key={owner.id || owner.email} className={`flex flex-col items-start justify-between gap-4 p-4 sm:flex-row sm:items-center ${index > 0 ? 'border-t border-gray-200 dark:border-gray-700' : ''}`}>
+                        <div className="flex items-center space-x-4">
+                          <div className="relative w-10 h-10 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center">
+                            <span className="text-sm text-zinc-500">
+                              {getInitials(owner.name)}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="font-medium text-gray-900 dark:text-gray-50">{owner.name}</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400">{owner.email}</p>
+                          </div>
+                        </div>
+
+                        {canTransferOwnership && (
+                          <Button 
+                            variant="destructive" 
+                            size="sm"
+                            onClick={() => setIsOwnerDialogOpen(true)}
+                            className="sm:ml-auto"
+                          >
+                            Transfer ownership
+                          </Button>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-start justify-between gap-4 border-t border-gray-200 bg-slate-50 p-4 sm:flex-row sm:items-center dark:border-gray-700 dark:bg-slate-800/50">
-                    {orgOwner?.email && (
-                      <div className="flex items-center space-x-4">
-                        <div className="relative w-10 h-10 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center">
-                          <span className="text-sm text-zinc-500">
-                            {getInitials(orgOwner.name)}
-                          </span>
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900 dark:text-gray-50">{orgOwner.name}</p>
-                          <p className="text-sm text-gray-500 dark:text-gray-400">{orgOwner.email}</p>
-                        </div>
-                      </div>
-                    )}
-                    <Button 
-                      variant="destructive" 
-                      onClick={() => setIsOwnerDialogOpen(true)}
-                      disabled={currentUser.id !== orgOwner?.id}
-                      title={currentUser.id !== orgOwner?.id ? "Only the organisation owner can perform this action." : ""}
-                      className="sm:ml-auto"
-                    >
-                      Assign new owner
-                    </Button>
+                  <div className="p-4 border-t border-gray-200 bg-slate-50 dark:border-gray-700 dark:bg-slate-800/50">
+                    <div className="text-center py-4">
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
+                        No organization members found.
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>

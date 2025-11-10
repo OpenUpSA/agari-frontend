@@ -71,6 +71,14 @@ function AcceptInviteScreen() {
           }
           navigate({ to: '/create-account' })
         } else {
+          setTimeout(() => {
+            try {
+              window.dispatchEvent(new CustomEvent('project-invite-accepted'));
+            } catch (error) {
+              console.warn('Failed to dispatch project-invite-accepted event:', error);
+            }
+          }, 100);
+          
           if (projectId) {
             window.location.href = `/projects/${projectId}?t=${Date.now()}`
           } else {

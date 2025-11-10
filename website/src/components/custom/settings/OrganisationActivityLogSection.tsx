@@ -1,4 +1,7 @@
 import React from 'react';
+import { usePermissions } from '@/hooks/usePermissions';
+import { InlineLoading } from '@/components/custom/empty/InlineLoading';
+import { AccessDeniedNotice } from '@/components/custom/AccessDeniedNotice';
 
 export type ActivityLogEntry = {
   id: string;
@@ -9,11 +12,54 @@ export type ActivityLogEntry = {
 
 interface OrganisationActivityLogSectionProps {
   activityLog?: ActivityLogEntry[];
+  organisationId?: string;
 }
 
 export function OrganisationActivityLogSection({ 
-  activityLog = [] 
+  activityLog = [],
+  organisationId
 }: OrganisationActivityLogSectionProps) {
+  const permissions = usePermissions();
+  
+  if (!organisationId) {
+    return null;
+  }
+  
+  if (!permissions.ready) {
+    return (
+      <section id="activity" className="scroll-mt-24">
+        <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
+          <div className="flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-800">
+            <h3 className="text-2xl font-semibold leading-none tracking-tight">Organisation Activity Log</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Tracks key events like project and member changes in the organisation.</p>
+          </div>
+          <div className="p-6">
+            <InlineLoading />
+          </div>
+        </div>
+      </section>
+    );
+  }
+  
+  if (!permissions.canViewOrgActivityLog(organisationId)) {
+    return (
+      <section id="activity" className="scroll-mt-24">
+        <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
+          <div className="flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-800">
+            <h3 className="text-2xl font-semibold leading-none tracking-tight">Organisation Activity Log</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Tracks key events like project and member changes in the organisation.</p>
+          </div>
+          <div className="p-6">
+            <AccessDeniedNotice
+              title="Access Denied"
+              message="Only Organisation Owners and Admins can view the activity log."
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
+  
   return (
     <section id="activity" className="scroll-mt-24">
       <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">

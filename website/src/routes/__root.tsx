@@ -44,7 +44,8 @@ window.__vite_plugin_react_preamble_installed__ = true`
 const queryClient = new QueryClient()
 
 // const noHeaderPaths = ['/', '/create-account', '/login', '/guides', '/terms-and-conditions', '/privacy-policy']
-const noHeaderPaths = ['/create-account', '/login']
+// const noHeaderPaths = ['/create-account', '/login']
+const noHeaderPaths = ['/create-account', '/login', 'accept-invite']
 const getHeaderVisible = (path:string) => !noHeaderPaths.some((blocked) => blocked === '/' ? path === '/' : path.startsWith(blocked))
 
 function RootComponent() {

@@ -7,7 +7,7 @@ import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/custom/Spinner'
 import { FileText, Upload, Download, X, Files, File } from 'lucide-react'
 import { folioApi } from '@/utils/apiClient'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { analysisService, ValidationError } from '@/services/analysisService'
 import { pathogenService } from '@/services/pathogenService'
 
@@ -62,6 +62,7 @@ export function NewUploadDialog({
   submitting = false,
 }: NewUploadDialogProps) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [currentStep, setCurrentStep] = React.useState<1 | 2 | 'uploading'>(1)
   const [genomicFormat, setGenomicFormat] = React.useState<'single' | 'multi' | ''>(
     isOverwrite ? initialGenomicFormat : ''
@@ -266,12 +267,24 @@ export function NewUploadDialog({
       })
 
     } catch (error) {
+      console.error('Upload error:', error)
+      
+      try {
+        queryClient.invalidateQueries({ queryKey: ['projects'] })
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
+        queryClient.invalidateQueries({ queryKey: ['user-info'] })
+      
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('invalidate-user-info'))
+        }
+      } catch (cleanupError) {
+        console.warn('Failed to clean up state after upload error:', cleanupError)
+      }
+      
       if (error instanceof ValidationError) {
         console.error('Validation errors:', error.fieldErrors)
         setValidationErrors(error.fieldErrors)
       } else {
-        console.error('Upload error:', error)
-        
         const userFriendlyError = 'There was an error with your submission. Please try again later.'
         
         onSubmit?.({

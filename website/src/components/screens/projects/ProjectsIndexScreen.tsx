@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Search, Plus, FolderOpen, ChevronDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Spinner } from '@/components/custom'
 
 type Organization = {
   id: string
@@ -137,7 +138,7 @@ const fetchProjects = async (params: {
       name: project.name,
       pathogen: project.pathogen || 'Unknown',
       description: project.description,
-      organization: project.organisation_id || project.organization || 'Unknown',
+      organization: project.organization || project.organisation_id || 'Unknown',
       privacy: mapPrivacy(project.privacy),
       status: project.status || 'active',
       owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
@@ -232,6 +233,7 @@ const PaginationControls: React.FC<{
 export function ProjectsIndexScreen() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const search = useSearch({ strict: false }) as any
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'assigned' | 'my-org' | 'all'>('assigned')
   const [searchQuery, setSearchQuery] = useState('')
@@ -239,9 +241,28 @@ export function ProjectsIndexScreen() {
   const [selectedPathogen, setSelectedPathogen] = useState<string>('all')
   const [pinnedProjects, setPinnedProjects] = useState<Set<string>>(new Set())
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 9 })
+  const [minLoadingComplete, setMinLoadingComplete] = useState(false)
   const hasSetInitialTab = useRef(false)
   const onboardingStore = useOnboardingStore()
   const permissions = usePermissions()
+
+  // Effect to handle refresh after project creation
+  useEffect(() => {
+    if (search?.refreshProjects === 'true') {
+      // Clear the URL parameter first
+      navigate({ 
+        to: '/projects',
+        search: {},
+        replace: true
+      })
+      
+      // Force cache refresh for newly created project
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] })
+      }, 1000)
+    }
+  }, [search, navigate, queryClient])
 
   const extractDisplayName = (email: string) => {
     const localPart = email.split('@')[0];
@@ -251,44 +272,54 @@ export function ProjectsIndexScreen() {
   };
 
   useEffect(() => {
-    const handleInvalidateUserInfo = () => {
-      queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
-      queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
-    };
-    
-    window.addEventListener('invalidate-user-info', handleInvalidateUserInfo);
-    
-    return () => {
-      window.removeEventListener('invalidate-user-info', handleInvalidateUserInfo);
-    };
-  }, [queryClient]);
+    const minLoadingTimer = setTimeout(() => {
+      setMinLoadingComplete(true);
+    }, 800);
+
+    return () => clearTimeout(minLoadingTimer);
+  }, []);
 
   useEffect(() => {
     const isFreshLogin = localStorage.getItem('agari_fresh_login');
     const loginEmail = localStorage.getItem('agari_login_email');
     
-    if (isFreshLogin === 'true' && loginEmail && onboardingStore?.profile && onboardingStore?.profile?.firstName) {
-      setTimeout(() => {
-        const displayName = onboardingStore?.profile?.firstName || extractDisplayName(loginEmail);
-        toast(
-          <div className="flex items-start">
-            <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <path d="m9 11 3 3L22 4"></path>
-              </svg>
-            </div>
-            <div className="ml-3 flex-1">
-              <p className="text-sm font-semibold">Welcome back, {displayName}!</p>
-            </div>
-          </div>
-        );
+    if (isFreshLogin === 'true' && loginEmail) {
+
+      const handleUserInfoLoaded = () => {
+
+        setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+          queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+        }, 200);
         
-        localStorage.removeItem('agari_fresh_login');
-        localStorage.removeItem('agari_login_email');
-      }, 300);
+        window.removeEventListener('user-info-loaded', handleUserInfoLoaded);
+      };
+      
+      window.addEventListener('user-info-loaded', handleUserInfoLoaded);
+      
+      if (onboardingStore?.profile && onboardingStore?.profile?.firstName) {
+        setTimeout(() => {
+          const displayName = onboardingStore?.profile?.firstName || extractDisplayName(loginEmail);
+          toast(
+            <div className="flex items-start">
+              <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <path d="m9 11 3 3L22 4"></path>
+                </svg>
+              </div>
+              <div className="ml-3 flex-1">
+                <p className="text-sm font-semibold">Welcome back, {displayName}!</p>
+              </div>
+            </div>
+          );
+        }, 800);
+      }
+      
+      localStorage.removeItem('agari_fresh_login');
+      localStorage.removeItem('agari_login_email');
     }
-  }, [onboardingStore.profile]);
+  }, [onboardingStore.profile, queryClient]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -302,28 +333,43 @@ export function ProjectsIndexScreen() {
     setPagination(p => ({ ...p, pageIndex: 0 }))
   }, [activeTab, debouncedSearchQuery, selectedPathogen])
 
-  const { data: userAndOrgData, isLoading: userOrgLoading } = useQuery({
+  const { data: userAndOrgData, isLoading: userOrgLoading, error: userOrgError } = useQuery({
     queryKey: ['user-and-organization'],
     queryFn: fetchUserAndOrganization,
-    staleTime: 15 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
+    retry: (failureCount, error) => {
+
+      const isFreshLogin = localStorage.getItem('agari_fresh_login') === 'true';
+      if (isFreshLogin && failureCount < 5) return true;
+      if (failureCount < 3) return true;
+      return false;
+    },
+    retryDelay: (attemptIndex) => Math.min(1000 * Math.pow(2, attemptIndex), 5000),
   })
 
-  const { data: projectsData, isLoading: projectsLoading, error: projectsError } = useQuery({
+  const { data: projectsData, isLoading: projectsLoading, error: projectsError, refetch: refetchProjects, isFetching: projectsRefetching, isInitialLoading: projectsInitialLoading } = useQuery({
     queryKey: ['projects', 'all'],
     queryFn: () => fetchProjects({ limit: 100 }),
     staleTime: 3 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    enabled: !!userAndOrgData,
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
+    enabled: !!userAndOrgData?.userInfo && !userOrgError,
     retry: (failureCount, error) => {
-      if (error?.message?.includes('No authentication token available') && failureCount < 3) {
-        return true;
+      const isFreshLogin = localStorage.getItem('agari_fresh_login') === 'true';
+      
+      if (error?.message?.includes('No authentication token available')) {
+        if (isFreshLogin && failureCount < 6) return true;
+        if (failureCount < 4) return true;
       }
-      return failureCount < 2;
+      
+      if (failureCount < 4) return true;
+      return false;
     },
-    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 3000),
+    retryDelay: (attemptIndex) => Math.min(1500 * Math.pow(2, attemptIndex), 6000),
   })
 
   const { data: pathogensData } = useQuery({
@@ -339,11 +385,85 @@ export function ProjectsIndexScreen() {
   const orgData = userAndOrgData?.organization
 
   useEffect(() => {
-    if (!hasSetInitialTab.current && orgData) {
-      setActiveTab('my-org')
+    if (!hasSetInitialTab.current && orgData && projectsData && userInfo && !projectsLoading && !projectsRefetching) {
+      const assignedIds = getAssignedProjectIds(userInfo.attributes, userInfo, projectsData.projects)
+      const hasAssignedProjects = assignedIds.size > 0
+      
+      const hasOrgProjects = projectsData.projects.some(project => {
+        return project.organization === orgData.name || 
+               project.organization === orgData.id ||
+               project.organization === orgData.slug ||
+               (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+                userInfo.organisation_id.includes(project.organization)) ||
+               (userInfo?.user_id && project.owner === userInfo.user_id) ||
+               (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+                userInfo.organisation_id.some((orgId: string) => 
+                  project.organization === orgId || 
+                  project.organization.includes(orgId) ||
+                  orgId.includes(project.organization)
+                ))
+      })
+      
+      if (hasAssignedProjects) {
+        setActiveTab('assigned')
+      } else if (hasOrgProjects) {
+        setActiveTab('my-org')  
+      } else {
+        setActiveTab('all')
+      }
+      
       hasSetInitialTab.current = true
     }
-  }, [orgData])
+    }, [orgData, projectsData, projectsLoading, projectsRefetching, userInfo])
+
+  useEffect(() => {
+    let invalidationTimeout: NodeJS.Timeout | null = null;
+
+    const handleInvalidateUserInfo = () => {
+      if (invalidationTimeout) clearTimeout(invalidationTimeout);
+      invalidationTimeout = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+      }, 300);
+    };
+
+    const handleOnboardingComplete = () => {
+      if (invalidationTimeout) clearTimeout(invalidationTimeout);
+      invalidationTimeout = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+      }, 300);
+    };
+
+    const handleOrgInviteAccepted = () => {
+      if (invalidationTimeout) clearTimeout(invalidationTimeout);
+      invalidationTimeout = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+      }, 300);
+    };
+
+    const handleProjectInviteAccepted = () => {
+      if (invalidationTimeout) clearTimeout(invalidationTimeout);
+      invalidationTimeout = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+      }, 300);
+    };
+    
+    window.addEventListener('invalidate-user-info', handleInvalidateUserInfo);
+    window.addEventListener('onboarding-complete', handleOnboardingComplete);
+    window.addEventListener('org-invite-accepted', handleOrgInviteAccepted);
+    window.addEventListener('project-invite-accepted', handleProjectInviteAccepted);
+    
+    return () => {
+      if (invalidationTimeout) clearTimeout(invalidationTimeout);
+      window.removeEventListener('invalidate-user-info', handleInvalidateUserInfo);
+      window.removeEventListener('onboarding-complete', handleOnboardingComplete);
+      window.removeEventListener('org-invite-accepted', handleOrgInviteAccepted);
+      window.removeEventListener('project-invite-accepted', handleProjectInviteAccepted);
+    };
+  }, [queryClient]);
 
   const pathogens = Array.isArray(pathogensData) ? pathogensData : (pathogensData?.pathogens || [])
 
@@ -363,38 +483,6 @@ export function ProjectsIndexScreen() {
     onSuccess: async (projectResponse) => {
       setIsCreateDialogOpen(false)
       
-      const newProject: Project = {
-        id: projectResponse.id,
-        name: projectResponse.name,
-        pathogen: projectResponse.pathogen || 'Unknown',
-        description: projectResponse.description || '',
-        organization: projectResponse.organization || 'Unknown',
-        privacy: mapPrivacy(projectResponse.privacy),
-        status: projectResponse.status || 'active',
-        owner: projectResponse.owner || userInfo?.user_id,
-        createdAt: projectResponse.createdAt || new Date().toISOString()
-      }
-      
-      queryClient.setQueryData(['projects', 'all'], (oldData: any) => {
-        if (!oldData) return { projects: [newProject], pagination: { page: 1, limit: 1000, total_count: 1, total_pages: 1, has_next: false, has_prev: false } }
-        
-        const existingProject = oldData.projects.find((p: Project) => p.id === newProject.id)
-        if (existingProject) {
-          return oldData
-        }
-        
-        const updatedProjects = [newProject, ...oldData.projects]
-        
-        return {
-          ...oldData,
-          projects: updatedProjects,
-          pagination: {
-            ...oldData.pagination,
-            total_count: updatedProjects.length
-          }
-        }
-      })
-      
       toast(
         <div className="flex items-start">
           <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
@@ -407,39 +495,18 @@ export function ProjectsIndexScreen() {
             <p className="text-sm font-semibold">Project "{projectResponse.name}" created successfully!</p>
           </div>
         </div>
-      );
+      )
       
-      queryClient.invalidateQueries({ queryKey: ['user-info'] })
-      
-      setTimeout(() => {
-        queryClient.refetchQueries({ queryKey: ['projects', 'all'] }).then(() => {
-          queryClient.setQueryData(['projects', 'all'], (currentData: any) => {
-            if (!currentData || !currentData.projects) return currentData
-            
-            const hasNewProject = currentData.projects.some((p: Project) => p.id === newProject.id)
-            if (!hasNewProject) {
-              return {
-                ...currentData,
-                projects: [newProject, ...currentData.projects],
-                pagination: {
-                  ...currentData.pagination,
-                  total_count: currentData.projects.length + 1
-                }
-              }
-            }
-            return currentData
-          })
-        }).catch((error) => {
-        })
-      }, 1000)
-      
-      setActiveTab('assigned');
-      setPagination(p => ({ ...p, pageIndex: 0 }));
-      
+      // Navigate to project settings immediately with a flag to refresh when returning
       navigate({ 
         to: '/projects/$id/settings', 
-        params: { id: projectResponse.id } 
+        params: { id: projectResponse.id },
+        search: { refreshProjects: 'true' }
       })
+      
+      // Switch to assigned tab and reset pagination for when user returns
+      setActiveTab('assigned')
+      setPagination(p => ({ ...p, pageIndex: 0 }))
     },
     onError: (error: Error) => {
       toast.error(`Failed to create project: ${error.message}`)
@@ -462,6 +529,7 @@ export function ProjectsIndexScreen() {
   }, [userInfo, allProjects])
   
   const filteredProjects = useMemo(() => {
+    if ((!allProjects || allProjects.length === 0) && (projectsLoading || projectsRefetching)) return []
     if (!allProjects || allProjects.length === 0) return []
     
     return allProjects.filter(project => {
@@ -472,10 +540,21 @@ export function ProjectsIndexScreen() {
           const isAssigned = assignedProjectIds.has(project.id)
           if (!isAssigned) return false
         } else if (activeTab === 'my-org') {
-          const isFromUserOrg = orgData && (
+          if (!orgData) return false
+          
+          const isFromUserOrg = (
             project.organization === orgData.name || 
             project.organization === orgData.id ||
-            project.organization === orgData.slug
+            project.organization === orgData.slug ||
+            (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+             userInfo.organisation_id.includes(project.organization)) ||
+            (userInfo?.user_id && project.owner === userInfo.user_id) ||
+            (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+             userInfo.organisation_id.some((orgId: string) => 
+               project.organization === orgId || 
+               project.organization.includes(orgId) ||
+               orgId.includes(project.organization)
+             ))
           )
           
           if (!isFromUserOrg) return false
@@ -488,7 +567,10 @@ export function ProjectsIndexScreen() {
           )
           const isPublic = project.privacy === 'Public'
           
-          if (!isPublic && !isFromUserOrg && !isAssignedToUser) {
+          if (isFromUserOrg) {
+          } else if (isPublic) {
+
+          } else {
             return false
           }
         }
@@ -651,12 +733,84 @@ export function ProjectsIndexScreen() {
     }
   }
 
-  if (userOrgLoading || projectsLoading || (!userAndOrgData && !projectsData)) {
+  const isUserDataLoading = userOrgLoading || (!userAndOrgData && !userOrgError)
+  const isProjectsDataPending = userAndOrgData?.userInfo && !userOrgError && (projectsInitialLoading || (projectsLoading && !projectsData))
+  const isAnyDataRefetching = projectsRefetching && (!projectsData || projectsData.projects.length === 0)
+  
+  const shouldShowLoading = !minLoadingComplete || 
+    isUserDataLoading || 
+    isProjectsDataPending || 
+    isAnyDataRefetching
+
+  if (shouldShowLoading) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
         <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-green-800 dark:border-green-700"></div>
-          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading projects...</p>
+          <Spinner size="lg" color="primary" />
+          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+            Loading projects...
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (userOrgError && !userAndOrgData) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+        <div className="text-center max-w-md mx-auto px-4">
+          <div className="mb-6">
+            <svg className="h-12 w-12 text-red-500 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-50 mb-3">
+            Unable to Load User Information
+          </h3>
+          <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+            We're having trouble loading your user information. Please try refreshing the page.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (userAndOrgData && projectsError) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+        <div className="text-center max-w-md mx-auto px-4">
+          <div className="mb-6">
+            <svg className="h-12 w-12 text-red-500 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-50 mb-3">
+            Unable to Load Projects
+          </h3>
+          <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+            We're having trouble loading your projects. Please try refresh the page.
+          </p>
+          <div className="space-y-4">
+            <Button 
+              onClick={() => {
+                refetchProjects();
+              }}
+              className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
+              disabled={projectsLoading}
+            >
+              {projectsLoading ? (
+                <div className="flex items-center gap-2">
+                  <Spinner size="sm" color="white" />
+                  <span>Retrying...</span>
+                </div>
+              ) : (
+                'Try Again'
+              )}
+            </Button>
+            <div className="text-xs text-gray-500 dark:text-gray-600">
+              You can also try refreshing the page if the issue persists
+            </div>
+          </div>
         </div>
       </div>
     )

@@ -106,6 +106,7 @@ export function TermsConditionsScreen() {
       queryClient.invalidateQueries({ queryKey: ['user-info'] })
       
       window.dispatchEvent(new Event('refetch-user'))
+      window.dispatchEvent(new CustomEvent('onboarding-complete'))
       
       const redirectUrl = localStorage.getItem('agari_redirect_after_onboarding')
       

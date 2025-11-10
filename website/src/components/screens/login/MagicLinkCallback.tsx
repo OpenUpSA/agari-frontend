@@ -100,12 +100,12 @@ export function MagicLinkCallback() {
             }
             
             await queryClient.invalidateQueries({ queryKey: ['user-info'] })
-            await queryClient.invalidateQueries({ queryKey: ['projects'] })
-            await queryClient.invalidateQueries({ queryKey: ['organization'] })
+            await queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
+            await queryClient.invalidateQueries({ queryKey: ['projects', 'all'] })
             
             await Promise.all([
-              queryClient.refetchQueries({ queryKey: ['user-info'] }),
-              queryClient.refetchQueries({ queryKey: ['projects'] })
+              queryClient.refetchQueries({ queryKey: ['user-and-organization'] }),
+              queryClient.refetchQueries({ queryKey: ['projects', 'all'] })
             ])
             
             await new Promise(resolve => setTimeout(resolve, 500))

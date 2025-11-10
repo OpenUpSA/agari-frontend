@@ -2,7 +2,8 @@ import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { NewUploadDialog } from '@/components/custom/project/submissions/NewUploadDialog'
-import { Package, Plus, FileText, ChevronDown, Info, AlertCircle, CheckCircle } from 'lucide-react'
+import { Package, Plus, FileText, ChevronDown } from 'lucide-react'
+import { usePermissions } from '@/hooks/usePermissions'
 import { toast } from 'sonner'
 
 export type SubmissionRow = {
@@ -26,6 +27,7 @@ type PolicyType = {
 
 export interface ProjectSubmissionsPanelProps {
   projectId: string
+  projectOrgId?: string
   pathogenId?: string
   rows?: SubmissionRow[]
   loading?: boolean
@@ -49,6 +51,7 @@ export interface ProjectSubmissionsPanelProps {
 
 export function ProjectSubmissionsPanel({
   projectId,
+  projectOrgId,
   pathogenId,
   rows = [],
   loading = false,
@@ -60,10 +63,15 @@ export function ProjectSubmissionsPanel({
   onViewSubmission,
   onRefresh,
 }: ProjectSubmissionsPanelProps) {
+  const permissions = usePermissions()
   const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false)
   const [sortBy, setSortBy] = React.useState('Last Modified')
   const [hoveredSubmission, setHoveredSubmission] = React.useState<string | null>(null)
   const [sortDropdownOpen, setSortDropdownOpen] = React.useState(false)
+
+  const canCreateSubmission = permissions.canCreateSubmission(projectId, projectOrgId)
+
+  // TODO: user id linked to submission so can filter for RBAC
 
   const handleUploadComplete = (payload: { 
     name?: string;
@@ -198,14 +206,16 @@ export function ProjectSubmissionsPanel({
               )}
             </div>
             
-            <Button 
-              onClick={() => setUploadDialogOpen(true)}
-              disabled={loading}
-              className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              New Submission
-            </Button>
+            {canCreateSubmission && (
+              <Button 
+                onClick={() => setUploadDialogOpen(true)}
+                disabled={loading}
+                className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                New Submission
+              </Button>
+            )}
           </div>
         </div>
 
@@ -267,20 +277,26 @@ export function ProjectSubmissionsPanel({
             <div className="flex flex-col items-center justify-center h-48 border-2 border-dashed border-gray-300 rounded-lg bg-slate-50 dark:bg-slate-900/50">
               <Package className="h-10 w-10 text-gray-400 mb-3" />
               <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">No submissions yet</h3>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Create a submission to begin uploading data to this project.</p>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {canCreateSubmission 
+                  ? "Create a submission to begin uploading data to this project."
+                  : "No submissions available to view."}
+              </p>
             </div>
           </div>
         )}
       </div>
 
-      <NewUploadDialog
-        open={uploadDialogOpen}
-        onOpenChange={setUploadDialogOpen}
-        projectId={projectId}
-        pathogenId={pathogenId}
-        onSubmit={handleUploadComplete}
-        submitting={loading}
-      />
+      {canCreateSubmission && (
+        <NewUploadDialog
+          open={uploadDialogOpen}
+          onOpenChange={setUploadDialogOpen}
+          projectId={projectId}
+          pathogenId={pathogenId}
+          onSubmit={handleUploadComplete}
+          submitting={loading}
+        />
+      )}
     </div>
   )
 }

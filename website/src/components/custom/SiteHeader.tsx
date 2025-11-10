@@ -10,11 +10,12 @@ import { useUserPrefs } from '@/hooks/useUserPrefs'
 import path from 'path'
 
 const pathogenLinks: Record<string, string> = {
-  Cholera: '/pathogen/cholera',
-  'COVID-19': '/pathogen/covid-19',
-  Malaria: '/pathogen/malaria',
-  'Klebsiella pneumoniae': '/pathogen/klebsiella-pneumoniae',
   Mpox: '/pathogen/mpox',
+  Klebsiella: '/pathogen/klebsiella',
+  Cholera: '/pathogen/cholera',
+  'Covid 19': '/pathogen/covid-19',
+  'Malaria Human': '/pathogen/malaria-human',
+  'Malaria Vector': '/pathogen/malaria-vector',
 }
 const pathogenItems = Object.keys(pathogenLinks)
 

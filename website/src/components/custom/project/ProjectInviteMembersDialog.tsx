@@ -63,30 +63,50 @@ export function ProjectInviteMembersDialog({
     staleTime: 10 * 60 * 1000,
   })
 
-  /* Uncomment when backend is ready
-  
   const { data: allUsers, isLoading: isLoadingUsers } = useQuery({
-    queryKey: ['all-users'],
+    queryKey: ['organisation-members', userInfo?.organisation_id],
     queryFn: async () => {
-      const response = await folioApi.listAllUsers()
+      if (!userInfo?.organisation_id) {
+        throw new Error('No organisation ID available')
+      }
+      const response = await folioApi.listOrganisationMembers(userInfo.organisation_id)
       if (!response.ok) {
-        throw new Error('Failed to fetch users')
+        throw new Error('Failed to fetch organisation members')
       }
       const data = await response.json()
       const usersList = data.users || data || []
-      return usersList.map((user: any) => ({
-        id: user.user_id || user.id,
-        name: user.name || user.full_name || user.username || user.email?.split('@')[0] || 'Unknown User',
-        email: user.email,
-        username: user.username
-      }))
+      return usersList.map((user: any) => {
+        const firstName = user.attributes?.name?.[0] || ''
+        const surname = user.attributes?.surname?.[0] || ''
+        
+        let displayName = ''
+        if (firstName && surname) {
+          displayName = `${firstName} ${surname}`
+        } else if (firstName) {
+          displayName = firstName
+        } else if (surname) {
+          displayName = surname
+        }
+        
+        if (!displayName) {
+          if (user.username && !user.username.includes('@')) {
+            displayName = user.username
+          } else {
+            displayName = user.email ? user.email.split('@')[0] : 'Unknown User'
+          }
+        }
+        
+        return {
+          id: user.user_id || user.id,
+          name: displayName,
+          email: user.email,
+          username: user.username
+        }
+      })
     },
-    enabled: open,
+    enabled: open && !!userInfo?.organisation_id,
     staleTime: 5 * 60 * 1000,
   })
-  */
-  const allUsers: any[] = []
-  const isLoadingUsers = false
 
   const mutation = useMutation({
     mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[]; capturedRole: InviteRole }) => {
@@ -263,11 +283,14 @@ export function ProjectInviteMembersDialog({
   const filteredExistingMembers = React.useMemo(() => {
     if (!allUsers) return []
     
-    return allUsers.filter((member: any) => 
-      member.name.toLowerCase().includes(memberSearch.toLowerCase()) || 
-      member.email.toLowerCase().includes(memberSearch.toLowerCase())
-    )
-  }, [allUsers, memberSearch])
+    return allUsers.filter((member: any) => {
+      const isCurrentUser = member.id === userInfo?.user_id || member.email === userInfo?.email
+      if (isCurrentUser) return false
+      
+      return member.name.toLowerCase().includes(memberSearch.toLowerCase()) || 
+             member.email.toLowerCase().includes(memberSearch.toLowerCase())
+    })
+  }, [allUsers, memberSearch, userInfo])
 
   const serverError =
     (mutation.error as any)?.response?.data?.error ||
@@ -334,7 +357,6 @@ export function ProjectInviteMembersDialog({
               </div>
             </div>
 
-            {/* To uncomment when backend is ready
             <div className="space-y-4">
               <div>
                 <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Add existing members</h3>
@@ -425,7 +447,6 @@ export function ProjectInviteMembersDialog({
                 </div>
               </div>
             </div>
-            */}
           </div>
         </div>
 

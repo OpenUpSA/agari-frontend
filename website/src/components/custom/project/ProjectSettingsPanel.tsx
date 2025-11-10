@@ -8,6 +8,7 @@ import { ProjectMembersSection, type ProjectMember } from '@/components/custom/p
 import { ActivityLogTable } from '@/components/custom/project/ActivityLogTable';
 import { ProjectDetailsSection } from '@/components/custom/project/ProjectDetailsSection';
 import { projectService } from '@/services/projectService';
+import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 
 export type ProjectSettingsForm = {
@@ -22,6 +23,7 @@ export type ProjectData = {
   description: string;
   pathogen?: string;
   privacy?: SharingPolicy;
+  organisation_id?: string;
 }
 
 export type ActivityLogEntry = {
@@ -49,7 +51,7 @@ export interface ProjectSettingsPanelProps {
   onDeleteProject?: () => void;
 }
 
-const settingsNav = [
+const allSettingsNav = [
   { id: 'details', title: 'Details', icon: FileText },
   { id: 'policy', title: 'Sharing Policy', icon: Shield },
   { id: 'members', title: 'Members', icon: Users },
@@ -67,33 +69,30 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
 }: ProjectSettingsPanelProps) {
   
   const navigate = useNavigate();
+  const permissions = usePermissions();
   const [isInviteDialogOpen, setIsInviteDialogOpen] = React.useState(false);
   const [logSearchTerm, setLogSearchTerm] = React.useState('');
   const [refreshTrigger, setRefreshTrigger] = React.useState(0);
 
-  const currentSharingPolicy = React.useMemo(() => project?.privacy, [project?.privacy]);
+  const projectId = project?.id || '';
+  const projectOrgId = project?.organisation_id;
 
-  const [localMembers, setLocalMembers] = React.useState(members);
-  
-  React.useEffect(() => {
-    if (!project?.id) {
-      setLocalMembers(members);
-      return;
+  const canManageSettings = permissions.canManageProjectSettings(projectId, projectOrgId);
+  const canDeleteProject = permissions.canDeleteProject(projectId, projectOrgId);
+  const canManageMembers = permissions.canManageProjectMembers(projectId, projectOrgId);
+  const canViewActivityLog = React.useMemo(() => {
+    if (!permissions.ready || !projectId) return false;
+
+    if (projectOrgId && permissions.isMyOrgProject(projectOrgId)) {
+      if (permissions.isOwner() || permissions.isOrgAdmin()) {
+        return true;
+      }
     }
-    const timeoutId = setTimeout(() => {
-      try {
-      const pendingKey = `pending-invitations-${project.id}`;
-      const pendingInvitations = localStorage.getItem(pendingKey);
-      const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
-      setLocalMembers([...members, ...pending]);
-    } catch (error) {
-      console.warn('Failed to load pending invitations:', error);
-      setLocalMembers(members);
-    }
-  }, 0);
-  
-  return () => clearTimeout(timeoutId);
-  }, [members, project?.id]);
+    
+    return permissions.isProjectAdmin(projectId);
+  }, [permissions, projectId, projectOrgId]);
+
+  const currentSharingPolicy = React.useMemo(() => project?.privacy, [project?.privacy]);
 
   const handleNavClick = React.useCallback((e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
@@ -106,24 +105,50 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
     }
   }, []);
 
-  const handleMembersInvited = React.useCallback((invitedData: { emails: string[]; role: string }) => {
-    setTimeout(() => {
+  const handleMembersInvited = React.useCallback((invitedEmails: string[], selectedRole: string) => {
+    if (project?.id) {
+      const storageKey = `agari_pending_project_invites_${project.id}`;
+      const existing = localStorage.getItem(storageKey);
+      const existingInvites = existing ? JSON.parse(existing) : [];
+      
+      const newInvites = invitedEmails.map(email => ({
+        email,
+        role: selectedRole,
+        invitedAt: Date.now()
+      }));
+      
+      localStorage.setItem(storageKey, JSON.stringify([...existingInvites, ...newInvites]));
+      
+      setTimeout(() => {
+        setRefreshTrigger(prev => prev + 1);
+      }, 100);
+    } else {
       setRefreshTrigger(prev => prev + 1);
-    }, 3000);
+    }
+    
     onMembersInvited?.();
-  }, [onMembersInvited]);
+  }, [project?.id, onMembersInvited]);
 
   const handleDownloadLog = React.useCallback(() => {
     console.log('Download log must be wired up here');
   }, []);
 
   const handleSharingPolicyChange = React.useCallback((policy: SharingPolicy) => {
+    if (!canManageSettings) {
+      toast.error('You do not have permission to change the sharing policy');
+      return;
+    }
     onSavePolicy?.(policy);
-  }, [onSavePolicy]);
+  }, [onSavePolicy, canManageSettings]);
 
   const handleDeleteProject = React.useCallback(async () => {
     if (!project?.id) {
       console.error('No project ID available for deletion');
+      return;
+    }
+    
+    if (!canDeleteProject) {
+      toast.error('You do not have permission to delete this project');
       return;
     }
     
@@ -173,7 +198,16 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
         }
       }
     }
-  }, [project, navigate]);
+  }, [project, navigate, canDeleteProject]);
+
+  const visibleNav = React.useMemo(() => {
+    return allSettingsNav.filter(item => {
+      if (item.id === 'log') {
+        return canViewActivityLog;
+      }
+      return true;
+    });
+  }, [canViewActivityLog]);
 
   return (
     <>
@@ -181,7 +215,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
         {/* Navigation Sidebar */}
         <nav className="md:w-56">
           <div className="sticky top-24 space-y-1">
-            {settingsNav.map(item => (
+            {visibleNav.map(item => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
@@ -200,10 +234,10 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           {/* Project Details Section */}
           <section id="details" className="scroll-mt-24">
             <ProjectDetailsSection 
-              project={project}
-              onSaveProject={onSaveProject}
-              onDeleteProject={handleDeleteProject}
-            />
+            project={project}
+            onSaveProject={onSaveProject}
+            onDeleteProject={handleDeleteProject}
+          />
           </section>
 
           {/* Sharing Policy Section */}
@@ -218,20 +252,23 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           <section id="members" className="scroll-mt-24">
             <ProjectMembersSection 
               projectId={project?.id}
+              organizationId={projectOrgId}
               onInviteMembers={() => setIsInviteDialogOpen(true)}
               refreshTrigger={refreshTrigger}
             />
           </section>
           
           {/* Activity Log Section */}
-          <section id="log" className="scroll-mt-24">
-            <ActivityLogTable 
-              logEntries={activityLog} 
-              searchTerm={logSearchTerm}
-              onSearchChange={setLogSearchTerm}
-              onDownloadLog={handleDownloadLog}
-            />
-          </section>
+          {canViewActivityLog && (
+            <section id="log" className="scroll-mt-24">
+              <ActivityLogTable 
+                logEntries={activityLog} 
+                searchTerm={logSearchTerm}
+                onSearchChange={setLogSearchTerm}
+                onDownloadLog={handleDownloadLog}
+              />
+            </section>
+          )}
         </main>
       </div>
 
@@ -240,9 +277,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
         onOpenChange={setIsInviteDialogOpen}
         projectId={project?.id || ''}
         defaultRole="Viewer"
-        onSuccess={(invitedEmails, selectedRole) => {
-          handleMembersInvited({ emails: invitedEmails, role: selectedRole });
-        }}
+        onSuccess={handleMembersInvited}
       />
     </>
   );

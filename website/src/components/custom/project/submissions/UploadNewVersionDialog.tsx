@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/custom/Spinner'
 import { FileText, Upload, Download, X, Ban } from 'lucide-react'
 import { analysisService, ValidationError } from '@/services/analysisService'
+import { useQueryClient } from '@tanstack/react-query'
 
 export interface UploadNewVersionDialogProps {
   open: boolean
@@ -41,6 +42,7 @@ export function UploadNewVersionDialog({
   submitting = false,
 }: UploadNewVersionDialogProps) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [currentStep, setCurrentStep] = React.useState<'upload' | 'uploading'>('upload')
   const [files, setFiles] = React.useState<FileList | null>(null)
   const [progress, setProgress] = React.useState(0)
@@ -131,9 +133,21 @@ export function UploadNewVersionDialog({
       })
 
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Upload failed'
       console.error('Upload error:', error)
       
+      try {
+        queryClient.invalidateQueries({ queryKey: ['projects'] })
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
+        queryClient.invalidateQueries({ queryKey: ['user-info'] })
+        
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('invalidate-user-info'))
+        }
+      } catch (cleanupError) {
+        console.warn('Failed to clean up state after upload error:', cleanupError)
+      }
+      
+      const errorMessage = error instanceof Error ? error.message : 'Upload failed'
       setError(errorMessage)
       
       onSubmit?.({
@@ -257,12 +271,10 @@ export function UploadNewVersionDialog({
                       if (validFiles.length > 0) {
                         const dt = new DataTransfer()
                         
-                        // Add existing files first
                         if (files) {
                           Array.from(files).forEach(file => dt.items.add(file))
                         }
                         
-                        // Add new valid files
                         validFiles.forEach(file => dt.items.add(file))
                         
                         setFiles(dt.files)
@@ -276,7 +288,6 @@ export function UploadNewVersionDialog({
                       accept=".tsv,.fasta,.fa"
                       onChange={(e) => {
                         if (e.target.files && e.target.files.length > 0) {
-                          // Combine with existing files if any
                           const dt = new DataTransfer()
                           if (files) {
                             Array.from(files).forEach(file => dt.items.add(file))
@@ -284,7 +295,6 @@ export function UploadNewVersionDialog({
                           Array.from(e.target.files).forEach(file => dt.items.add(file))
                           setFiles(dt.files)
                           
-                          // Reset the input so the same files can be selected again
                           e.target.value = ''
                         }
                       }}

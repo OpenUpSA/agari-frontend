@@ -29,7 +29,6 @@ export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenTyp
       return column?.accessor || ((row) => (row as any)[id])
     }
   })
-  // Default visibility derived from column metadata (showByDefault)
   const defaultVisibility = React.useMemo(() => {
     const rec: Record<string, boolean> = {}
     columns.forEach((c) => {
@@ -39,9 +38,13 @@ export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenTyp
   }, [columns])
 
   const [visibility, setVisibility] = React.useState<Record<string, boolean>>(() => defaultVisibility)
-  const filtered = React.useMemo(() => registry.getFilteredRows(rows, visibility), [registry, rows, visibility])
+  const filtered = React.useMemo(() => {
+    const result = registry.getFilteredRows(rows, visibility)
+    if (result.length === 0 && rows.length > 0) {
+    }
+    return result
+  }, [registry, rows, visibility])
 
-  // Update visibility when default visibility changes (e.g., pathogen type changes)
   React.useEffect(() => {
     setVisibility(defaultVisibility)
   }, [defaultVisibility])

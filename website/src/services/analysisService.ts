@@ -389,7 +389,7 @@ formData.append('file', tsvFile);
       }
       
       if (!submissionDetails?.files?.length) {
-        throw new Error(`Could not retrieve file information after ${maxRetries} attempts. The submission was created but files cannot be uploaded.`);
+        throw new Error(`Could not retrieve file information. The submission was created but files cannot be uploaded.`);
       }
 
       const filesWithoutObjectIds = submissionDetails.files.filter((file: any) => 

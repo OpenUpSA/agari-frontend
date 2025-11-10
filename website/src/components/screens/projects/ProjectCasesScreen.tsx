@@ -55,7 +55,10 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
               const studyCases: CaseRow[] = [];
               
               for (const analysis of analyses) {
-                if (analysis.analysisState !== 'PUBLISHED') {
+                const analysisState = analysis.analysisState || analysis.state || analysis.status;
+                const normalizedState = typeof analysisState === 'string' ? analysisState.toUpperCase() : '';
+                
+                if (normalizedState !== 'PUBLISHED') {
                   continue
                 }
                 
@@ -109,37 +112,22 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
 
   const pathogenType: PathogenType | null = React.useMemo(() => {
     if (!projectQuery.data?.info?.pathogenId || !pathogensQuery.data) {
-      console.log('Pathogen debug: Missing pathogenId or pathogens data', {
-        pathogenId: projectQuery.data?.info?.pathogenId,
-        pathogensData: pathogensQuery.data
-      })
       return null
     }
-    
-    console.log('Pathogen debug: Looking up pathogen', {
-      pathogenId: projectQuery.data.info.pathogenId,
-      availablePathogens: pathogensQuery.data.map(p => ({ id: p.id, name: p.name }))
-    })
     
     const result = pathogenService.getPathogenTypeFromId(
       projectQuery.data.info.pathogenId, 
       pathogensQuery.data
     )
     
-    if (!result) {
-      const pathogen = pathogensQuery.data.find(p => p.id === projectQuery.data?.info?.pathogenId)
-      console.log('Pathogen debug: No pathogen type found', {
-        pathogenId: projectQuery.data?.info?.pathogenId,
-        foundPathogen: pathogen,
-        pathogenName: pathogen?.name
-      })
-    }
-    
     return result
   }, [projectQuery.data?.info?.pathogenId, pathogensQuery.data])
   
-  if (query.isLoading || projectQuery.isLoading || pathogensQuery.isLoading) {
-    return <SettingsSkeleton />
+  const isLoading = query.isLoading || query.isFetching || projectQuery.isLoading || pathogensQuery.isLoading || studiesQuery.isLoading
+  const hasData = query.data && query.data.length > 0
+  
+  if (isLoading && !query.data) {
+    return <SettingsSkeleton loading={true} delay={250} />
   }
   
   if (!pathogenType) {
@@ -156,7 +144,7 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
     <div className="py-2">
       <ProjectCasesPanel 
         rows={query.data ?? []} 
-        loading={query.isLoading}
+        loading={isLoading}
         pathogenType={pathogenType}
         showRowSelection={true}
       />

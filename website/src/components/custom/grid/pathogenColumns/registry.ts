@@ -54,16 +54,15 @@ export function getColumnsForPathogen<T extends PathogenCaseRow>(
   const commonColumns = getCommonColumns<T>()
   const specificColumns = config.getColumns()
   
-  const columnMap = new Map<string, ColumnDef<T>>()
+  const allColumns = [...commonColumns]
   
-  commonColumns.forEach(col => {
-    columnMap.set(col.id, col)
-  })
   specificColumns.forEach(col => {
-    columnMap.set(col.id, col)
+    if (!allColumns.find(existing => existing.id === col.id)) {
+      allColumns.push(col)
+    }
   })
   
-  return specificColumns.map(col => columnMap.get(col.id)).filter(Boolean) as ColumnDef<T>[]
+  return allColumns
 }
 
 

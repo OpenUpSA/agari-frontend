@@ -1,13 +1,14 @@
 import { folioApi } from '@/utils/apiClient';
+import { getUserRoleInfo } from '@/utils/roleHelpers';
 
 export interface OrganisationRequest {
   name: string;
   abbreviation?: string;
-  description?: string;
+  about?: string;
   country?: string;
   city?: string;
   address?: string;
-  website?: string;
+  url?: string;
   contact_email?: string;
 }
 
@@ -15,11 +16,11 @@ export interface OrganisationResponse {
   id: string;
   name: string;
   abbreviation?: string;
-  description?: string;
+  about?: string;
   country?: string;
   city?: string;
   address?: string;
-  website?: string;
+  url?: string;
   contact_email?: string;
   created_at?: string;
   updated_at?: string;
@@ -33,6 +34,9 @@ export interface OrganisationMember {
   username?: string;
   role?: string;
   joined_at?: string;
+  projectCount?: number;
+  isMixed?: boolean;
+  showAllProjects?: boolean;
 }
 
 class OrganisationService {
@@ -142,29 +146,19 @@ class OrganisationService {
       const rawMembers = Array.isArray(data) ? data : data.members || data.users || [];
       
       const mappedMembers = rawMembers.map((member: any) => {
-        const orgRole = member.roles?.find((role: string) => 
-          role.startsWith('agari-org-')
-        );
-        
-        let mappedRole = null;
-        if (orgRole) {
-          const roleMap: { [key: string]: string } = {
-            'agari-org-owner': 'Owner',
-            'agari-org-admin': 'Organisation Admin',
-            'agari-org-contributor': 'Organisation Contributor',
-            'agari-org-viewer': 'Organisation Viewer'
-          };
-          mappedRole = roleMap[orgRole] || orgRole;
-        }
+        const roleInfo = getUserRoleInfo(member);
         
         return {
           user_id: member.user_id,
           email: member.email,
           name: member.attributes?.name?.[0],
           surname: member.attributes?.surname?.[0],
-          role: mappedRole,
+          role: roleInfo.displayRole,
           username: member.username,
-          joined_at: member.joined_at
+          joined_at: member.joined_at,
+          projectCount: roleInfo.projectCount,
+          isMixed: !roleInfo.showAllProjects && roleInfo.displayRole === 'Mixed',
+          showAllProjects: roleInfo.showAllProjects
         };
       });
       
@@ -216,7 +210,7 @@ class OrganisationService {
   async updateOrganisationMemberRole(
     orgId: string, 
     userId: string, 
-    role: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
+    role: 'org-admin' | 'org-contributor' | 'org-viewer'
   ): Promise<void> {
     try {
       const getRedirectUri = (): string => {
@@ -243,6 +237,35 @@ class OrganisationService {
     }
   }
 
+  async changeOrganisationOwnership(
+    orgId: string,
+    currentOwnerId: string,
+    newOwnerId: string
+  ): Promise<void> {
+    try {
+      const getRedirectUri = (): string => {
+        if (typeof window === 'undefined') {
+          return 'http://localhost:3000';
+        }
+        return window.location.origin;
+      };
+
+      const response = await folioApi.changeOrganisationOwner(orgId, {
+        current_owner_id: currentOwnerId,
+        new_owner_id: newOwnerId,
+        redirect_uri: getRedirectUri()
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to change organisation ownership: ${response.status} ${errorText}`);
+      }
+    } catch (error) {
+      console.error('Error changing organisation ownership:', error);
+      throw error;
+    }
+  }
+
   async removeOrganisationMember(orgId: string, userId: string): Promise<void> {
     try {
       const response = await folioApi.removeMemberFromOrganisation(orgId, { user_id: userId });
@@ -252,8 +275,7 @@ class OrganisationService {
         
         if (response.status === 404 && errorText.includes('User not found in Keycloak')) {
           throw new Error(
-            'This user no longer exists in the authentication system. ' +
-            'Please contact support to clean up this member record.'
+            'This user no longer exists in the authentication system. '
           );
         }
         

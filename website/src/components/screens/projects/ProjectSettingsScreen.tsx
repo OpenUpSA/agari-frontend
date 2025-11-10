@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useParams } from '@tanstack/react-router';
+import { useParams, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   ProjectSettingsPanel, 
@@ -9,6 +9,7 @@ import {
 import { type ProjectMember } from '@/components/custom/project/ProjectMembersTable';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { projectService } from '@/services/projectService';
+import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton';
 
@@ -24,6 +25,8 @@ const ErrorMessage = React.memo(({ message }: { message: string }) => (
 export function ProjectSettingsScreen() {
   const { id: studyId } = useParams({ from: '/projects/$id/settings' });
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const permissions = usePermissions();
 
   const projectQuery = useQuery({
     queryKey: ['project', studyId, 'settings'],
@@ -34,13 +37,28 @@ export function ProjectSettingsScreen() {
         title: studyResponse.name,
         description: studyResponse.description,
         pathogen: studyResponse.info?.pathogen,
-        privacy: (studyResponse.privacy || studyResponse.info?.privacy) as SharingPolicy
+        privacy: (studyResponse.privacy || studyResponse.info?.privacy) as SharingPolicy,
+        organisation_id: studyResponse.organization
       };
     },
     staleTime: 10 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     retry: 1,
   });
+
+  React.useEffect(() => {
+    if (!permissions.ready || !projectQuery.data) return;
+
+    const canAccess = permissions.canManageProjectSettings(
+      projectQuery.data.id,
+      projectQuery.data.organisation_id
+    );
+
+    if (!canAccess) {
+      toast.error('You do not have permission to access project settings');
+      navigate({ to: '/projects/$id', params: { id: studyId } });
+    }
+  }, [permissions.ready, projectQuery.data, permissions, navigate, studyId]);
 
   const activityLogQuery = useQuery({
     queryKey: ['project', studyId, 'activity-log'],
@@ -147,11 +165,11 @@ export function ProjectSettingsScreen() {
     return <ErrorMessage message="Failed to load project data. Please check if the study exists and try again." />;
   }
   
-  if (projectQuery.isLoading) {
+  if (projectQuery.isLoading || !permissions.ready) {
     return (
       <div className="min-h-screen bg-neutral-50">
         <div className="pl-0 pr-6 py-2">
-          <SettingsSkeleton />
+          <SettingsSkeleton loading={projectQuery.isLoading} delay={250} />
         </div>
       </div>
     );
