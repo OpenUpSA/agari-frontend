@@ -38,12 +38,12 @@ export function LoginScreen(props: any) {
 
       {phase === 'username' && (
         <>
-          <div className="w-full max-w-[340px] bg-white rounded-xl shadow-md px-10 py-8">
+          <div className="w-full max-w-[340px] bg-background rounded-xl shadow-md px-10 py-8">
             <div className="relative min-h-[184px]">
               <TransitionPhase isActive={phase === 'username'}>
                 <TransitionItem isActive={phase === 'username'} delay={75} direction="up">
                   <div className="text-center mb-8">
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2">Login to AGARI</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">Login to AGARI</h1>
                     <p className="text-sm text-gray-600">Enter your email to continue.</p>
                   </div>
                 </TransitionItem>

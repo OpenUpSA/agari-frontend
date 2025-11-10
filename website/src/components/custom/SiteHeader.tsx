@@ -19,7 +19,7 @@ const pathogenLinks: Record<string, string> = {
 }
 const pathogenItems = Object.keys(pathogenLinks)
 
-export function SiteHeader() {
+export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false)
   const { currentUser, logout } = useUser()
   const navigate = useNavigate()
@@ -30,10 +30,12 @@ export function SiteHeader() {
 
   const [isPathogenRoute, setIsPathogenRoute] = useState(pathname.startsWith('/pathogen/'))
   const [isProjectsRoute, setIsProjectsRoute] = useState(pathname === '/projects')
+  const [isGuidesRoute, setIsGuidesRoute] = useState(pathname.startsWith('/guides'))
 
   useEffect(() => {
     setIsPathogenRoute(pathname.startsWith('/pathogen/'))
     setIsProjectsRoute(pathname === '/projects')
+    setIsGuidesRoute(pathname.startsWith('/guides'))
   }, [pathname])
 
   const canSeeSettings = 
@@ -65,7 +67,7 @@ export function SiteHeader() {
   const tabClass = (active?:boolean) => `flex items-center px-2 py-2 min-h-10 rounded-md text-zinc-950 dark:text-zinc-50 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors ${active ? 'bg-gray-100 dark:bg-gray-800' : ''}`
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900">
+    <header className={`${sticky ? 'sticky ' : ''}top-0 z-50 w-full border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900`}>
       <div className="max-w-[1440px] mx-auto px-6">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-center gap-6">
@@ -92,12 +94,23 @@ export function SiteHeader() {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <Link to="/projects">
+              {currentUser && (
+                <Link to="/projects">
+                  <button
+                    className={tabClass(isProjectsRoute)}
+                  >
+                    <div className="flex items-center px-1">
+                      <span className="text-sm font-medium">Projects</span>
+                    </div>
+                  </button>
+                </Link>
+              )}
+              <Link to="/guides">
                 <button
-                  className={tabClass(isProjectsRoute)}
+                  className={tabClass(isGuidesRoute)}
                 >
                   <div className="flex items-center px-1">
-                    <span className="text-sm font-medium">Projects</span>
+                    <span className="text-sm font-medium text-green-600">Guides</span>
                   </div>
                 </button>
               </Link>
@@ -105,79 +118,88 @@ export function SiteHeader() {
           </div>
 
           <div className="flex items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="relative w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center hover:bg-gray-100 hover:dark:bg-gray-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2">
-                  <span className="text-sm text-zinc-500 dark:text-zinc-300">
-                    {currentUser?.name
-                      ? currentUser.name
-                          .split(' ')
-                          .map(n => n[0])
-                          .join('')
-                          .slice(0, 2)
-                          .toUpperCase()
-                      : ''}
-                  </span>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[8rem]">
-                <div className="p-1">
-                  <div className="flex items-center space-x-1 rounded-md bg-gray-200 dark:bg-gray-700 p-1">
-                    <button
-                      onMouseDown={e => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        handleThemeChange('light')
-                      }}
-                      className={themeButtonClass('light')}
-                      aria-label="Set light theme"
-                    >
-                      <Sun className="h-4 w-4" />
-                    </button>
-                    <button
-                      onMouseDown={e => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        handleThemeChange('dark')
-                      }}
-                      className={themeButtonClass('dark')}
-                      aria-label="Set dark theme"
-                    >
-                      <Moon className="h-4 w-4" />
-                    </button>
-                    <button
-                      onMouseDown={e => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        handleThemeChange('system')
-                      }}
-                      className={themeButtonClass('system')}
-                      aria-label="Set system theme"
-                    >
-                      <Laptop className="h-4 w-4" />
-                    </button>
+            {currentUser ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="relative w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center hover:bg-gray-100 hover:dark:bg-gray-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2">
+                    <span className="text-sm text-zinc-500 dark:text-zinc-300">
+                      {currentUser?.name
+                        ? currentUser.name
+                            .split(' ')
+                            .map(n => n[0])
+                            .join('')
+                            .slice(0, 2)
+                            .toUpperCase()
+                        : ''}
+                    </span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[8rem]">
+                  <div className="p-1">
+                    <div className="flex items-center space-x-1 rounded-md bg-gray-200 dark:bg-gray-700 p-1">
+                      <button
+                        onMouseDown={e => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          handleThemeChange('light')
+                        }}
+                        className={themeButtonClass('light')}
+                        aria-label="Set light theme"
+                      >
+                        <Sun className="h-4 w-4" />
+                      </button>
+                      <button
+                        onMouseDown={e => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          handleThemeChange('dark')
+                        }}
+                        className={themeButtonClass('dark')}
+                        aria-label="Set dark theme"
+                      >
+                        <Moon className="h-4 w-4" />
+                      </button>
+                      <button
+                        onMouseDown={e => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          handleThemeChange('system')
+                        }}
+                        className={themeButtonClass('system')}
+                        aria-label="Set system theme"
+                      >
+                        <Laptop className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <DropdownMenuItem onSelect={() => handleNav('/profile')}>
-                  <User className="mr-1 h-4 w-4" />
-                  Profile
-                </DropdownMenuItem>
-                {canSeeSettings && (
-                  <DropdownMenuItem onSelect={() => handleNav('/settings/organization')}>
-                    <Settings className="mr-1 h-4 w-4" />
-                    Settings
+                  <DropdownMenuItem onSelect={() => handleNav('/profile')}>
+                    <User className="mr-1 h-4 w-4" />
+                    Profile
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => {}}>Terms of Service</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => {}}>Privacy Policy</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={logout}>
-                  <LogOut className="mr-1 h-4 w-4" />
-                  Sign Out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {canSeeSettings && (
+                    <DropdownMenuItem onSelect={() => handleNav('/settings/organization')}>
+                      <Settings className="mr-1 h-4 w-4" />
+                      Settings
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => {}}>Terms of Service</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => {}}>Privacy Policy</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={logout}>
+                    <LogOut className="mr-1 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex items-center justify-center min-w-[80px] px-3 py-2 rounded-md bg-zinc-100 text-sm font-medium text-green-600 hover:bg-zinc-200 transition-colors"
+              >
+                Sign in
+              </Link>
+            )}
 
             <div className="sm:hidden">
               <Button
@@ -220,16 +242,29 @@ export function SiteHeader() {
             <div className="text-sm font-semibold text-gray-500 dark:text-gray-400 px-3 py-2 pt-4">
               Other
             </div>
+            {currentUser && (
+              <Link
+                to="/projects"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`block rounded-md px-3 py-2 text-base font-medium ${
+                  isProjectsRoute
+                    ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-50'
+                    : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80'
+                }`}
+              >
+                Projects
+              </Link>
+            )}
             <Link
-              to="/projects"
+              to="/guides"
               onClick={() => setIsMobileMenuOpen(false)}
               className={`block rounded-md px-3 py-2 text-base font-medium ${
-                isProjectsRoute
+                isGuidesRoute
                   ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-50'
                   : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80'
               }`}
             >
-              Projects
+              Guides
             </Link>
           </div>
         </nav>

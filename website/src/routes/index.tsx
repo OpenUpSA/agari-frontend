@@ -10,6 +10,7 @@ import { LoginScreen } from '@/components/screens/LoginScreen'
 import { MagicLinkCallback } from '@/components/screens/login/MagicLinkCallback'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
+import Landing from '@/components/landing/pages/Landing'
 
 export const Route = createFileRoute('/')({
   validateSearch: () => ({}),
@@ -31,6 +32,8 @@ function RouteComponent() {
   if (hasCode) {
     return <MagicLinkCallback />
   }
+
+  return <Landing/>
   
   return <LoginScreen />
 }
