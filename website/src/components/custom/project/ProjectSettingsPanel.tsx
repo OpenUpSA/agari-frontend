@@ -94,28 +94,6 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
 
   const currentSharingPolicy = React.useMemo(() => project?.privacy, [project?.privacy]);
 
-  const [localMembers, setLocalMembers] = React.useState(members);
-  
-  React.useEffect(() => {
-    if (!project?.id) {
-      setLocalMembers(members);
-      return;
-    }
-    const timeoutId = setTimeout(() => {
-      try {
-      const pendingKey = `pending-invitations-${project.id}`;
-      const pendingInvitations = localStorage.getItem(pendingKey);
-      const pending = pendingInvitations ? JSON.parse(pendingInvitations) : [];
-      setLocalMembers([...members, ...pending]);
-    } catch (error) {
-      console.warn('Failed to load pending invitations:', error);
-      setLocalMembers(members);
-    }
-  }, 0);
-  
-  return () => clearTimeout(timeoutId);
-  }, [members, project?.id]);
-
   const handleNavClick = React.useCallback((e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
     const element = document.getElementById(targetId);
@@ -127,12 +105,29 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
     }
   }, []);
 
-  const handleMembersInvited = React.useCallback((invitedData: { emails: string[]; role: string }) => {
-    setTimeout(() => {
+  const handleMembersInvited = React.useCallback((invitedEmails: string[], selectedRole: string) => {
+    if (project?.id) {
+      const storageKey = `agari_pending_project_invites_${project.id}`;
+      const existing = localStorage.getItem(storageKey);
+      const existingInvites = existing ? JSON.parse(existing) : [];
+      
+      const newInvites = invitedEmails.map(email => ({
+        email,
+        role: selectedRole,
+        invitedAt: Date.now()
+      }));
+      
+      localStorage.setItem(storageKey, JSON.stringify([...existingInvites, ...newInvites]));
+      
+      setTimeout(() => {
+        setRefreshTrigger(prev => prev + 1);
+      }, 100);
+    } else {
       setRefreshTrigger(prev => prev + 1);
-    }, 3000);
+    }
+    
     onMembersInvited?.();
-  }, [onMembersInvited]);
+  }, [project?.id, onMembersInvited]);
 
   const handleDownloadLog = React.useCallback(() => {
     console.log('Download log must be wired up here');
@@ -257,6 +252,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           <section id="members" className="scroll-mt-24">
             <ProjectMembersSection 
               projectId={project?.id}
+              organizationId={projectOrgId}
               onInviteMembers={() => setIsInviteDialogOpen(true)}
               refreshTrigger={refreshTrigger}
             />
@@ -281,9 +277,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
         onOpenChange={setIsInviteDialogOpen}
         projectId={project?.id || ''}
         defaultRole="Viewer"
-        onSuccess={(invitedEmails, selectedRole) => {
-          handleMembersInvited({ emails: invitedEmails, role: selectedRole });
-        }}
+        onSuccess={handleMembersInvited}
       />
     </>
   );

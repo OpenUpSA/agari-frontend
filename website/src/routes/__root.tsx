@@ -46,7 +46,13 @@ const queryClient = new QueryClient()
 function RootComponent() {
   const router = useRouter()
   const path = router.state.location.pathname
-  const showHeader = !(path === '/' || path.startsWith('/create-account'))
+  
+  const showHeader = !path.startsWith('/login') && 
+                    !path.startsWith('/create-account') && 
+                    !path.startsWith('/accept-invite') &&
+                    path !== '/' &&
+                    path !== '/welcome'
+  
   return (
     <html lang="en">
       <head>

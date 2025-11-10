@@ -1,13 +1,14 @@
 import { folioApi } from '@/utils/apiClient';
+import { getUserRoleInfo } from '@/utils/roleHelpers';
 
 export interface OrganisationRequest {
   name: string;
   abbreviation?: string;
-  description?: string;
+  about?: string;
   country?: string;
   city?: string;
   address?: string;
-  website?: string;
+  url?: string;
   contact_email?: string;
 }
 
@@ -15,11 +16,11 @@ export interface OrganisationResponse {
   id: string;
   name: string;
   abbreviation?: string;
-  description?: string;
+  about?: string;
   country?: string;
   city?: string;
   address?: string;
-  website?: string;
+  url?: string;
   contact_email?: string;
   created_at?: string;
   updated_at?: string;
@@ -35,6 +36,7 @@ export interface OrganisationMember {
   joined_at?: string;
   projectCount?: number;
   isMixed?: boolean;
+  showAllProjects?: boolean;
 }
 
 class OrganisationService {
@@ -144,81 +146,19 @@ class OrganisationService {
       const rawMembers = Array.isArray(data) ? data : data.members || data.users || [];
       
       const mappedMembers = rawMembers.map((member: any) => {
-        const orgRole = member.roles?.find((role: string) => 
-          role.startsWith('agari-org-')
-        );
-        
-        const projectAdminIds = member.attributes?.['project-admin'] || [];
-        const projectContributorIds = member.attributes?.['project-contributor'] || [];
-        
-        if (orgRole && projectAdminIds.length === 0 && projectContributorIds.length === 0) {
-          const roleMap: { [key: string]: string } = {
-            'agari-org-owner': 'Owner',
-            'agari-org-admin': 'Organisation Admin',
-            'agari-org-contributor': 'Organisation Contributor',
-            'agari-org-viewer': 'Organisation Viewer'
-          };
-          
-          return {
-            user_id: member.user_id,
-            email: member.email,
-            name: member.attributes?.name?.[0],
-            surname: member.attributes?.surname?.[0],
-            role: roleMap[orgRole] || orgRole,
-            username: member.username,
-            joined_at: member.joined_at,
-            projectCount: 0,
-            isMixed: false
-          };
-        }
-        
-        if (orgRole === 'agari-org-owner') {
-          return {
-            user_id: member.user_id,
-            email: member.email,
-            name: member.attributes?.name?.[0],
-            surname: member.attributes?.surname?.[0],
-            role: 'Owner',
-            username: member.username,
-            joined_at: member.joined_at,
-            projectCount: 0,
-            isMixed: false
-          };
-        }
-        
-        const allProjectIds = new Set([...projectAdminIds, ...projectContributorIds]);
-        const projectCount = allProjectIds.size;
-        
-        let role: string;
-        let isMixed = false;
-        
-        if (orgRole && projectCount > 0) {
-          role = 'Mixed';
-          isMixed = true;
-        } else if (projectAdminIds.length > 0 && projectContributorIds.length > 0) {
-          role = 'Mixed';
-          isMixed = true;
-        } else if (projectAdminIds.length > 0) {
-          role = 'Project Admin';
-          isMixed = false;
-        } else if (projectContributorIds.length > 0) {
-          role = 'Project Contributor';
-          isMixed = false;
-        } else {
-          role = 'No Role';
-          isMixed = false;
-        }
+        const roleInfo = getUserRoleInfo(member);
         
         return {
           user_id: member.user_id,
           email: member.email,
           name: member.attributes?.name?.[0],
           surname: member.attributes?.surname?.[0],
-          role: role,
+          role: roleInfo.displayRole,
           username: member.username,
           joined_at: member.joined_at,
-          projectCount: projectCount,
-          isMixed: isMixed
+          projectCount: roleInfo.projectCount,
+          isMixed: !roleInfo.showAllProjects && roleInfo.displayRole === 'Mixed',
+          showAllProjects: roleInfo.showAllProjects
         };
       });
       
@@ -335,8 +275,7 @@ class OrganisationService {
         
         if (response.status === 404 && errorText.includes('User not found in Keycloak')) {
           throw new Error(
-            'This user no longer exists in the authentication system. ' +
-            'Please contact support to clean up this member record.'
+            'This user no longer exists in the authentication system. '
           );
         }
         

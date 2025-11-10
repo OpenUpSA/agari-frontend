@@ -55,7 +55,10 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
               const studyCases: CaseRow[] = [];
               
               for (const analysis of analyses) {
-                if (analysis.analysisState !== 'PUBLISHED') {
+                const analysisState = analysis.analysisState || analysis.state || analysis.status;
+                const normalizedState = typeof analysisState === 'string' ? analysisState.toUpperCase() : '';
+                
+                if (normalizedState !== 'PUBLISHED') {
                   continue
                 }
                 
@@ -120,8 +123,11 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
     return result
   }, [projectQuery.data?.info?.pathogenId, pathogensQuery.data])
   
-  if (query.isLoading || projectQuery.isLoading || pathogensQuery.isLoading) {
-    return <SettingsSkeleton />
+  const isLoading = query.isLoading || query.isFetching || projectQuery.isLoading || pathogensQuery.isLoading || studiesQuery.isLoading
+  const hasData = query.data && query.data.length > 0
+  
+  if (isLoading && !query.data) {
+    return <SettingsSkeleton loading={true} delay={250} />
   }
   
   if (!pathogenType) {
@@ -138,7 +144,7 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
     <div className="py-2">
       <ProjectCasesPanel 
         rows={query.data ?? []} 
-        loading={query.isLoading}
+        loading={isLoading}
         pathogenType={pathogenType}
         showRowSelection={true}
       />

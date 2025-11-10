@@ -38,7 +38,9 @@ interface OrganisationConfigurationSectionProps {
 }
 
 const isOwnerRole = (role: string) => {
-  return role === 'Owner' || role === 'agari-org-owner';
+  if (!role) return false;
+  const normalizedRole = role.toLowerCase().trim();
+  return normalizedRole.includes('owner') || normalizedRole === 'agari-org-owner';
 };
 
 export function OrganisationConfigurationSection({ 
@@ -135,6 +137,9 @@ export function OrganisationConfigurationSection({
   };
 
   const getInitials = (name: string) => {
+    if (!name || name.trim() === '') {
+      return '??';
+    }
     return name
       .split(' ')
       .map(n => n[0])
@@ -144,8 +149,19 @@ export function OrganisationConfigurationSection({
   };
 
   const owners = members.filter(member => isOwnerRole(member.role));
+
+  let displayOwners: any[] = [];
   
-  const displayOwners = owners.length > 0 ? owners : (orgOwner?.email ? [orgOwner] : []);
+  if (owners.length > 0) {
+    displayOwners = owners;
+  } else if (orgOwner?.email && orgOwner.email.trim()) {
+    displayOwners = [orgOwner];
+  } else {
+    const currentUserMember = members.find(m => m.id === currentUser?.id);
+    if (currentUserMember) {
+      displayOwners = [currentUserMember];
+    }
+  }
 
   return (
     <>

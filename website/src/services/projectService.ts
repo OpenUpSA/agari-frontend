@@ -769,6 +769,100 @@ class ProjectService {
   async unpublishProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
     return await analysisService.unpublishAnalysis(studyId, analysisId);
   }
+
+  async getAllPublishedSamplesByPathogen(pathogenId: string): Promise<any[]> {
+    try {
+
+      const projectsResponse = await this.listProjects({ 
+        pathogen_id: pathogenId,
+        limit: 1000
+      });
+      
+      if (projectsResponse.projects.length === 0) {
+        return [];
+      }
+      
+      const validProjects = projectsResponse.projects.filter(project => {
+        const projectPathogenId = project.info?.pathogenId;
+        return projectPathogenId === pathogenId;
+      });
+      
+      const allCases: any[] = [];
+      
+      const batchSize = 3;
+      for (let i = 0; i < validProjects.length; i += batchSize) {
+        const batch = validProjects.slice(i, i + batchSize);
+        
+        const batchPromises = batch.map(async (project) => {
+          try {
+            const studies = await this.listStudiesForProject(project.id);
+            if (studies.length === 0) return [];
+            
+            const projectCases: any[] = [];
+            
+            for (const study of studies) {
+              try {
+                const studyId = study.study_id || study.studyId;
+                const analyses = await this.getStudyAnalyses(studyId);
+                
+                for (const analysis of analyses) {
+                  const analysisState = analysis.analysisState || analysis.state || analysis.status;
+                  
+                  const normalizedState = typeof analysisState === 'string' ? analysisState.toUpperCase() : '';
+                  if (normalizedState !== 'PUBLISHED') {
+                    continue;
+                  }
+                  
+                  if (analysis.samples && Array.isArray(analysis.samples) && analysis.samples.length > 0) {
+                    analysis.samples.forEach((sample: any, index: number) => {
+                      const caseRow = {
+                        id: `${analysis.analysisId || analysis.id}-${sample.isolate_id || index}`,
+                        isolate_id: sample.isolate_id || sample.specimen_collector_sample_id || 'Unknown',
+                        study_id: sample.studyId || sample.study_id || studyId || 'Unknown',
+                        project_id: project.id,
+                        project_name: project.name,
+                        sample_collection_date: sample.sample_collection_date || '',
+                        geo_loc_name_country: (sample.geo_loc_name_country || 'Unknown').replace(/_/g, ' '),
+                        lineage_clade_name: sample.lineage_clade_name || sample.lineage_name || sample.lineage || 'Unknown',
+                        subject_age_at_time_of_specimen_collection: sample.host_age || sample.subject_age_at_time_of_specimen_collection || 0,
+                        
+                        pathogen_id: pathogenId,
+                        pathogen_name: project.pathogen,
+                        
+                        ...sample,
+                      };
+                      projectCases.push(caseRow);
+                    });
+                  }
+                }
+              } catch (studyError) {
+                console.error(`Error processing study ${study.study_id || study.studyId}:`, studyError);
+              }
+            }
+            
+            return projectCases;
+          } catch (projectError) {
+            console.error(`Error processing project ${project.id}:`, projectError);
+            return [];
+          }
+        });
+        
+        const batchResults = await Promise.all(batchPromises);
+        batchResults.forEach(projectCases => {
+          allCases.push(...projectCases);
+        });
+        
+        if (i + batchSize < validProjects.length) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+      }
+      
+      return allCases;
+    } catch (error) {
+      console.error('Error fetching published samples by pathogen:', error);
+      return [];
+    }
+  }
 }
 
 export const projectService = new ProjectService();

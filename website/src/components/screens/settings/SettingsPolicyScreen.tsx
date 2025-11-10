@@ -33,7 +33,7 @@ export function SettingsPolicyScreen() {
   })
 
   if (policyQuery.isLoading) {
-    return <SettingsSkeleton />
+    return <SettingsSkeleton loading={policyQuery.isLoading} delay={250} />
   }
 
   const initial = policyQuery.data

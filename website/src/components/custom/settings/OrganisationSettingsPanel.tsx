@@ -22,6 +22,9 @@ export type ProjectMember = {
   email: string;
   role: string;
   status: string;
+  projectCount?: number;
+  isMixed?: boolean;
+  showAllProjects?: boolean;
 };
 
 export type ActivityLogEntry = {
@@ -73,7 +76,35 @@ export function OrganisationSettingsPanel({
     }
   }, [initial]);
 
-  const currentUserId = '1';
+  useEffect(() => {
+    const fetchMembers = async () => {
+      if (!organisationId) return;
+      
+      try {
+        const orgMembers = await organisationService.listOrganisationMembers(organisationId);
+        
+        
+        const mappedMembers: ProjectMember[] = orgMembers.map((member) => {
+          return {
+            id: member.user_id,
+            name: `${member.name || ''} ${member.surname || ''}`.trim() || member.email.split('@')[0],
+            email: member.email,
+            role: member.role || 'No Role',
+            status: 'Active',
+            projectCount: member.projectCount,
+            isMixed: member.isMixed,
+            showAllProjects: member.showAllProjects
+          };
+        });
+        
+        setMembers(mappedMembers);
+      } catch (error) {
+        console.error('Failed to fetch organization members:', error);
+      }
+    };
+  
+    fetchMembers();
+  }, [organisationId]);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     e.preventDefault();
@@ -103,7 +134,10 @@ export function OrganisationSettingsPanel({
       name: email.split('@')[0],
       email: email,
       role: roleMapping[selectedRole],
-      status: 'Active'
+      status: 'Active',
+      showAllProjects: true,
+      projectCount: 0,
+      isMixed: false
     }));
 
     setMembers(prevMembers => [...prevMembers, ...newMembers]);
@@ -140,7 +174,7 @@ export function OrganisationSettingsPanel({
     }
 
     try {
-      await organisationService.removeOrganisationMember(member.id, currentUserId);
+      await organisationService.removeOrganisationMember(organisationId, member.id);
       
       setMembers(prevMembers => 
         prevMembers.filter(m => m.id !== member.id)
@@ -154,19 +188,10 @@ export function OrganisationSettingsPanel({
 
   return (
     <>
-      {/* <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 mb-8">
-        <div className="container mx-auto px-4 sm:px-2 lg:px-8">
-          <div className="py-6">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
-            <p className="mt-2 text-gray-500 dark:text-gray-400">Manage settings for {currentOrg.name || 'your organisation'}.</p>
-          </div>
-        </div>
-      </div> */}
-
       <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
         <nav className="md:w-56">
           <div className="sticky top-24 space-y-1">
-            {settingsNav.map(item => (
+            {settingsNav.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}

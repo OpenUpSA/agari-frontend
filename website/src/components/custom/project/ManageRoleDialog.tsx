@@ -342,50 +342,61 @@ export function ManageRoleDialog({
                 />
               </div>
 
-              {/* Projects Table */}
-              <div className="rounded-md border border-gray-200 dark:border-gray-800 max-h-64 overflow-y-auto">
+              {/* Projects List */}
+              <div className="space-y-4">
+                {/* Headers */}
+                <div className="flex justify-between items-center text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <span>Project</span>
+                  <span className="w-40">Role</span>
+                </div>
+                
+                {/* Project Items */}
                 {filteredProjects.length > 0 ? (
-                  <table className="w-full">
-                    <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
-                      <tr>
-                        <th className="text-left py-3 px-4 font-medium text-sm text-gray-700 dark:text-gray-300">Project</th>
-                        <th className="text-left py-3 px-4 font-medium text-sm text-gray-700 dark:text-gray-300 w-40">Role</th>
-                        {/* <th className="text-center py-3 px-4 font-medium text-sm text-gray-700 dark:text-gray-300 w-24">Access</th> */}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredProjects.map(project => {
-                        const projectRole = tempProjectRoles.find(pr => pr.projectId === project.id);
-                        const isActive = !!projectRole?.active;
-                        const role = projectRole?.role || 'Viewer';
-                        
-                        return (
-                          <tr key={project.id} className="border-b border-gray-100 dark:border-gray-800 last:border-0">
-                            <td className="py-3 px-4 font-medium text-gray-900 dark:text-gray-100">{project.title}</td>
-                            <td className="py-3 px-4">
-                              <RoleDropdown
-                                value={role}
-                                onChange={(newRole) => handleProjectRoleChange(project.id, newRole)}
-                                disabled={!isActive}
-                              />
-                            </td>
-                            {/* Access toggle column - commented out */}
-                            {/* <td className="py-3 px-4 text-center">
-                              <label className="inline-flex items-center cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={isActive}
-                                  onChange={(e) => handleProjectAccessToggle(project.id, e.target.checked)}
-                                  className="sr-only peer"
-                                />
-                                <div className="relative w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-green-700"></div>
-                              </label>
-                            </td> */}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                  <div className="space-y-3">
+                    {filteredProjects.map(project => {
+                      const projectRole = tempProjectRoles.find(pr => pr.projectId === project.id);
+                      const isActive = !!projectRole?.active;
+                      const role = projectRole?.role || 'Viewer';
+                      
+                      return (
+                        <div key={project.id} className="flex justify-between items-center">
+                          <span className="font-medium text-gray-900 dark:text-gray-100">{project.title}</span>
+                          <div className="w-40">
+                            <RoleDropdown
+                              value={role}
+                              onChange={(newRole) => handleProjectRoleChange(project.id, newRole)}
+                              disabled={!isActive}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : tempProjectRoles.length > 0 ? (
+                  <div className="space-y-3">
+                    {tempProjectRoles.map(projectRole => {
+                      const isActive = !!projectRole?.active;
+                      const role = projectRole?.role || 'Viewer';
+                      
+                      const project = availableProjects.find(p => p.id === projectRole.projectId);
+                      const projectName = project?.title || `Project ${projectRole.projectId}`;
+                      
+                      return (
+                        <div key={projectRole.projectId} className="flex justify-between items-center">
+                          <span className="font-medium text-gray-900 dark:text-gray-100">
+                            {projectName}
+                          </span>
+                          <div className="w-40">
+                            <RoleDropdown
+                              value={role}
+                              onChange={(newRole) => handleProjectRoleChange(projectRole.projectId, newRole)}
+                              disabled={!isActive}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="p-8 text-center text-gray-500 dark:text-gray-400">
                     <p>
@@ -393,9 +404,7 @@ export function ManageRoleDialog({
                         ? "This user has not been invited to any projects yet." 
                         : projectSearch 
                           ? "No projects match your search criteria."
-                          : tempProjectRoles.length > 0
-                            ? `User is assigned to ${tempProjectRoles.length} project(s), but project details are loading...`
-                            : "No projects available to display."
+                          : "No projects available to display."
                       }
                     </p>
                   </div>

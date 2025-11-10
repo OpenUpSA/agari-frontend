@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react'
 import { useUser } from '@/components/providers/UserProvider'
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { folioApi } from '@/utils/apiClient'
+import { projectService } from '@/services/projectService'
+import { getUserRoleInfo } from '@/utils/roleHelpers'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Crown, Shield, Eye, Pencil } from 'lucide-react'
+import { Crown, Shield, Eye, Pencil, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function ProfileScreen() {
@@ -16,6 +18,8 @@ export function ProfileScreen() {
   const [isSaving, setIsSaving] = useState(false)
   const [userBio, setUserBio] = useState<string>('')
   const [isLoadingBio, setIsLoadingBio] = useState(true)
+  const [userRoleInfo, setUserRoleInfo] = useState<any>(null)
+  const [isLoadingRoleInfo, setIsLoadingRoleInfo] = useState(true)
   const [editForm, setEditForm] = useState({
     name: currentUser?.name || '',
     email: currentUser?.email || '',
@@ -23,22 +27,30 @@ export function ProfileScreen() {
   })
 
   useEffect(() => {
-    const fetchUserBio = async () => {
+    const fetchUserData = async () => {
       if (!currentUser?.id) return
       
       try {
         const response = await folioApi.getUser(currentUser.id)
         const userData = await response.json()
         setUserBio(userData.bio || '')
+        
+        const userInfo = await projectService.getUserInfo()
+        if (userInfo) {
+          const roleInfo = getUserRoleInfo(userInfo)
+          setUserRoleInfo({ ...roleInfo, rawUserInfo: userInfo })
+        }
       } catch (error) {
-        console.error('Failed to fetch user bio:', error)
+        console.error('Failed to fetch user data:', error)
         setUserBio('')
+        setUserRoleInfo(null)
       } finally {
         setIsLoadingBio(false)
+        setIsLoadingRoleInfo(false)
       }
     }
     
-    fetchUserBio()
+    fetchUserData()
   }, [currentUser?.id])
 
   const handleEditProfile = () => {
@@ -126,14 +138,34 @@ export function ProfileScreen() {
             Organisation Contributor
           </span>
         )
-
-        case 'Organisation Viewer':
-          return (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
-              <Eye className="h-3.5 w-3.5" />
-              Organisation Viewer
-            </span>
-          )
+      case 'Organisation Viewer':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/50">
+            <Eye className="h-3.5 w-3.5" />
+            Organisation Viewer
+          </span>
+        )
+      case 'Project Admin':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50">
+            <Shield className="h-3.5 w-3.5" />
+            Admin
+          </span>
+        )
+      case 'Project Contributor':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
+            <Pencil className="h-3.5 w-3.5" />
+            Contributor
+          </span>
+        )
+      case 'Project Viewer':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/50">
+            <Eye className="h-3.5 w-3.5" />
+            Viewer
+          </span>
+        )
       case 'Contributor':
         return (
           <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
@@ -143,7 +175,7 @@ export function ProfileScreen() {
         )
       case 'Viewer':
         return (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-green-800 dark:text-green-300 bg-green-100 dark:bg-green-900/50">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg text-blue-800 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/50">
             <Eye className="h-3.5 w-3.5" />
             Viewer
           </span>
@@ -151,6 +183,28 @@ export function ProfileScreen() {
       default:
         return null
     }
+  }
+
+  const getProjectRoleBadges = (userInfo: any) => {
+    if (!userInfo) return []
+    
+    const projectAdminIds = userInfo.attributes?.['project-admin'] || []
+    const projectContributorIds = userInfo.attributes?.['project-contributor'] || []
+    const projectViewerIds = userInfo.attributes?.['project-viewer'] || []
+
+    const badges = []
+    
+    if (projectAdminIds.length > 0) {
+      badges.push(getRoleBadge('Project Admin'))
+    }
+    if (projectContributorIds.length > 0) {
+      badges.push(getRoleBadge('Project Contributor'))
+    }
+    if (projectViewerIds.length > 0) {
+      badges.push(getRoleBadge('Project Viewer'))
+    }
+    
+    return badges
   }
 
   if (!currentUser) return null
@@ -194,9 +248,15 @@ export function ProfileScreen() {
                   </div>
                 )}
                 
-                {currentUser.role && (
-                  <div className="flex items-center gap-2">
-                    {getRoleBadge(currentUser.role)}
+                {(currentUser.role || (!isLoadingRoleInfo && userRoleInfo?.displayRole && userRoleInfo.displayRole !== 'No Role')) && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {currentUser.role ? 
+                      getRoleBadge(currentUser.role) : 
+                      userRoleInfo?.displayRole === 'Mixed' ?
+                        getProjectRoleBadges(userRoleInfo?.rawUserInfo).map((badge, index) => (
+                          <span key={index}>{badge}</span>
+                        )) :
+                        getRoleBadge(userRoleInfo?.displayRole)}
                   </div>
                 )}
                 

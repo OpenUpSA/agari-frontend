@@ -1,7 +1,8 @@
 import { toast } from 'sonner'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import React from 'react'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
 import { EmptyState } from '@/components/custom/EmptyState'
 import { AlertTriangle, RefreshCw, Building, Users, Activity } from 'lucide-react'
@@ -14,7 +15,6 @@ import { OrganisationActivityLogSection } from '@/components/custom/settings/Org
 import { OrganisationInviteMembersDialog, type OrganisationInviteRole } from '@/components/custom/settings/OrganisationInviteMembersDialog'
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useState } from 'react'
 
 export type OrgForm = {
   name: string
@@ -23,6 +23,7 @@ export type OrgForm = {
   contactName: string
   contactEmail: string
   description: string
+  url?: string
 }
 
 export type ProjectMember = {
@@ -31,17 +32,20 @@ export type ProjectMember = {
   email: string
   role: string
   status: string
+  projectCount?: number
+  isMixed?: boolean
+  showAllProjects?: boolean
 }
 
 type OrgApi = {
   id: string
   name: string
   abbreviation?: string
-  description?: string
+  about?: string
   country?: string
   city?: string
   address?: string
-  website?: string
+  url?: string
   contact_email?: string
 }
 
@@ -58,7 +62,8 @@ function mapApiToForm(api: OrgApi): OrgForm {
     region: api.country ?? '',
     contactName: '',
     contactEmail: api.contact_email ?? '',
-    description: api.description ?? '',
+    description: (api as any).about ?? '',
+    url: (api as any).url ?? '',
   }
 }
 
@@ -73,8 +78,13 @@ export function SettingsOrganizationScreen() {
     projectRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}>;
     availableProjects: Array<{id: string; title: string}>;
   }>({ projectRoles: [], availableProjects: [] })
-  const [loadingRoles, setLoadingRoles] = useState(false)
   const [pendingNewOwnerEmail, setPendingNewOwnerEmail] = useState<string>('')
+  
+  const [pendingInvites, setPendingInvites] = useState<Array<{
+    email: string;
+    role: string;
+    invitedAt: number;
+  }>>([])
 
   const userQuery = useQuery({
     queryKey: ['user-info'],
@@ -86,30 +96,77 @@ export function SettingsOrganizationScreen() {
     staleTime: 10 * 60 * 1000,
   })
 
+  const orgId = userQuery.data?.organisation_id?.[0] || ''
+
   const orgQuery = useQuery({
-    queryKey: ['organisation', userQuery.data?.organisation_id?.[0]],
+    queryKey: ['organisation', orgId],
     queryFn: async () => {
-      const orgId = userQuery.data?.organisation_id?.[0]
       if (!orgId) throw new Error('No organisation found')
       return await organisationService.getOrganisation(orgId)
     },
-    enabled: !!userQuery.data?.organisation_id?.[0],
+    enabled: !!orgId,
     retry: 1,
     staleTime: 5 * 60 * 1000,
   })
 
   const membersQuery = useQuery({
-    queryKey: ['organisation-members', userQuery.data?.organisation_id?.[0]],
+    queryKey: ['organisation-members', orgId],
     queryFn: async () => {
-      const orgId = userQuery.data?.organisation_id?.[0]
       if (!orgId) throw new Error('No organisation found')
       return await organisationService.listOrganisationMembers(orgId)
     },
-    enabled: !!userQuery.data?.organisation_id?.[0],
+    enabled: !!orgId,
     staleTime: 5 * 60 * 1000,
   })
 
-  const orgId = userQuery.data?.organisation_id?.[0] || ''
+  React.useEffect(() => {
+    if (orgId) {
+      const storageKey = `agari_pending_invites_${orgId}`;
+      const saved = localStorage.getItem(storageKey);
+      
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          
+          const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
+          const validInvites = parsed.filter((invite: any) => 
+            invite.invitedAt > thirtyDaysAgo
+          );
+          
+          setPendingInvites(validInvites);
+          
+          if (validInvites.length !== parsed.length) {
+            localStorage.setItem(storageKey, JSON.stringify(validInvites));
+          }
+        } catch (error) {
+          console.error('Failed to load pending invites from localStorage:', error);
+          localStorage.removeItem(storageKey);
+        }
+      }
+    }
+  }, [orgId]);
+
+  React.useEffect(() => {
+    if (orgId && pendingInvites.length >= 0) {
+      const storageKey = `agari_pending_invites_${orgId}`;
+      
+      if (pendingInvites.length === 0) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(pendingInvites));
+      }
+    }
+  }, [pendingInvites, orgId]);
+
+  React.useEffect(() => {
+    if (membersQuery.data) {
+      const memberEmails = new Set(membersQuery.data.map((m: any) => m.email.toLowerCase()));
+      
+      setPendingInvites(prev => 
+        prev.filter(invite => !memberEmails.has(invite.email.toLowerCase()))
+      );
+    }
+  }, [membersQuery.data]);
 
   useEffect(() => {
     if (permissions.ready && orgId) {
@@ -131,9 +188,10 @@ export function SettingsOrganizationScreen() {
       const payload = {
         name: form.name,
         abbreviation: form.slug,
-        description: form.description,
+        about: form.description,
         country: form.region,
         contact_email: form.contactEmail,
+        url: form.url,
       }
   
       const result = await organisationService.updateOrganisation(orgId, payload)
@@ -142,9 +200,10 @@ export function SettingsOrganizationScreen() {
     },
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['organisation'] }),
-        queryClient.invalidateQueries({ queryKey: ['organization'] }),
-        queryClient.invalidateQueries({ queryKey: ['projects'] })
+        queryClient.invalidateQueries({ queryKey: ['organisation', orgId] }),
+        queryClient.invalidateQueries({ queryKey: ['organization', orgId] }),
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] }),
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
       ])
       toast.success('Organisation settings saved')
     },
@@ -231,6 +290,13 @@ export function SettingsOrganizationScreen() {
   }
 
   const handleMembersInvited = (invitedEmails: string[], selectedRole: OrganisationInviteRole) => {
+    const newPendingInvites = invitedEmails.map(email => ({
+      email,
+      role: selectedRole,
+      invitedAt: Date.now()
+    }));
+    
+    setPendingInvites(prev => [...prev, ...newPendingInvites]);
     if (orgId) {
       queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] })
     }
@@ -245,7 +311,6 @@ export function SettingsOrganizationScreen() {
       return;
     }
     
-    setLoadingRoles(true);
     setSelectedMember(member);
     
     try {
@@ -331,12 +396,10 @@ export function SettingsOrganizationScreen() {
       
     } catch (error) {
       toast.error('Failed to load user project roles');
-    } finally {
-      setLoadingRoles(false);
     }
   }
 
-  const handleRoleSave = async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
+  const handleRoleSave = async (newRole: string, _isActive: boolean, _projectRoles?: any[]) => {
     if (!selectedMember) return;
     
     if (!orgId) return;
@@ -349,11 +412,10 @@ export function SettingsOrganizationScreen() {
     const memberName = selectedMember.name;
     
     try {
-      const orgRoleMap: { [key: string]: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer' } = {
+      const orgRoleMap: { [key: string]: 'org-admin' | 'org-contributor' | 'org-viewer' } = {
         'Organisation Admin': 'org-admin',
         'Organisation Contributor': 'org-contributor', 
         'Organisation Viewer': 'org-viewer',
-        'Owner': 'org-owner',
         'org-admin': 'org-admin',
         'org-contributor': 'org-contributor',
         'org-viewer': 'org-viewer'
@@ -382,6 +444,14 @@ export function SettingsOrganizationScreen() {
   const handleDeleteMember = async (member: ProjectMember) => {
     if (!orgId) return
 
+    if (member.id.startsWith('pending-')) {
+      setPendingInvites(prev => 
+        prev.filter(invite => invite.email !== member.email)
+      );
+      toast.success(`Removed pending invitation for ${member.email}`);
+      return;
+    }
+
     if (!permissions.canManageOrgMembers(orgId)) {
       toast.error('You do not have permission to remove organisation members');
       return;
@@ -395,7 +465,7 @@ export function SettingsOrganizationScreen() {
     })
 
     try {
-      const response = await organisationService.removeOrganisationMember(orgId, member.id)
+      await organisationService.removeOrganisationMember(orgId, member.id)
     } catch (error) {
       queryClient.setQueryData(['organisation-members', orgId], previousMembers)
       
@@ -423,7 +493,7 @@ export function SettingsOrganizationScreen() {
           <div className="mb-8">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
           </div>
-          <SettingsSkeleton />
+          <SettingsSkeleton loading={orgQuery.isLoading || userQuery.isLoading} delay={250} />
         </div>
       </div>
     )
@@ -468,28 +538,54 @@ export function SettingsOrganizationScreen() {
 
   const mappedMembers: ProjectMember[] = (membersQuery.data || [])
     .filter((member: any) => {
-      const role = member.role || 'Member';
-      const name = member.name || '';
+      const role = member.role || '';
       const email = member.email || '';
       
-      return !role.toLowerCase().includes('system-admin') && 
-             role !== 'System Admin' &&
-             !name.toLowerCase().includes('system.admin') &&
+      return !role.includes('system-admin') &&
              !email.toLowerCase().includes('system.admin');
     })
     .map((member: any) => {
-      const fullName = member.name && member.surname 
-        ? `${member.name} ${member.surname}` 
-        : member.name || member.surname || member.email?.split('@')[0] || 'Unknown User';
+      let fullName = '';
+
+      if (member.name && member.surname) {
+        fullName = `${member.name} ${member.surname}`;
+      } else if (member.name) {
+        fullName = member.name;
+      } else if (member.surname) {
+        fullName = member.surname;
+      }
+      
+      if (!fullName) {
+        if (member.email) {
+          const emailName = member.email.split('@')[0];
+          fullName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
+        } else {
+          fullName = 'Unknown User';
+        }
+      }
       
       return {
         id: member.user_id || member.id,
         name: fullName,
         email: member.email,
-        role: member.role || 'Member',
-        status: 'Active'
+        role: member.role,
+        status: 'Active',
+        projectCount: member.projectCount || 0,
+        showAllProjects: member.showAllProjects || false
       };
-    })
+    });
+
+  const pendingMembersFromState: ProjectMember[] = pendingInvites.map(invite => ({
+    id: `pending-${invite.email}`,
+    name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
+    email: invite.email,
+    role: invite.role,
+    status: 'Invited',
+    projectCount: 0,
+    showAllProjects: invite.role.includes('Organisation'),
+  }));
+  
+  const allMappedMembers = [...pendingMembersFromState, ...mappedMembers];
   
   const visibleNav = allSettingsNav.filter(item => {
     if (item.id === 'organisation') {
@@ -540,9 +636,10 @@ export function SettingsOrganizationScreen() {
                   region: '',
                   contactName: '',
                   contactEmail: '',
-                  description: ''
+                  description: '',
+                  url: ''
                 }}
-                members={mappedMembers}
+                members={allMappedMembers}
                 currentUser={{ id: userQuery.data?.user_id || '' }}
                 saving={saveMutation.isPending}
                 onSave={handleSave}
@@ -556,7 +653,8 @@ export function SettingsOrganizationScreen() {
             
             {permissions.canManageOrgMembers(orgId) && (
               <MembersSection
-                members={mappedMembers}
+                activeMembers={mappedMembers}
+                pendingInvitations={pendingMembersFromState}
                 saving={false}
                 onInviteMembers={handleInviteMembers}
                 onManageMember={handleManageMember}

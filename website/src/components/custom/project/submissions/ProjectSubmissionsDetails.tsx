@@ -135,11 +135,18 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
+  const [isPublishing, setIsPublishing] = React.useState(false)
+  const [isUnpublishing, setIsUnpublishing] = React.useState(false)
 
   const caseRows = React.useMemo(() => {
-    if (!analyses || analyses.length === 0) return []
+    if (!analyses || analyses.length === 0) {
+      return []
+    }
     
-    const filtered = analyses.filter(record => record.validated)
+    const filtered = analyses.filter(record => {
+      const isValidated = record.validated
+      return isValidated
+    })
     
     const mapped = filtered.map((record, index) => {
       const finalRecord = {
@@ -501,6 +508,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         queryKey: ['project', projectId, 'submissions']
       })
       
+      if (project?.info?.pathogenId) {
+        await queryClient.invalidateQueries({
+          queryKey: ['pathogen']
+        })
+      }
+      
     } catch (error) {
       console.error('Publish error:', error)
       toast.error('Failed to publish', {
@@ -572,6 +585,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       await queryClient.invalidateQueries({ 
         queryKey: ['project', projectId, 'submissions']
       })
+      
+      if (project?.info?.pathogenId) {
+        await queryClient.invalidateQueries({
+          queryKey: ['pathogen']
+        })
+      }
     } catch (error) {
       console.error('Unpublish error:', error)
       toast.error('Failed to unpublish', {
@@ -747,17 +766,17 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               </div>
 
               <TabsContent value="valid" className="mt-0 p-6">
-                {gridPathogenType ? (
+                {!gridPathogenType ? (
+                  <div className="text-center text-red-500 dark:text-red-400 py-8">
+                    Error: Unable to determine pathogen type for this project.
+                  </div>
+                ) : (
                   <ProjectCasesPanel 
                     rows={validSamples.length > 0 ? caseRows : []} 
                     loading={false}
                     pathogenType={gridPathogenType}
                     showDownload={false}
                   />
-                ) : (
-                  <div className="text-center text-red-500 dark:text-red-400 py-8">
-                    Error: Unable to determine pathogen type for this project.
-                  </div>
                 )}
                 {validSamples.length === 0 && gridPathogenType && (
                   <div className="text-center text-gray-500 dark:text-gray-400 py-8">

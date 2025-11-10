@@ -38,15 +38,21 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const fetchUserInfo = useCallback(async () => {
     if (!authService.isAuthenticated()) {
       setIsAuthenticated(false)
+      setUser(null)
       return
+    }
+    
+    const isFreshLogin = localStorage.getItem('agari_fresh_login') === 'true'
+    if (isFreshLogin) {
+      await new Promise(resolve => setTimeout(resolve, 500))
     }
     
     setIsAuthenticated(true)
     
     const fetchWithTimeoutAndRetry = async (
       fetchFn: () => Promise<any>,
-      timeoutMs = 20000,
-      maxRetries = 2,
+      timeoutMs = 25000,
+      maxRetries = 3,
       retryDelay = 2000
     ) => {
       let lastError: Error | null = null
@@ -68,12 +74,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 errorMessage.includes('403') || 
                 errorMessage.includes('unauthorized') ||
                 errorMessage.includes('forbidden')) {
+
+              if (isFreshLogin && attempt < maxRetries) {
+                console.warn(`Auth error during fresh login, attempt ${attempt}, retrying...`)
+                await new Promise(resolve => setTimeout(resolve, retryDelay * 2))
+                continue
+              }
               throw error
             }
           }
           
           if (attempt < maxRetries) {
-            console.warn(`User info fetch attempt ${attempt} failed, retrying in ${retryDelay}ms...`, error)
+            console.warn(`User info fetch attempt ${attempt} failed, retrying in ${retryDelay * attempt}ms...`, error)
             await new Promise(resolve => setTimeout(resolve, retryDelay * attempt))
           }
         }
@@ -85,16 +97,16 @@ export function UserProvider({ children }: { children: ReactNode }) {
     try {
       const userInfo = await fetchWithTimeoutAndRetry(
         () => projectService.getUserInfo(),
-        20000,
-        2,
+        25000,
+        3,
         2000
       )
       
       if (userInfo && userInfo.user_id) {
         const userResponse = await fetchWithTimeoutAndRetry(
           () => folioApi.getUser(userInfo.user_id),
-          15000,
-          2,
+          20000,
+          3,
           2000
         )
         
@@ -125,6 +137,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
           organizationId: userInfo.organisation_id,
           organizationName: userData.organization_name || undefined
         })
+
+        if (isFreshLogin) {
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('user-info-loaded'))
+          }, 100)
+        }
       }
     } catch (error) {
       console.error('Failed to fetch user info:', error)
@@ -134,6 +152,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
             errorMessage.includes('unauthorized') ||
             errorMessage.includes('session expired')) {
           console.warn('Authentication error detected, user may need to re-login')
+        
+          if (!isFreshLogin) {
+            setIsAuthenticated(false)
+            setUser(null)
+          }
         }
       }
     }

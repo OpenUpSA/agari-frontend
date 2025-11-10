@@ -4,6 +4,7 @@ import { useFilterRegistry } from '@/components/custom/grid/filters/registry'
 import { GridToolbar } from '@/components/custom/grid/GridToolbar'
 import { toast } from 'sonner'
 import { EmptyState } from '../EmptyState'
+import { LoadingState } from '../Spinner'
 import { Database, FilterX } from 'lucide-react'
 import { 
   getColumnsForPathogen,
@@ -20,7 +21,35 @@ export interface PathogenPanelProps {
 }
 
 export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: PathogenPanelProps) {
-  const pathogenType: PathogenType = pathogenSlug as PathogenType
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 bg-gray-50 dark:bg-gray-800 rounded animate-pulse" />
+        <LoadingState 
+          message="Loading pathogen samples..." 
+          size="lg" 
+          color="primary" 
+        />
+      </div>
+    )
+  }
+
+  const pathogenType: PathogenType = React.useMemo(() => {
+    const slugToTypeMapping: Record<string, PathogenType> = {
+      'cholera': 'cholera',
+      'klebsiella': 'klebsiella',
+      'klebsiella-pneumoniae': 'klebsiella',
+      'covid-19': 'sarscov2',
+      'sarscov2': 'sarscov2',
+      'malaria-human': 'malaria_human',
+      'malaria_human': 'malaria_human',
+      'malaria-vector': 'malaria_vector',
+      'malaria_vector': 'malaria_vector',
+      'mpox': 'mpox',
+    }
+    
+    return slugToTypeMapping[pathogenSlug] || pathogenSlug as PathogenType
+  }, [pathogenSlug])
   
   const isSupported = isPathogenSupported(pathogenType)
   
@@ -75,7 +104,7 @@ export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: Path
     return (
       <EmptyState
         title="Pathogen not supported"
-        description={`The pathogen type "${pathogenSlug}" is not yet configured. Please contact support.`}
+        description={`The pathogen type "${pathogenSlug}" is not yet configured.`}
         icon={<Database className="h-8 w-8" />}
       />
     )

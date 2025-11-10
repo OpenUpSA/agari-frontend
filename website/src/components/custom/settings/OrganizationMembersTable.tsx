@@ -32,12 +32,14 @@ const getOrgRoleIcon = (role: string) => {
         </svg>
       );
     case 'Organisation Admin':
+    case 'Admin':
       return (
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
           <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
         </svg>
       );
     case 'Organisation Contributor':
+    case 'Contributor':
       return (
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
           <path d="m12 19 7-7 3 3-7 7-3-3z"></path>
@@ -47,7 +49,14 @@ const getOrgRoleIcon = (role: string) => {
         </svg>
       );
     case 'Organisation Viewer':
+    case 'Viewer':
       return <Eye className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
+    case 'Mixed':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"></path>
+        </svg>
+      );
     default:
       return <div className="h-4 w-4 rounded-full border border-gray-300 dark:border-gray-600"></div>;
   }
@@ -62,11 +71,6 @@ export function OrganizationMembersTable({
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
-  // Debug log to confirm component is rendering
-  console.log('=== ORGANIZATION MEMBERS TABLE: Rendering with', members.length, 'members');
-  members.forEach(member => {
-    console.log('=== MEMBER:', member.name, 'role:', member.role, 'isOwner:', isOwnerRole(member.role));
-  });
 
   useEffect(() => {
     const handleClickOutside = () => setOpenDropdown(null);

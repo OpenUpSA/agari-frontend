@@ -71,6 +71,14 @@ function AcceptInviteOrgScreen() {
           }
           navigate({ to: '/create-account' })
         } else {
+          setTimeout(() => {
+            try {
+              window.dispatchEvent(new CustomEvent('org-invite-accepted'));
+            } catch (error) {
+              console.warn('Failed to dispatch org-invite-accepted event:', error);
+            }
+          }, 100);
+          
           window.location.href = '/projects'
         }
       } catch (err) {

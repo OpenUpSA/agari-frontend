@@ -47,6 +47,9 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     }
   }
   
+  const isFreshLogin = localStorage.getItem('agari_fresh_login') === 'true';
+  const isProjectRequest = url.includes('/projects') || url.includes('/info/whoami');
+  
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
     const now = Math.floor(Date.now() / 1000);
@@ -113,11 +116,35 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   const fetchWithRetry = async (url: string, options: RequestInit, timeoutMs = timeout, maxRetriesCount = maxRetries, retryDelayMs = retryDelay) => {
     let lastError: Error | null = null;
 
-    for (let attempt = 1; attempt <= maxRetriesCount; attempt++) {
+    const adjustedMaxRetries = (isFreshLogin && isProjectRequest) ? Math.max(maxRetriesCount, 5) : maxRetriesCount;
+    const adjustedRetryDelay = (isFreshLogin && isProjectRequest) ? Math.max(retryDelayMs, 2000) : retryDelayMs;
+
+    for (let attempt = 1; attempt <= adjustedMaxRetries; attempt++) {
       try {
-        if (maxRetriesCount > 1) {
+        if (adjustedMaxRetries > 1) {
+          if (attempt > 1 && isProjectRequest) {
+            console.debug(`Retrying request (attempt ${attempt}/${adjustedMaxRetries}):`, url);
+          }
         }
         const response = await fetchWithTimeout(url, options, timeoutMs);
+
+        if (response.ok && isProjectRequest && response.status === 200) {
+          const responseText = await response.text();
+          
+          if (responseText && responseText.trim() !== '') {
+            const data = JSON.parse(responseText);
+            
+            if (url.includes('/projects') && Array.isArray(data) && data.length === 0 && isFreshLogin && attempt < adjustedMaxRetries) {
+              throw new Error('Empty project list detected - potential race condition');
+            }
+            
+            return new Response(responseText, {
+              status: response.status,
+              statusText: response.statusText,
+              headers: response.headers
+            });
+          }
+        }
 
         if (response.status >= 500) {
           throw new Error(`Server error: ${response.status} ${response.statusText}`);
@@ -132,13 +159,17 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
               error.message.includes('403') || 
               error.message.includes('400') || 
               error.message.includes('404')) {
-            throw error;
+
+            if (!(error.message.includes('401') && isFreshLogin && isProjectRequest)) {
+              throw error;
+            }
           }
         }
 
-        if (attempt < maxRetriesCount) {
-          const delay = retryDelayMs * attempt;
-          await new Promise(resolve => setTimeout(resolve, delay));
+        if (attempt < adjustedMaxRetries) {
+          const delay = adjustedRetryDelay * attempt;
+          const jitter = (isFreshLogin && isProjectRequest) ? Math.random() * 1000 : 0;
+          await new Promise(resolve => setTimeout(resolve, delay + jitter));
         }
       }
     }
@@ -541,11 +572,11 @@ export const folioApi = {
   createOrganisation: (data: {
     name: string;
     abbreviation?: string;
-    description?: string;
+    about?: string;
     country?: string;
     city?: string;
     address?: string;
-    website?: string;
+    url?: string;
     contact_email?: string;
   }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/`, {
@@ -561,11 +592,11 @@ export const folioApi = {
   updateOrganisation: (orgId: string, data: {
     name?: string;
     abbreviation?: string;
-    description?: string;
+    about?: string;
     country?: string;
     city?: string;
     address?: string;
-    website?: string;
+    url?: string;
     contact_email?: string;
   }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {

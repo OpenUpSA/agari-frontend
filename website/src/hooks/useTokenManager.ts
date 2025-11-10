@@ -14,6 +14,7 @@ export function useTokenManager() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
   const warningShownRef = useRef(false)
   const lastRefreshAttempt = useRef(0)
+  const consecutiveFailures = useRef(0)
 
   const getTokenInfo = useCallback((): TokenInfo | null => {
     const token = authService.getToken()
@@ -49,8 +50,10 @@ export function useTokenManager() {
       try {
         const newToken = await authService.refreshAccessToken()
         warningShownRef.current = false
+        consecutiveFailures.current = 0
         return newToken
       } catch (error) {
+        consecutiveFailures.current++
         throw error
       }
     })()
@@ -73,14 +76,16 @@ export function useTokenManager() {
         return true
       }
     } catch (error) {
+      console.error('Token refresh failed:', error)
     }
 
-    if (!warningShownRef.current) {
-      warningShownRef.current = true
-      
-
-      authService.logout()
-      window.location.href = '/'
+    if (consecutiveFailures.current >= 20) {
+      if (!warningShownRef.current) {
+        warningShownRef.current = true
+        
+        authService.logout()
+        window.location.href = '/'
+      }
     }
     
     return false
@@ -92,10 +97,17 @@ export function useTokenManager() {
     }
 
     const tokenInfo = getTokenInfo()
+    
     if (!tokenInfo) {
-      await handleSessionExpiry()
+      consecutiveFailures.current++
+      
+      if (consecutiveFailures.current >= 3) {
+        await handleSessionExpiry()
+      }
       return
     }
+
+    consecutiveFailures.current = 0
 
     const now = Date.now()
     const timeUntilExpiry = tokenInfo.expiresAt - now
@@ -104,7 +116,8 @@ export function useTokenManager() {
     
     if (timeUntilExpiry <= refreshThreshold) {
       const newToken = await refreshToken()
-      if (!newToken) {
+      
+      if (!newToken && consecutiveFailures.current >= 3) {
         await handleSessionExpiry()
       }
     }
@@ -123,7 +136,9 @@ export function useTokenManager() {
 
     const handleVisibilityChange = () => {
       if (!document.hidden && authService.isAuthenticated()) {
-        checkTokenAndRefresh()
+        setTimeout(() => {
+          checkTokenAndRefresh()
+        }, 500)
       }
     }
 

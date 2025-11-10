@@ -17,7 +17,7 @@ export function ProjectLogScreen({ projectId }: ProjectLogScreenProps) {
     },
   })
 
-  if (query.isLoading) return <SettingsSkeleton />
+  if (query.isLoading) return <SettingsSkeleton loading={query.isLoading} delay={250} />
 
   return <ProjectLogPanel projectId={projectId} rows={query.data ?? []} loading={query.isLoading} />
 }

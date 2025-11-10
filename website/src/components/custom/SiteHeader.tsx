@@ -10,11 +10,12 @@ import { useUserPrefs } from '@/hooks/useUserPrefs'
 import path from 'path'
 
 const pathogenLinks: Record<string, string> = {
-  Cholera: '/pathogen/cholera',
-  'COVID-19': '/pathogen/covid-19',
-  Malaria: '/pathogen/malaria',
-  'Klebsiella pneumoniae': '/pathogen/klebsiella-pneumoniae',
   Mpox: '/pathogen/mpox',
+  Klebsiella: '/pathogen/klebsiella',
+  Cholera: '/pathogen/cholera',
+  'Covid 19': '/pathogen/covid-19',
+  'Malaria Human': '/pathogen/malaria-human',
+  'Malaria Vector': '/pathogen/malaria-vector',
 }
 const pathogenItems = Object.keys(pathogenLinks)
 
@@ -68,7 +69,7 @@ export function SiteHeader() {
       <div className="max-w-[1440px] mx-auto px-6">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-center gap-6">
-          <Link to="/pathogen/cholera" aria-label="Homepage">
+          <Link to="/" aria-label="Homepage">
             <Logo />
           </Link>
 

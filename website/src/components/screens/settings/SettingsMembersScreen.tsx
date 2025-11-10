@@ -15,9 +15,7 @@ interface SettingsMembersScreenProps {
 
 const fetchMembers = async (orgId: string): Promise<OrgMember[]> => {
   try {
-    console.log('=== SETTINGS MEMBERS SCREEN: Fetching members for orgId:', orgId)
     const members = await organisationService.listOrganisationMembers(orgId)
-    console.log('=== SETTINGS MEMBERS SCREEN: Raw members from service:', members)
     
     const mappedMembers = members
       .filter(member => member.role)
@@ -29,10 +27,9 @@ const fetchMembers = async (orgId: string): Promise<OrgMember[]> => {
         status: 'Active'
       }))
     
-    console.log('=== SETTINGS MEMBERS SCREEN: Final mapped members:', mappedMembers)
     return mappedMembers
   } catch (error) {
-    console.error('=== SETTINGS MEMBERS SCREEN: Error fetching members:', error)
+    console.error('Error fetching members:', error)
     throw error
   }
 }
@@ -48,7 +45,6 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
   }>({ open: false, member: null, projectRoles: [], availableProjects: [] });
   const [loadingRoles, setLoadingRoles] = React.useState(false);
 
-  console.log('=== SETTINGS MEMBERS SCREEN: Component rendering with organisationId:', organisationId)
 
   // Load members
   const membersQuery = useQuery({
@@ -90,7 +86,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
   }
 
   if (membersQuery.isLoading) {
-    return <SettingsSkeleton />
+    return <SettingsSkeleton loading={membersQuery.isLoading} delay={250} />
   }
 
   const members = membersQuery.data ?? []
@@ -157,23 +153,37 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
               
               if (response.ok) {
                 const projectData = await response.json();
-                return { id: projectData.id, title: projectData.name || 'Untitled' };
+                
+                const projectTitle = projectData.name || 
+                                   projectData.title || 
+                                   projectData.display_name || 
+                                   projectData.project_name ||
+                                   projectData.displayName ||
+                                   projectData.projectName ||
+                                   'Untitled Project';
+                                   
+                return { id: projectData.id || projectId, title: projectTitle };
               } else {
-                const errorText = await response.text();
+                return { id: projectId, title: `Project ${projectId}` };
               }
             } catch (error) {
+              return { id: projectId, title: `Project ${projectId}` };
             }
-            return null;
           })
         );
         
         
         const validResults = results
-          .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
-            r.status === 'fulfilled' && r.value !== null)
-          .map(r => r.value!);
-        
-        console.log('=== ORG SETTINGS: Valid project results:', validResults);
+          .map((r, index) => {
+            if (r.status === 'fulfilled' && r.value !== null) {
+              return r.value;
+            } else {
+
+              const projectId = userAssignedProjectIds[index];
+              return { id: projectId, title: `Project ${projectId}` };
+            }
+          })
+          .filter(project => project !== null);
         userAssignedProjects.push(...validResults);
       }
       

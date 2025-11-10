@@ -63,7 +63,7 @@ export function ProjectDetailsScreen({ projectId }: ProjectDetailsScreenProps) {
     },
   })
 
-  if (query.isLoading) return <SettingsSkeleton />
+  if (query.isLoading) return <SettingsSkeleton loading={query.isLoading} delay={250} />
 
   const initial = query.data ? mapProjectToForm(query.data) : undefined
 

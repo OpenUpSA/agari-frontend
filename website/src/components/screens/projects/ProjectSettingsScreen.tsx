@@ -169,7 +169,7 @@ export function ProjectSettingsScreen() {
     return (
       <div className="min-h-screen bg-neutral-50">
         <div className="pl-0 pr-6 py-2">
-          <SettingsSkeleton />
+          <SettingsSkeleton loading={projectQuery.isLoading} delay={250} />
         </div>
       </div>
     );
