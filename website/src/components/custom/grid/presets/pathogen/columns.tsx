@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { ColumnDef } from '@/components/custom/grid/useDataGrid'
-import { c } from '@/components/custom/grid/columns'
+import { c } from '@/components/custom/grid/utils'
 import type { PathogenRow } from './types'
 
 /**

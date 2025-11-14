@@ -1,9 +1,9 @@
+import * as React from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useQuery } from '@tanstack/react-query'
 import { PathogenPanel } from '@/components/custom/project/PathogenPanel'
-import { projectService } from '@/services/projectService'
 import { pathogenService } from '@/services/pathogenService'
-import type { PathogenCaseRow } from '@/components/custom/grid/pathogenColumns/types'
+import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 
 export interface PathogenScreenProps {
   pathogenSlug: string
@@ -24,6 +24,19 @@ const title = (slug: string) => {
   return m[slug] || slug
 }
 
+const SLUG_TO_PATHOGEN_TYPE: Record<string, PathogenType> = {
+  'cholera': 'cholera',
+  'klebsiella': 'klebsiella',
+  'klebsiella-pneumoniae': 'klebsiella',
+  'covid-19': 'sarscov2',
+  'sarscov2': 'sarscov2',
+  'malaria-human': 'malaria_human',
+  'malaria_human': 'malaria_human',
+  'malaria-vector': 'malaria_vector',
+  'malaria_vector': 'malaria_vector',
+  'mpox': 'mpox',
+}
+
 export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
@@ -32,54 +45,18 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     gcTime: 60 * 60 * 1000,
   })
 
-  const samplesQuery = useQuery({
-    queryKey: ['pathogen', pathogenSlug, 'samples'],
-    queryFn: async (): Promise<PathogenCaseRow[]> => {
-      try {
-        if (!pathogensQuery.data) {
-          return [];
-        }
+  const pathogenType: PathogenType | null = SLUG_TO_PATHOGEN_TYPE[pathogenSlug] || null
 
-        const pathogenSlugToId: Record<string, string> = {};
-        
-        pathogensQuery.data.forEach(pathogen => {
-          const pathogenType = pathogenService.getPathogenTypeFromId(pathogen.id, pathogensQuery.data);
-          
-          if (pathogenType) {
-            const slugMapping: Record<string, string> = {
-              'sarscov2': 'covid-19',
-              'cholera': 'cholera', 
-              'klebsiella': 'klebsiella',
-              'malaria_human': 'malaria-human',
-              'malaria_vector': 'malaria-vector',
-              'mpox': 'mpox',
-            };
-            
-            const slug = slugMapping[pathogenType];
-            if (slug) {
-              pathogenSlugToId[slug] = pathogen.id;
-            }
-          }
-        });
-
-        const pathogenId = pathogenSlugToId[pathogenSlug];
-        if (!pathogenId) {
-          console.warn(`No pathogen ID found for slug: ${pathogenSlug}`);
-          return [];
-        }
-
-        const samples = await projectService.getAllPublishedSamplesByPathogen(pathogenId);
-        return samples;
-      } catch (error) {
-        console.error(`Failed to fetch samples for pathogen ${pathogenSlug}:`, error);
-        return [];
-      }
-    },
-    enabled: !!pathogensQuery.data,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    retry: 2,
-  })
+  const pathogenId = React.useMemo(() => {
+    if (!pathogensQuery.data || !pathogenType) {
+      return null
+    }
+    const match = pathogensQuery.data.find((pathogen) => {
+      const type = pathogenService.getPathogenTypeFromId(pathogen.id, pathogensQuery.data!)
+      return type === pathogenType
+    })
+    return match?.id ?? null
+  }, [pathogensQuery.data, pathogenType])
 
   return (
     <Tabs defaultValue="samples">
@@ -102,10 +79,10 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
         </TabsContent>
         <TabsContent value="samples">
           <div className="py-2">
-            <PathogenPanel 
+            <PathogenPanel
               pathogenSlug={pathogenSlug}
-              rows={samplesQuery.data ?? []} 
-              loading={pathogensQuery.isLoading || samplesQuery.isLoading} 
+              pathogenId={pathogenId ?? undefined}
+              loading={pathogensQuery.isLoading || !pathogenId}
             />
           </div>
         </TabsContent>

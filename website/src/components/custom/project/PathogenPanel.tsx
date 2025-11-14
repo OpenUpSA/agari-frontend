@@ -13,14 +13,16 @@ import {
   type PathogenType,
   type PathogenCaseRow
 } from '@/components/custom/grid/pathogenColumns'
+import { useFilterDataSources } from '@/hooks/useFilterDataSources'
+import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
 
 export interface PathogenPanelProps {
   pathogenSlug: string
-  rows?: PathogenCaseRow[]
+  pathogenId?: string
   loading?: boolean
 }
 
-export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: PathogenPanelProps) {
+export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: PathogenPanelProps) {
   if (loading) {
     return (
       <div className="space-y-4">
@@ -63,32 +65,23 @@ export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: Path
     return getFiltersForPathogen(pathogenType)
   }, [pathogenType, isSupported])
   
-  const normalizedRows = React.useMemo(() => {
-    try {
-      return rows.map((row, index) => ({
-        ...row,
-        id: row.id || `${index}`,
-        pathogenType: pathogenType,
-      }))
-    } catch (error) {
-      console.error('Error normalizing pathogen sample rows:', error);
-      return [];
-    }
-  }, [rows, pathogenType])
+  const scope = React.useMemo(
+    () => ({
+      pathogenId,
+      pathogenType,
+      publishedOnly: true,
+    }),
+    [pathogenId, pathogenType]
+  )
 
-  // console.log('nr', rows)
-  
-  const registry = useFilterRegistry<PathogenCaseRow>(normalizedRows, filterSpecs)
+  const { optionsById, boundsById } = useFilterDataSources<PathogenCaseRow>(filterSpecs, scope, !!pathogenId)
+
+  const registry = useFilterRegistry<PathogenCaseRow>([], filterSpecs, {
+    resolveAccessorById: (id: string) => (row: PathogenCaseRow) => (row as Record<string, unknown>)[id],
+    injectedOptions: optionsById,
+    injectedBounds: boundsById,
+  })
   const [visibility, setVisibility] = React.useState<Record<string, boolean>>({})
-  
-  const filtered = React.useMemo(() => {
-    try {
-      return registry.getFilteredRows(normalizedRows, visibility)
-    } catch (error) {
-      console.error('Error filtering pathogen sample rows:', error);
-      return normalizedRows;
-    }
-  }, [registry, normalizedRows, visibility])
 
   const defaultVisibility = React.useMemo(() => {
     const rec: Record<string, boolean> = {}
@@ -101,6 +94,17 @@ export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: Path
   React.useEffect(() => {
     setVisibility(defaultVisibility)
   }, [defaultVisibility])
+
+  const serverData = usePathogenCasesData({
+    registry,
+    columns,
+    scope,
+    enabled: !!pathogenId && isSupported,
+    initialPageSize: 10,
+    initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
+  })
+
+  const isFiltered = registry.isFiltered()
 
   if (!isSupported) {
     return (
@@ -115,30 +119,38 @@ export function PathogenPanel({ pathogenSlug, rows = [], loading = false }: Path
   return (
     <div className="space-y-4">
       <GridToolbar registry={registry} columns={columns} columnVisibility={visibility} />
-      {filtered.length === 0 ? (
-        normalizedRows.length === 0 ? (
-          <EmptyState
-            title="No samples found"
-            description="There are no pathogen samples available for this project yet."
-            icon={<Database className="h-8 w-8" />}
-          />
-        ) : (
+      {loading || serverData.isLoading ? (
+        <LoadingState message="Loading pathogen samples..." size="lg" color="primary" />
+      ) : serverData.rows.length === 0 ? (
+        isFiltered ? (
           <EmptyState
             title="No matching samples"
             description="No samples match your current filter criteria. Try adjusting your filters to see more results."
             icon={<FilterX className="h-8 w-8" />}
           />
+        ) : (
+          <EmptyState
+            title="No samples found"
+            description="There are no pathogen samples available for this project yet."
+            icon={<Database className="h-8 w-8" />}
+          />
         )
       ) : (
         <DataGrid<PathogenCaseRow>
-          key={`pathogen-datagrid-${normalizedRows.length}`}
-          rows={filtered}
+          mode="server"
+          rows={serverData.rows}
           columns={columns}
           getRowId={(r) => r.id}
-          options={{ initialSort: { columnId: 'sample_collection_date', direction: 'desc' }, initialPageSize: 10 }}
           showRowSelection={true}
           showDownload={true}
-          resetSignal={`${registry.signature}-${filtered.length}`}
+          loading={serverData.isFetching}
+          resetSignal={registry.signature}
+          sorting={serverData.sorting}
+          onSortingChange={serverData.setSorting}
+          pagination={serverData.pagination}
+          onPaginationChange={serverData.setPagination}
+          totalRows={serverData.total}
+          pageCount={serverData.pageCount}
           columnVisibility={visibility}
           setColumnVisibility={setVisibility}
           defaultColumnVisibility={defaultVisibility}

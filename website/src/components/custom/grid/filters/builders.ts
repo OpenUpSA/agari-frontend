@@ -1,4 +1,10 @@
-import type { DateRange, FilterSpec } from './registry'
+import type {
+  DateRange,
+  FilterSpec,
+  FilterQueryConfig,
+  FilterOptionSource,
+  FilterBoundsSource,
+} from './registry'
 
 /**
  * Tiny DSL for building FilterSpec objects with minimal boilerplate.
@@ -9,6 +15,7 @@ import type { DateRange, FilterSpec } from './registry'
 export type TextSpecOptions<T> = {
   getValue?: (row: T) => unknown
   gateByColumnVisibility?: boolean
+  query?: FilterQueryConfig<string>
 }
 export function text<T>(id: string, opts: TextSpecOptions<T> = {}): FilterSpec<T, string> {
   return {
@@ -17,12 +24,14 @@ export function text<T>(id: string, opts: TextSpecOptions<T> = {}): FilterSpec<T
     getValue: opts.getValue,
     defaultValue: '',
     gateByColumnVisibility: opts.gateByColumnVisibility ?? true,
+    query: opts.query ?? { kind: 'wildcard', field: id },
   }
 }
 
 export type DateRangeSpecOptions<T> = {
   getValue?: (row: T) => unknown
   gateByColumnVisibility?: boolean
+  query?: FilterQueryConfig<DateRange | undefined>
 }
 export function dateRange<T>(id: string, opts: DateRangeSpecOptions<T> = {}): FilterSpec<T, DateRange | undefined> {
   return {
@@ -31,6 +40,7 @@ export function dateRange<T>(id: string, opts: DateRangeSpecOptions<T> = {}): Fi
     getValue: opts.getValue,
     defaultValue: undefined,
     gateByColumnVisibility: opts.gateByColumnVisibility ?? true,
+    query: opts.query ?? { kind: 'dateRange', field: id },
   }
 }
 
@@ -42,6 +52,8 @@ export type NumberRangeSpecOptions<T> = {
    */
   getBounds?: (rows: T[]) => NumberRangeBounds
   gateByColumnVisibility?: boolean
+  query?: FilterQueryConfig<[number, number]>
+  boundsSource?: FilterBoundsSource
 }
 /**
  * Note: defaultValue here is only a placeholder; registry will provide `entry.bounds`
@@ -55,6 +67,8 @@ export function numberRange<T>(id: string, opts: NumberRangeSpecOptions<T> = {})
     getBounds: opts.getBounds,
     defaultValue: [0, 0],
     gateByColumnVisibility: opts.gateByColumnVisibility ?? true,
+    query: opts.query ?? { kind: 'numberRange', field: id, keyword: false },
+    boundsSource: opts.boundsSource ?? { type: 'stats', field: id },
   }
 }
 
@@ -66,6 +80,8 @@ export type MultiSelectSpecOptions<T> = {
   options?: readonly string[]
   getOptions?: (rows: T[]) => readonly string[]
   gateByColumnVisibility?: boolean
+  query?: FilterQueryConfig<Set<string>>
+  optionSource?: FilterOptionSource
 }
 /**
  * Multi-select against scalar cells (exact match).
@@ -78,6 +94,8 @@ export function multiSelect<T>(id: string, opts: MultiSelectSpecOptions<T> = {})
     getValue: opts.getValue,
     defaultValue: new Set<string>(),
     gateByColumnVisibility: opts.gateByColumnVisibility ?? true,
+    query: opts.query ?? { kind: 'terms', field: id },
+    optionSource: opts.optionSource ?? { type: 'aggregation', field: id },
   }
   if (opts.getOptions) {
     spec.getOptions = opts.getOptions
@@ -93,6 +111,8 @@ export type ArrayAnySpecOptions<T> = {
   options?: readonly string[]
   getOptions?: (rows: T[]) => readonly string[]
   gateByColumnVisibility?: boolean
+  query?: FilterQueryConfig<Set<string>>
+  optionSource?: FilterOptionSource
 }
 /**
  * Multi-select against array cells (ANY-of semantics).
@@ -104,6 +124,8 @@ export function arrayAny<T>(id: string, opts: ArrayAnySpecOptions<T> = {}): Filt
     getValue: opts.getValue,
     defaultValue: new Set<string>(),
     gateByColumnVisibility: opts.gateByColumnVisibility ?? true,
+    query: opts.query ?? { kind: 'terms', field: id },
+    optionSource: opts.optionSource ?? { type: 'aggregation', field: id },
   }
   if (opts.getOptions) {
     spec.getOptions = opts.getOptions
@@ -123,6 +145,8 @@ export type GeoRangeSpecOptions<T> = {
   bounds?: NumberRangeBounds
   getBounds?: (rows: T[]) => NumberRangeBounds
   gateByColumnVisibility?: boolean
+  query?: FilterQueryConfig<[number, number]>
+  boundsSource?: FilterBoundsSource
 }
 export function geoRange<T>(id: string, opts: GeoRangeSpecOptions<T> = {}): FilterSpec<T, [number, number]> {
   const spec: FilterSpec<T, [number, number]> = {
@@ -131,6 +155,8 @@ export function geoRange<T>(id: string, opts: GeoRangeSpecOptions<T> = {}): Filt
     getValue: opts.getValue,
     defaultValue: [0, 0],
     gateByColumnVisibility: opts.gateByColumnVisibility ?? true,
+    query: opts.query ?? { kind: 'geoRange', field: id },
+    boundsSource: opts.boundsSource ?? { type: 'stats', field: id },
   }
   if (opts.getBounds) {
     spec.getBounds = opts.getBounds

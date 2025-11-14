@@ -1,4 +1,5 @@
 import * as React from 'react'
+import type { ProjectSearchFilter } from '@/utils/projectSearch'
 
 /**
  * Shared date range shape (aligned with prototype semantics)
@@ -16,6 +17,54 @@ export type FilterType =
   | 'arrayAny'
   | 'geoRange'
 
+type QueryPrimitive = string | number | boolean
+
+export type FilterQueryConfig<V = any> =
+  | {
+      kind: 'term'
+      field: string
+      keyword?: boolean
+      transform?: (value: V) => QueryPrimitive | null | undefined
+    }
+  | {
+      kind: 'terms'
+      field: string
+      keyword?: boolean
+      transform?: (value: V) => QueryPrimitive[]
+    }
+  | {
+      kind: 'wildcard'
+      field: string
+      keyword?: boolean
+      transform?: (value: V) => string | null | undefined
+    }
+  | {
+      kind: 'dateRange'
+      field: string
+    }
+  | {
+    kind: 'numberRange'
+    field: string
+  }
+  | {
+    kind: 'geoRange'
+    field: string
+  }
+
+export type FilterOptionSource =
+  | {
+      type: 'aggregation'
+      field: string
+      keyword?: boolean
+      size?: number
+    }
+
+export type FilterBoundsSource =
+  | {
+      type: 'stats'
+      field: string
+    }
+
 /**
  * Generic FilterSpec — minimal, format-agnostic
  * V = filter value type for this spec
@@ -23,6 +72,9 @@ export type FilterType =
 export interface FilterSpec<T, V> {
   id: string
   type: FilterType
+  query?: FilterQueryConfig<V>
+  optionSource?: FilterOptionSource
+  boundsSource?: FilterBoundsSource
 
   /**
    * Accessor for the cell value being filtered.
@@ -70,6 +122,11 @@ export interface FilterEntry<T, V> {
   bounds?: { min: number; max: number } // numberRange/geoRange
 }
 
+export interface FilterQueryPayload {
+  filters: ProjectSearchFilter[]
+  clauses: Array<Record<string, unknown>>
+}
+
 /**
  * The hook return, keeping the grid dumb and exposing a filtered slice + helpers.
  */
@@ -79,6 +136,10 @@ export interface FilterRegistry<T> {
    * Returns the filtered rows given the current entry values and (optionally) columnVisibility for gating.
    */
   getFilteredRows: (rows: T[], columnVisibility?: Record<string, boolean>) => T[]
+  /**
+   * Build query payload suitable for server-side filtering (ProjectSearch filters + additional must clauses).
+   */
+  getQueryPayload: () => FilterQueryPayload
 
   /**
    * Whether any filter value differs from defaults.
@@ -107,6 +168,14 @@ export interface UseFilterRegistryOptions<T> {
    * Column visibility default behavior (can be overridden per spec). Default true.
    */
   defaultGateByVisibility?: boolean
+  /**
+   * When provided, overrides auto-derived picklist options per filter.
+   */
+  injectedOptions?: Record<string, readonly string[]>
+  /**
+   * Optional bounds overrides for number/geo range filters.
+   */
+  injectedBounds?: Record<string, { min: number; max: number }>
 }
 
 export interface PredicateHelpers<T> {
@@ -124,7 +193,12 @@ export function useFilterRegistry<T>(
   specs: FilterSpec<T, any>[],
   options?: UseFilterRegistryOptions<T>
 ): FilterRegistry<T> {
-  const { resolveAccessorById, defaultGateByVisibility = true } = options ?? {}
+  const {
+    resolveAccessorById,
+    defaultGateByVisibility = true,
+    injectedOptions,
+    injectedBounds,
+  } = options ?? {}
 
   const initialState = React.useMemo(() => {
     const state: Record<string, any> = {}
@@ -167,15 +241,23 @@ export function useFilterRegistry<T>(
       let bounds: { min: number; max: number } | undefined
 
       if (spec.type === 'multiSelect' || spec.type === 'arrayAny') {
-        options = spec.getOptions
-          ? spec.getOptions(rows)
-          : autoDeriveOptions(rows, (row) => getCellValue(row, spec, resolveAccessorById))
+        if (injectedOptions && injectedOptions[spec.id]) {
+          options = injectedOptions[spec.id]
+        } else {
+          options = spec.getOptions
+            ? spec.getOptions(rows)
+            : autoDeriveOptions(rows, (row) => getCellValue(row, spec, resolveAccessorById))
+        }
       }
 
       if (spec.type === 'numberRange' || spec.type === 'geoRange') {
-        bounds = spec.getBounds
-          ? spec.getBounds(rows)
-          : autoDeriveBounds(rows, (row) => getCellValue(row, spec, resolveAccessorById))
+        if (injectedBounds && injectedBounds[spec.id]) {
+          bounds = injectedBounds[spec.id]
+        } else {
+          bounds = spec.getBounds
+            ? spec.getBounds(rows)
+            : autoDeriveBounds(rows, (row) => getCellValue(row, spec, resolveAccessorById))
+        }
       }
 
       return { ...entry, options, bounds }
@@ -229,9 +311,12 @@ export function useFilterRegistry<T>(
     )
   }, [entries])
 
+  const getQueryPayload = React.useCallback(() => buildQueryPayload(entries), [entries])
+
   return {
     entries,
     getFilteredRows,
+    getQueryPayload,
     isFiltered,
     reset,
     signature,
@@ -421,4 +506,153 @@ function serializeValue<V>(value: V): unknown {
     return value
   }
   return value
+}
+
+interface QueryArtifact {
+  filter?: ProjectSearchFilter
+  clause?: Record<string, unknown>
+}
+
+function buildQueryPayload<T>(entries: FilterEntry<T, any>[]): FilterQueryPayload {
+  const filters: ProjectSearchFilter[] = []
+  const clauses: Array<Record<string, unknown>> = []
+  entries.forEach((entry) => {
+    const artifact = buildQueryArtifact(entry)
+    if (!artifact) return
+    if (artifact.filter) filters.push(artifact.filter)
+    if (artifact.clause) clauses.push(artifact.clause)
+  })
+  return { filters, clauses }
+}
+
+function buildQueryArtifact<T>(entry: FilterEntry<T, any>): QueryArtifact | null {
+  const { spec, value } = entry
+  const query = spec.query
+  if (!query) return null
+  if (isDefaultValue(value, spec.defaultValue)) return null
+
+  switch (query.kind) {
+    case 'term': {
+      const formatted = (query.transform ? query.transform(value) : (value as QueryPrimitive | null)) ?? null
+      if (formatted === null || formatted === undefined) return null
+      if (typeof formatted === 'string' && formatted.trim() === '') return null
+      return {
+        filter: {
+          field: query.field,
+          values: formatted,
+          keyword: query.keyword !== false,
+        },
+      }
+    }
+    case 'terms': {
+      let formatted: QueryPrimitive[] | undefined
+      if (query.transform) {
+        formatted = query.transform(value)
+      } else if (value instanceof Set) {
+        formatted = Array.from(value as Set<QueryPrimitive>)
+      } else if (Array.isArray(value)) {
+        formatted = value as QueryPrimitive[]
+      }
+      formatted = formatted?.filter((item) => {
+        if (item === null || item === undefined) return false
+        if (typeof item === 'string' && item.trim() === '') return false
+        return true
+      })
+      if (!formatted || formatted.length === 0) return null
+      return {
+        filter: {
+          field: query.field,
+          values: formatted,
+          mode: 'or',
+          keyword: query.keyword !== false,
+        },
+      }
+    }
+    case 'wildcard': {
+      const raw = (query.transform ? query.transform(value) : String(value ?? '')) ?? ''
+      const term = typeof raw === 'string' ? raw.trim() : String(raw)
+      if (!term) return null
+      const field = resolveQueryFieldName(query)
+      return {
+        clause: {
+          wildcard: {
+            [field]: {
+              value: `*${escapeWildcard(term)}*`,
+              case_insensitive: true,
+            },
+          },
+        },
+      }
+    }
+    case 'dateRange': {
+      const clause = buildDateRangeClause(value as DateRange | undefined)
+      if (!clause) return null
+      return {
+        clause: {
+          range: {
+            [query.field]: clause,
+          },
+        },
+      }
+    }
+    case 'numberRange': {
+      const clause = buildNumericRangeClause(value as [number, number] | undefined)
+      if (!clause) return null
+      return {
+        clause: {
+          range: {
+            [query.field]: clause,
+          },
+        },
+      }
+    }
+    case 'geoRange': {
+      const clause = buildNumericRangeClause(value as [number, number] | undefined)
+      if (!clause) return null
+      return {
+        clause: {
+          range: {
+            [query.field]: clause,
+          },
+        },
+      }
+    }
+    default:
+      return null
+  }
+}
+
+function escapeWildcard(value: string): string {
+  return value.replace(/([\\+\-!(){}\[\]^"~?:\/]|&&|\|\|)/g, '\\$1')
+}
+
+function resolveQueryFieldName(config: FilterQueryConfig<any>): string {
+  if (config.keyword === false) return config.field
+  if (config.field.includes('.')) return config.field
+  return `${config.field}.keyword`
+}
+
+function buildDateRangeClause(range?: DateRange): Record<string, string> | null {
+  if (!range?.from && !range?.to) return null
+  const clause: Record<string, string> = {}
+  if (range.from) clause.gte = new Date(range.from).toISOString()
+  if (range.to) {
+    const end = normalizeToEndOfDay(range.to)
+    clause.lte = end ? end.toISOString() : new Date(range.to).toISOString()
+  }
+  return clause
+}
+
+function buildNumericRangeClause(range?: [number, number]): Record<string, number> | null {
+  if (!range || range.length < 2) return null
+  const [min, max] = range
+  const clause: Record<string, number> = {}
+  if (typeof min === 'number' && !Number.isNaN(min)) {
+    clause.gte = min
+  }
+  if (typeof max === 'number' && !Number.isNaN(max)) {
+    clause.lte = max
+  }
+  if (Object.keys(clause).length === 0) return null
+  return clause
 }

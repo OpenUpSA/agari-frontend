@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { DataGrid } from '@/components/custom/grid/DataGrid'
 import type { ColumnDef } from '@/components/custom/grid/useDataGrid'
-import { c } from '@/components/custom/grid/columns'
+import { c } from '@/components/custom/grid/utils'
 import { useFilterRegistry } from '@/components/custom/grid/filters/registry'
 import { f } from '@/components/custom/grid/filters/builders'
 import { GridToolbar } from '@/components/custom/grid/GridToolbar'

@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@/components/custom/grid/useDataGrid'
 import type { FilterSpec } from '@/components/custom/grid/filters/registry'
-import { c } from '@/components/custom/grid/columns'
+import { c } from '@/components/custom/grid/utils'
 import type { CommonCaseData } from './types'
 
 export interface SarsCov2SpecificData {
