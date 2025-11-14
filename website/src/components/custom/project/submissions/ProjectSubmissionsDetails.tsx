@@ -215,9 +215,25 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const totalRecords = analyses.length
 
   const logEntries: LogEntry[] = React.useMemo(() => {
-    if (!submission || !currentUser) return []
+    if (!submission) return []
     
-    const userName = currentUser.name || "System User"
+    const user = submissionData?.user || currentUser
+    if (!user) return []
+    
+    let userName = "Unknown"
+    if (user.full_name) {
+      userName = user.full_name
+    } else if (user.name && user.surname) {
+      userName = `${user.name} ${user.surname}`.trim()
+    } else if (user.firstName && user.lastName) {
+      userName = `${user.firstName} ${user.lastName}`.trim()
+    } else if (user.name) {
+      userName = user.name
+    } else if (user.username) {
+      userName = user.username
+    } else if (user.email) {
+      userName = user.email.split('@')[0]
+    }
     const userInitials = userName
       .split(' ')
       .map((n: string) => n[0])
@@ -235,7 +251,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         details: ""
       }
     ]
-  }, [submission, totalRecords, validSamples.length, currentUser])
+  }, [submission, totalRecords, validSamples.length, submissionData?.user, currentUser])
 
   const isDraft = submission?.status === 'Draft'
   const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
@@ -402,19 +418,14 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           setSequenceErrors([])
         }
 
-        // Process validated isolates (validated is a count, not an array)
         if (validationResult.validated && typeof validationResult.validated === 'number' && validationResult.validated > 0) {
           const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
             ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
             : 'cholera'
           
-          // Use total_isolates if available, otherwise use validated count
           const totalIsolates = validationResult.total_isolates || validationResult.validated
           
-          
-          // Create isolate objects based on the count
           const mappedAnalyses = Array.from({ length: totalIsolates }, (_, index) => {
-            // sequence_errors use 1-based row numbers
             const rowNumber = index + 1
             const hasSequenceError = validationResult.sequence_errors?.some(
               (seqErr: any) => seqErr.row === rowNumber

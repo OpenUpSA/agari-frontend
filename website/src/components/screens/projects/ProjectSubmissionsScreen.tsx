@@ -74,7 +74,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     queryFn: async (): Promise<SubmissionRow[]> => {
       
       try {
-        const response = await folioApi.listSubmissions(projectId);
+        const response = await folioApi.listSubmissions2(projectId);
         
         if (!response.ok) {
           return [];
@@ -116,13 +116,44 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
                 status = 'draft';
               }
             }
+
+            let submissionUserName = 'Unknown';
+            
+            if (submission.user && submission.user.name) {
+              submissionUserName = submission.user.name;
+            } else if (submission.user_id) {
+              try {
+                const userResponse = await folioApi.getUser(submission.user_id);
+                if (userResponse.ok) {
+                  const userData = await userResponse.json();
+                  if (userData.full_name) {
+                    submissionUserName = userData.full_name;
+                  } else if (userData.name && userData.surname) {
+                    submissionUserName = `${userData.name} ${userData.surname}`.trim();
+                  } else if (userData.firstName && userData.lastName) {
+                    submissionUserName = `${userData.firstName} ${userData.lastName}`.trim();
+                  } else if (userData.name) {
+                    submissionUserName = userData.name;
+                  } else if (userData.username) {
+                    submissionUserName = userData.username;
+                  } else if (userData.email) {
+                    submissionUserName = userData.email.split('@')[0];
+                  } else {
+                    submissionUserName = 'Unknown';
+                  }
+                }
+              } catch (error) {
+                console.warn('Could not fetch submission user:', error);
+              }
+            }
+
             return {
               id: submission.id,
               analysisId: submission.analysis_id || analysis?.analysisId,
               name: submission.submission_name || 'Untitled Submission',
               technology: 'Unknown',
               createdAt: submission.created_at || new Date().toISOString(),
-              modifiedBy: currentUser?.name || 'Unknown',
+              modifiedBy: submissionUserName,
               status: status,
               fileCount: analysisData?.files?.length || 0,
               totalFiles: analysisData?.files?.length || 0,
