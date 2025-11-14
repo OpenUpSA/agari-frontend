@@ -3,6 +3,7 @@ import Fastify, { FastifyInstance } from 'fastify'
 import getPort, { portNumbers } from 'get-port'
 import * as zlib from 'node:zlib'
 import type { ViteDevServer } from 'vite'
+import PinoColada from '@/utils/pino-colada-fork'
 
 const isTest = process.env.NODE_ENV === 'test' || !!process.env.VITE_TEST_BUILD
 
@@ -16,13 +17,19 @@ Running on : http://${host}:${port}
 `)
 }
 
+const pinoColada = PinoColada({ })
+const loggerStream = { write: (x) => process.stdout.write(pinoColada(x)) }
+
+
 export async function createServer(
   root = process.cwd(),
   isProd = process.env.NODE_ENV === 'production',
   hmrPort?: number,
 ) {
+
+  const logger = (!isTest && !isProd) ? { level: 'info', stream: loggerStream } : undefined
   
-  const fastify = Fastify({logger: !isTest && !isProd})
+  const fastify = Fastify({ logger })
 
   let vite: ViteDevServer | undefined
 
