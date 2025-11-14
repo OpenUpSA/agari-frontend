@@ -3,6 +3,7 @@ import { authService } from "@/services/authService";
 import { useQueryClient } from '@tanstack/react-query'
 import { getOnboardingSnapshot } from '@/hooks/useOnboardingStore'
 import { folioApi } from '@/utils/apiClient'
+import { inviteService } from '@/services/inviteService'
 
 export function MagicLinkCallback() {
   const [status, setStatus] = useState<'idle' | 'processing' | 'error'>('processing')
@@ -79,17 +80,57 @@ export function MagicLinkCallback() {
 
         const pendingInviteStr = localStorage.getItem('agari_pending_invite')
         let acceptedInviteProjectId = null
+        let acceptedInviteOrganisationId = null
         
         if (pendingInviteStr) {
           try {
             const pendingInvite = JSON.parse(pendingInviteStr)
-            const { token } = pendingInvite
+            const { token, type } = pendingInvite
             
-            const { folioApi } = await import('@/utils/apiClient')
-            const data = await folioApi.acceptProjectInvite(token)
+            if (type === 'organisation' || token.includes('organisation')) {
+              const data = await inviteService.acceptOrganisationInvite(token)
+              acceptedInviteOrganisationId = data.organisation_id
+            } else {
+              const data = await inviteService.acceptProjectInvite(token)
+              acceptedInviteProjectId = data.project_id
+              
+              try {
+                const { user } = await authService.getUserPermissions()
+                const userOrgIds = user.organisation_id || []
+                
+                if (userOrgIds.length > 0) {
+                  const organisationId = userOrgIds[0]
+                  
+                  const orgMembersResponse = await folioApi.listOrganisationMembers(organisationId)
+                  if (orgMembersResponse.ok) {
+                    const orgData = await orgMembersResponse.json()
+                    const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || []
+                    
+                    const existingMember = orgMembers.find((member: any) => 
+                      member.user_id === user.user_id
+                    )
+                    
+                    if (!existingMember || existingMember.role === 'agari-org-partial') {
+                      try {
+                        await folioApi.addMemberToOrganisation(organisationId, {
+                          user_id: user.user_id,
+                          email: user.email,
+                          role: 'agari-org-partial',
+                          redirect_uri: window.location.origin,
+                          send_email: false
+                        })
+                      } catch (orgError) {
+                        console.warn('Failed to assign org-partial role:', orgError)
+                      }
+                    }
+                  }
+                }
+              } catch (error) {
+                console.warn('Failed to process org-partial role assignment:', error)
+              }
+            }
             
             localStorage.removeItem('agari_pending_invite')
-            acceptedInviteProjectId = data.project_id
             
             try {
               await authService.refreshAccessToken()
@@ -111,9 +152,10 @@ export function MagicLinkCallback() {
             await new Promise(resolve => setTimeout(resolve, 500))
             
           } catch (inviteError) {
-            console.error('Failed to accept project invite:', inviteError)
+            console.error('Failed to accept invite:', inviteError)
             localStorage.removeItem('agari_pending_invite')
             acceptedInviteProjectId = null
+            acceptedInviteOrganisationId = null
           }
         }
         
@@ -137,11 +179,15 @@ export function MagicLinkCallback() {
           if (!hasCompletedOnboarding) {
             if (acceptedInviteProjectId) {
               localStorage.setItem('agari_redirect_after_onboarding', `/projects/${acceptedInviteProjectId}`)
+            } else if (acceptedInviteOrganisationId) {
+              localStorage.setItem('agari_redirect_after_onboarding', `/projects`)
             }
             target = '/create-account'
           } else {
             if (acceptedInviteProjectId) {
               target = `/projects/${acceptedInviteProjectId}`
+            } else if (acceptedInviteOrganisationId) {
+              target = '/projects'
             } else {
               target = '/projects'
             }
@@ -149,6 +195,8 @@ export function MagicLinkCallback() {
         } else {
           if (acceptedInviteProjectId) {
             target = `/projects/${acceptedInviteProjectId}`
+          } else if (acceptedInviteOrganisationId) {
+            target = '/projects'
           } else {
             target = '/projects'
           }

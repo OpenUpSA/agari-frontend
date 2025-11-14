@@ -117,14 +117,10 @@ export function ProjectSubmissionsPanel({
     const filteredRows = rows.filter(row => {
       if (row.status === 'failed') return false
       
-      if (row.status === 'draft' && (row.fileCount || 0) === 0) return false
-      
       const date = new Date(row.createdAt)
       if (isNaN(date.getTime())) return false
       
       if (!row.name || row.name.trim() === '') return false
-      
-      if (row.modifiedBy === 'Unknown' && isNaN(date.getTime())) return false
       
       return true
     })

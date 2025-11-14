@@ -564,13 +564,48 @@ export function SettingsOrganizationScreen() {
         }
       }
       
+      let displayRole = member.role;
+      let projectCount = 0;
+      
+      if (member.role === 'agari-org-partial' && member.attributes) {
+        const attributes = member.attributes;
+        const roles = [];
+        
+        if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
+          projectCount += attributes['project-admin'].length;
+          roles.push('Admin');
+        }
+        if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
+          projectCount += attributes['project-contributor'].length;
+          roles.push('Contributor');
+        }
+        if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
+          projectCount += attributes['project-viewer'].length;
+          roles.push('Viewer');
+        }
+        
+        if (roles.length > 0) {
+          if (roles.includes('Admin')) {
+            displayRole = 'Admin';
+          } else if (roles.includes('Contributor')) {
+            displayRole = 'Contributor';
+          } else {
+            displayRole = 'Viewer';
+          }
+          
+          if (roles.length > 1) {
+            displayRole = 'Mixed';
+          }
+        }
+      }
+      
       return {
         id: member.user_id || member.id,
         name: fullName,
         email: member.email,
-        role: member.role,
+        role: displayRole,
         status: 'Active',
-        projectCount: member.projectCount || 0,
+        projectCount: projectCount || member.projectCount || 0,
         showAllProjects: member.showAllProjects || false
       };
     });

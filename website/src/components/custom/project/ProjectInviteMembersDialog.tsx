@@ -233,14 +233,19 @@ export function ProjectInviteMembersDialog({
     const emails = parseEmails(emailsText)
     
     const invitations: { email: string; role: InviteRole }[] = []
+    const emailSet = new Set<string>()
     
     emails.forEach(email => {
-      invitations.push({ email, role })
+      if (!emailSet.has(email)) {
+        emailSet.add(email)
+        invitations.push({ email, role })
+      }
     })
     
     Array.from(selectedMembers.entries()).forEach(([memberId, memberRole]) => {
       const member = allUsers?.find((m: any) => m.id === memberId)
-      if (member?.email) {
+      if (member?.email && !emailSet.has(member.email)) {
+        emailSet.add(member.email)
         invitations.push({ email: member.email, role: memberRole })
       }
     })

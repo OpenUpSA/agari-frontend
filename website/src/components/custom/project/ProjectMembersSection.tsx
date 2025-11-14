@@ -7,6 +7,8 @@ import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
 import { folioApi } from '@/utils/apiClient';
 import { projectService } from '@/services/projectService';
 import { organisationService } from '@/services/organisationService';
+import { inviteService } from '@/services/inviteService';
+import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 import { getUserRoleInfo } from '@/utils/roleHelpers';
 
@@ -62,6 +64,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   onDeleteUser = () => {},
   refreshTrigger = 0
 }) => {
+  const permissions = usePermissions();
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -83,42 +86,19 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
 
   React.useEffect(() => {
     if (projectId) {
-      const storageKey = `agari_pending_project_invites_${projectId}`;
-      const saved = localStorage.getItem(storageKey);
-      
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          
-          const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
-          const validInvites = parsed.filter((invite: any) => 
-            invite.invitedAt > thirtyDaysAgo
-          );
-          
-          setPendingInvites(validInvites);
-          
-          if (validInvites.length !== parsed.length) {
-            localStorage.setItem(storageKey, JSON.stringify(validInvites));
-          }
-        } catch (error) {
-          console.error('Failed to load pending invites from localStorage:', error);
-          localStorage.removeItem(storageKey);
-        }
+      try {
+        const invites = inviteService.getPendingProjectInvites(projectId);
+        const formattedInvites = invites.map(invite => ({
+          email: invite.email,
+          role: invite.role,
+          invitedAt: new Date(invite.invited_at).getTime()
+        }));
+        setPendingInvites(formattedInvites);
+      } catch (error) {
+        console.error('Failed to load pending invites:', error);
       }
     }
   }, [projectId, refreshTrigger]);
-
-  React.useEffect(() => {
-    if (projectId && pendingInvites.length >= 0) {
-      const storageKey = `agari_pending_project_invites_${projectId}`;
-      
-      if (pendingInvites.length === 0) {
-        localStorage.removeItem(storageKey);
-      } else {
-        localStorage.setItem(storageKey, JSON.stringify(pendingInvites));
-      }
-    }
-  }, [pendingInvites, projectId]);
 
   React.useEffect(() => {
     if (members.length > 0 && pendingInvites.length > 0) {
@@ -548,6 +528,8 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     if (!projectId) return;
 
     if (member.id.startsWith('pending-')) {
+      inviteService.removePendingInvite('project', projectId, member.email);
+      
       setPendingInvites(prev => 
         prev.filter(invite => invite.email !== member.email)
       );
@@ -619,8 +601,8 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   };
 
-  const pendingMembersFromState: ProjectMember[] = pendingInvites.map(invite => ({
-    id: `pending-${invite.email}`,
+  const pendingMembersFromState: ProjectMember[] = pendingInvites.map((invite, index) => ({
+    id: `pending-${invite.email}-${invite.invitedAt}-${index}`,
     name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
     email: invite.email,
     role: invite.role as any,
@@ -665,10 +647,12 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
               <CardTitle>Members</CardTitle>
               <CardDescription>Manage who has access to this project.</CardDescription>
             </div>
-            <Button onClick={handleInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
-              <Plus className="mr-2 h-4 w-4" />
-              Invite Members
-            </Button>
+            {permissions.ready && projectId && permissions.canManageProjectMembers(projectId, organizationId) && (
+              <Button onClick={handleInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
+                <Plus className="mr-2 h-4 w-4" />
+                Invite Members
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>

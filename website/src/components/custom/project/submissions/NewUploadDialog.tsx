@@ -5,10 +5,10 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/custom/Spinner'
-import { FileText, Upload, Download, X, Files, File } from 'lucide-react'
+import { FileText, Upload, Download, X, Files, File, Loader2 } from 'lucide-react'
 import { folioApi } from '@/utils/apiClient'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { analysisService, ValidationError } from '@/services/analysisService'
+import { analysisService, ValidationError, getSchemaForPathogenName } from '@/services/analysisService'
 import { pathogenService } from '@/services/pathogenService'
 
 export interface NewUploadDialogProps {
@@ -76,6 +76,9 @@ export function NewUploadDialog({
   const [validationErrors, setValidationErrors] = React.useState<Array<{ field: string; message: string }>>([])
   const [titleError, setTitleError] = React.useState<string | null>(null)
   const [fileError, setFileError] = React.useState<string | null>(null)
+  const [uploadedFiles, setUploadedFiles] = React.useState<any[]>([])
+  const [deletingFiles, setDeletingFiles] = React.useState<Set<string>>(new Set())
+  const [loadingFiles, setLoadingFiles] = React.useState(false)
 
   const { data: pathogens } = useQuery({
     queryKey: ['pathogens'],
@@ -110,8 +113,18 @@ export function NewUploadDialog({
     return undefined
   }
 
-  const getTemplateForPathogenName = (name: string | undefined) => {
-    if (!name) return null
+  const getTemplateForPathogen = () => {
+    if (!pathogenId || !pathogens) return null
+    
+    let pathogen = pathogens.find(p => p.id === pathogenId)
+    
+    if (!pathogen) {
+      pathogen = pathogens.find(p => p.name === pathogenId)
+    }
+    
+    if (!pathogen) return null
+    
+    const pathogenName = pathogen.name.toLowerCase()
     
     const pathogenTemplateMap: Record<string, string> = {
       'cholera': 'cholera',
@@ -132,8 +145,10 @@ export function NewUploadDialog({
       'malaria - vector': 'malaria_vector_template',
     }
     
-    const templateName = pathogenTemplateMap[name.toLowerCase()]
-    if (!templateName) return null
+    const templateName = pathogenTemplateMap[pathogenName]
+    if (!templateName) {
+      return null
+    }
     
     if (templateName === 'malaria_human_template' || templateName === 'malaria_vector_template' || templateName === 'SARS-CoV-2_template_2') {
       return [{
@@ -148,7 +163,7 @@ export function NewUploadDialog({
     }]
   }
   
-  const templates = getTemplateForPathogenName(pathogenId)
+  const templates = getTemplateForPathogen()
   const templateUrl = templates?.[0]?.url
   const templateFilename = templates?.[0]?.filename || 'metadata_template.xlsx'
 
@@ -177,17 +192,69 @@ export function NewUploadDialog({
     setValidationErrors([])
     setTitleError(null)
     setFileError(null)
+    setUploadedFiles([])
+    setDeletingFiles(new Set())
+    setLoadingFiles(false)
   }
 
   React.useEffect(() => {
     if (open) {
       setGenomicFormat(isOverwrite ? initialGenomicFormat : '')
       setTitle(isOverwrite ? submissionName : '')
+      
+      if (isOverwrite && submissionId) {
+        loadExistingFiles()
+      }
     }
-  }, [open, isOverwrite, initialGenomicFormat, submissionName])
+  }, [open, isOverwrite, initialGenomicFormat, submissionName, submissionId])
+
+  const loadExistingFiles = async () => {
+    if (!submissionId) return
+    
+    setLoadingFiles(true)
+    try {
+      const response = await folioApi.getSubmission2(projectId, submissionId)
+      if (response.ok) {
+        const submissionData = await response.json()
+        
+        const files = submissionData.files || 
+                     submissionData.submission?.files || 
+                     submissionData.uploaded_files ||
+                     submissionData.data?.files ||
+                     []
+        
+        setUploadedFiles(files)
+      }
+    } catch (error) {
+    } finally {
+      setLoadingFiles(false)
+    }
+  }
+
+  const handleDeleteUploadedFile = async (uploadedFile: any) => {
+    if (!submissionId) return
+    
+    const fileId = uploadedFile.id || uploadedFile.file_id
+    if (!fileId) return
+
+    setDeletingFiles(prev => new Set([...prev, fileId]))
+    
+    try {
+      await analysisService.deleteSubmissionFile(projectId, submissionId, fileId)
+      setUploadedFiles(prev => prev.filter(f => (f.id || f.file_id) !== fileId))
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Failed to delete file')
+    } finally {
+      setDeletingFiles(prev => {
+        const newSet = new Set(prev)
+        newSet.delete(fileId)
+        return newSet
+      })
+    }
+  }
 
   const handleCancel = () => {
-    if (uploading) return
+    if (uploading || deletingFiles.size > 0) return
     reset()
     onOpenChange(false)
   }
@@ -202,12 +269,7 @@ export function NewUploadDialog({
     }
 
     if (!hasTsvFile) {
-      setFileError('At least one TSV file is required')
-      return
-    }
-
-    if (!hasFastaFiles) {
-      setFileError('At least one FASTA file (.fasta or .fa) is required')
+      setFileError('A metadata TSV file is required.')
       return
     }
     
@@ -220,6 +282,217 @@ export function NewUploadDialog({
     setFileError(null)
   
     try {
+      if (isOverwrite && submissionId) {
+        const filesArray = Array.from(files!)
+        const totalFiles = filesArray.length
+        
+        if (!submissionId || submissionId === 'undefined' || submissionId.trim() === '') {
+          throw new Error('Invalid submission ID for overwrite operation')
+        }
+        
+        setProgress(5)
+        setProgressStep('Preparing for overwrite...')
+        
+        let submissionExists = false
+        try {
+          const checkResponse = await folioApi.getSubmission2(projectId, submissionId)
+          if (checkResponse.ok) {
+            submissionExists = true
+          }
+        } catch (error) {
+        }
+        
+        if (!submissionExists) {
+          throw new Error('Submission not found. Cannot perform overwrite operation.')
+        }
+        
+        if (uploadedFiles.length > 0) {
+          setProgress(10)
+          setProgressStep('Removing existing files...')
+          
+          for (const existingFile of uploadedFiles) {
+            const fileId = existingFile.id || existingFile.file_id
+            if (fileId) {
+              try {
+                await analysisService.deleteSubmissionFile(projectId, submissionId, fileId)
+              } catch (deleteError) {
+              }
+            }
+          }
+          
+          setProgress(15)
+          setProgressStep('Waiting for submission to be ready...')
+          await new Promise(resolve => setTimeout(resolve, 3000))
+        }
+        
+        if (title.trim() !== submissionName && title.trim()) {
+          setProgress(18)
+          setProgressStep('Updating submission name...')
+          try {
+            await folioApi.updateSubmission2(projectId, submissionId, {
+              submission_name: title.trim()
+            })
+          } catch (error) {
+          }
+        }
+        
+        setUploadedFiles([])
+        setProgress(20)
+        for (let i = 0; i < filesArray.length; i++) {
+          const file = filesArray[i]
+          const fileProgress = 20 + ((i / totalFiles) * 60)
+          setProgress(fileProgress)
+          setProgressStep(`Uploading ${file.name}...`)
+          
+          const formData = new FormData()
+          formData.append('file', file)
+          
+          try {
+            const uploadResponse = await folioApi.uploadFileToSubmission2(
+              projectId,
+              submissionId,
+              formData
+            )
+            
+            if (!uploadResponse.ok) {
+              const errorText = await uploadResponse.text()
+    
+              if (errorText.includes('status:') || errorText.includes('validating') || errorText.includes('validated')) {
+                console.warn(`Upload failed due to status, waiting and retrying: ${errorText}`)
+                await new Promise(resolve => setTimeout(resolve, 10000))
+                
+                const retryResponse = await folioApi.uploadFileToSubmission2(
+                  projectId,
+                  submissionId,
+                  formData
+                )
+                
+                if (!retryResponse.ok) {
+                  const retryErrorText = await retryResponse.text()
+                  throw new Error(`Failed to upload ${file.name} after retry: ${retryErrorText}`)
+                }
+              } else {
+                throw new Error(`Failed to upload ${file.name}: ${errorText}`)
+              }
+            }
+          } catch (uploadError) {
+            console.error('Upload error:', uploadError)
+            throw uploadError
+          }
+        }
+        
+        const finalSubmissionId = submissionId
+        
+        setProgress(80)
+        setProgressStep('Triggering validation...')
+        
+        try {
+          const pathogenData = pathogens?.find(p => p.id === pathogenId || p.name === pathogenId)
+          const malariaSchemaType = pathogenData?.name.toLowerCase().includes('malaria') ? getMalariaSchemaType() : undefined
+          const schema = getSchemaForPathogenName(pathogenData?.name, malariaSchemaType)
+          
+          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, finalSubmissionId, {
+            schema: schema.name,
+            version: schema.version
+          })
+        } catch (error) {
+          console.warn('Failed to trigger validation:', error)
+        }
+
+        let validationComplete = false
+        let attempts = 0
+        const maxAttempts = 100
+        const baseProgress = 85
+        const maxValidationProgress = 98
+        
+        while (!validationComplete && attempts < maxAttempts) {
+          attempts++
+          
+          const progressIncrement = ((attempts / maxAttempts) * (maxValidationProgress - baseProgress))
+          const currentProgress = Math.min(baseProgress + progressIncrement, maxValidationProgress)
+          setProgress(Math.round(currentProgress))
+          
+          try {
+            const validationStatusResponse = await folioApi.getValidationStatus2(projectId, finalSubmissionId)
+            
+            if (validationStatusResponse.ok) {
+              const validationResult = await validationStatusResponse.json()
+              
+              if (validationResult.validated && validationResult.total_isolates) {
+                const processed = validationResult.validated
+                const total = validationResult.total_isolates
+                
+                const sampleProgress = (processed / total) * (maxValidationProgress - baseProgress)
+                const enhancedProgress = Math.min(baseProgress + Math.max(progressIncrement, sampleProgress), maxValidationProgress)
+                setProgress(Math.round(enhancedProgress))
+                setProgressStep(`Validating submission... (${processed}/${total} samples processed)`)
+              } else {
+                setProgressStep(`Validating submission... (${Math.round(currentProgress)}% complete)`)
+              }
+              
+              const status = validationResult.status?.toLowerCase()
+              if (status === 'validated' || status === 'completed' || status === 'done' || status === 'finished') {
+                validationComplete = true
+                break
+              }
+              
+              if (validationResult.validated !== undefined && validationResult.total_isolates && 
+                  validationResult.validated >= validationResult.total_isolates) {
+                validationComplete = true
+                break
+              }
+              
+              if (status && status !== 'validating' && status !== 'processing') {
+                validationComplete = true
+                break
+              }
+            } else {
+              if (attempts > 10) {
+                validationComplete = true
+                break
+              }
+            }
+            
+            if (attempts < maxAttempts && !validationComplete) {
+              await new Promise(resolve => setTimeout(resolve, 3000))
+            }
+          } catch (error) {
+            console.warn('Validation status check failed:', error)
+            if (attempts < maxAttempts) {
+              await new Promise(resolve => setTimeout(resolve, 3000))
+            } else {
+              validationComplete = true
+              break
+            }
+          }
+        }
+        
+        setProgress(100)
+        setProgressStep('Complete!')
+        
+        setTimeout(() => {
+          onSubmit?.({
+            name: title.trim(),
+            files,
+            analysisId: finalSubmissionId,
+            studyId: projectId,
+          })
+          
+          onOpenChange(false)
+          reset()
+          
+          navigate({
+            to: '/projects/$id/submission/$submissionId',
+            params: {
+              id: projectId,
+              submissionId: finalSubmissionId
+            }
+          })
+        }, 500)
+        
+        return
+      }
+      
       const malariaSchemaType = getMalariaSchemaType()
       
       const result = await analysisService.submitAnalysisMetadata({
@@ -236,6 +509,77 @@ export function NewUploadDialog({
       })
   
       if (result.analysisId && result.studyId) {
+        setProgress(85)
+        setProgressStep('Triggering validation...')
+        
+        try {
+          const pathogenData = pathogens?.find(p => p.id === pathogenId || p.name === pathogenId)
+          const schema = getSchemaForPathogenName(pathogenData?.name, malariaSchemaType)
+          
+          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, result.analysisId, {
+            schema: schema.name,
+            version: schema.version
+          })
+        } catch (error) {
+        }
+        
+        let validationComplete = false
+        let attempts = 0
+        const maxAttempts = 400
+        const baseProgress = 90
+        const maxValidationProgress = 98
+        
+        while (!validationComplete && attempts < maxAttempts) {
+          attempts++
+          
+          const progressIncrement = ((attempts / maxAttempts) * (maxValidationProgress - baseProgress))
+          const currentProgress = Math.min(baseProgress + progressIncrement, maxValidationProgress)
+          setProgress(Math.round(currentProgress))
+          
+          try {
+            const validationStatusResponse = await folioApi.getValidationStatus2(projectId, result.analysisId)
+            
+            if (validationStatusResponse.ok) {
+              const validationResult = await validationStatusResponse.json()
+              
+              if (validationResult.validated && validationResult.total_isolates) {
+                const processed = validationResult.validated
+                const total = validationResult.total_isolates
+                
+                const sampleProgress = (processed / total) * (maxValidationProgress - baseProgress)
+                const enhancedProgress = Math.min(baseProgress + Math.max(progressIncrement, sampleProgress), maxValidationProgress)
+                setProgress(Math.round(enhancedProgress))
+                setProgressStep(`Validating submission... (${processed}/${total} samples processed)`)
+              } else {
+                setProgressStep(`Validating submission... (${Math.round(currentProgress)}% complete)`)
+              }
+              
+              const status = validationResult.status?.toLowerCase()
+              if (status === 'validated' || status === 'completed') {
+                validationComplete = true
+                break
+              }
+              
+              if (validationResult.validated !== undefined && validationResult.total_isolates && 
+                  validationResult.validated >= validationResult.total_isolates) {
+                validationComplete = true
+                break
+              }
+            }
+            
+            if (attempts < maxAttempts && !validationComplete) {
+              await new Promise(resolve => setTimeout(resolve, 3000))
+            }
+          } catch (error) {
+            if (attempts < maxAttempts) {
+              await new Promise(resolve => setTimeout(resolve, 3000))
+            }
+          }
+        }
+        
+        setProgress(100)
+        setProgressStep('Complete!')
+        
         onSubmit?.({
           name: title.trim(),
           files,
@@ -243,19 +587,22 @@ export function NewUploadDialog({
           studyId: result.studyId,
         })
         
-        navigate({
-          to: '/projects/$id/submission/$submissionId',
-          params: {
-            id: projectId,
-            submissionId: result.analysisId
-          },
-          search: {
-            studyId: result.studyId
-          }
-        })
+        setTimeout(() => {
+          navigate({
+            to: '/projects/$id/submission/$submissionId',
+            params: {
+              id: projectId,
+              submissionId: result.analysisId
+            },
+            search: {
+              studyId: result.studyId
+            }
+          })
+          
+          onOpenChange(false)
+          reset()
+        }, 500)
         
-        onOpenChange(false)
-        reset()
         return
       }
       
@@ -267,8 +614,6 @@ export function NewUploadDialog({
       })
 
     } catch (error) {
-      console.error('Upload error:', error)
-      
       try {
         queryClient.invalidateQueries({ queryKey: ['projects'] })
         queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
@@ -278,11 +623,9 @@ export function NewUploadDialog({
           window.dispatchEvent(new CustomEvent('invalidate-user-info'))
         }
       } catch (cleanupError) {
-        console.warn('Failed to clean up state after upload error:', cleanupError)
       }
       
       if (error instanceof ValidationError) {
-        console.error('Validation errors:', error.fieldErrors)
         setValidationErrors(error.fieldErrors)
       } else {
         const userFriendlyError = 'There was an error with your submission. Please try again later.'
@@ -344,7 +687,7 @@ export function NewUploadDialog({
           <>
             {currentStep === 1 ? (
               <>
-                <Button variant="outline" onClick={handleCancel} disabled={submitting || uploading}>
+                <Button variant="outline" onClick={handleCancel} disabled={submitting || uploading || deletingFiles.size > 0}>
                   Cancel
                 </Button>
                 <Button
@@ -357,12 +700,12 @@ export function NewUploadDialog({
               </>
             ) : (
               <>
-                <Button variant="outline" onClick={handleBack} disabled={submitting || uploading}>
+                <Button variant="outline" onClick={handleBack} disabled={submitting || uploading || deletingFiles.size > 0}>
                   Back
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={submitting || uploading}
+                  disabled={submitting || uploading || deletingFiles.size > 0}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
@@ -563,7 +906,7 @@ export function NewUploadDialog({
                         Drag & drop files or click to browse
                       </p>
                       <p className="text-xs mt-1">
-                        One TSV file required. Multiple FASTA/FA files allowed.
+                        Supports .tsv for metadata and .fasta/.fa for sequences.
                       </p>
                     </div>
                   </div>
@@ -572,10 +915,19 @@ export function NewUploadDialog({
                     <p className="text-sm text-red-500 mt-2">{fileError}</p>
                   )}
 
-                  {files && files.length > 0 && (
+                  {isOverwrite && loadingFiles && (
+                    <div className="pt-2">
+                      <div className="flex items-center gap-2 p-3 rounded-lg bg-gray-50 dark:bg-gray-800">
+                        <Loader2 className="h-4 w-4 animate-spin text-gray-500" />
+                        <span className="text-sm text-gray-500 dark:text-gray-400">Loading existing files...</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {(files && files.length > 0) || (isOverwrite && uploadedFiles.length > 0) ? (
                     <div className="pt-2 space-y-2">
                       {(() => {
-                        const filesArray = Array.from(files)
+                        const filesArray = files ? Array.from(files) : []
                         const metadataFiles = filesArray.filter(file => file.name.toLowerCase().endsWith('.tsv'))
                         const sequenceFiles = filesArray.filter(file => 
                           file.name.toLowerCase().endsWith('.fasta') || file.name.toLowerCase().endsWith('.fa')
@@ -645,7 +997,6 @@ export function NewUploadDialog({
                                     const dt = new DataTransfer()
                                     newFiles.forEach(f => dt.items.add(f))
                                     setFiles(dt.files.length > 0 ? dt.files : null)
-                                    setValidationErrors([])
                                   }}
                                   disabled={submitting}
                                   className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-gray-50 h-7 w-7 flex-shrink-0"
@@ -655,11 +1006,67 @@ export function NewUploadDialog({
                                 </button>
                               </div>
                             ))}
+
+                            {isOverwrite && uploadedFiles.map((uploadedFile) => {
+                              const fileId = uploadedFile.id || uploadedFile.file_id
+                              const fileName = uploadedFile.filename || uploadedFile.file_name || uploadedFile.name || 'Unknown file'
+                              const fileType = uploadedFile.file_type || uploadedFile.type || 'Unknown'
+                              const isDeleting = fileId ? deletingFiles.has(fileId) : false
+                              const isMetadata = fileType.toLowerCase().includes('tsv') || fileName.toLowerCase().endsWith('.tsv')
+                              
+                              return (
+                                <div key={fileId} className="flex items-center justify-between p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    {isMetadata ? (
+                                      <FileText className="h-6 w-6 text-blue-500 flex-shrink-0" />
+                                    ) : (
+                                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-dna h-6 w-6 text-green-500 flex-shrink-0">
+                                        <path d="m10 16 1.5 1.5"></path>
+                                        <path d="m14 8-1.5-1.5"></path>
+                                        <path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"></path>
+                                        <path d="m16.5 10.5 1 1"></path>
+                                        <path d="m17 6-2.891-2.891"></path>
+                                        <path d="M2 15c6.667-6 13.333 0 20-6"></path>
+                                        <path d="m20 9 .891.891"></path>
+                                        <path d="M3.109 14.109 4 15"></path>
+                                        <path d="m6.5 12.5 1 1"></path>
+                                        <path d="m7 18 2.891 2.891"></path>
+                                        <path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"></path>
+                                      </svg>
+                                    )}
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <p className="font-semibold text-sm text-gray-800 dark:text-gray-200">
+                                          {isMetadata ? 'Metadata File' : 'Sequence File'} (Uploaded)
+                                        </p>
+                                      </div>
+                                      <p className="text-xs text-gray-600 dark:text-gray-400 truncate" title={fileName}>
+                                        {fileName}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    onClick={() => handleDeleteUploadedFile(uploadedFile)}
+                                    disabled={submitting || uploading || isDeleting || !fileId}
+                                    className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-red-700 dark:text-red-400 hover:bg-red-100 hover:text-red-900 dark:hover:bg-red-800 dark:hover:text-red-50 h-7 w-7 flex-shrink-0"
+                                  >
+                                    {isDeleting ? (
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                      <X className="h-4 w-4" />
+                                    )}
+                                    <span className="sr-only">
+                                      {isDeleting ? 'Deleting file...' : 'Delete uploaded file'}
+                                    </span>
+                                  </button>
+                                </div>
+                              )
+                            })}
                           </>
                         )
                       })()}
                     </div>
-                  )}
+                  ) : null}
                 </div>
               </div>
             )}
@@ -671,10 +1078,10 @@ export function NewUploadDialog({
                   {isOverwrite ? 'Overwriting submission...' : 'Uploading and processing...'}
                 </h3>
                 <p className="text-gray-500 dark:text-gray-400 mb-8">
-                  Please wait while your files are being processed.
+                  Please wait while your files are being processed and validated.
                 </p>
                 <div className="w-full max-w-sm space-y-2">
-                  <Progress value={progress} className="h-2" />
+                  <Progress value={progress} className="h-2 [&>div]:bg-green-700" />
                 </div>
               </div>
             )}

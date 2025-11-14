@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import { ChevronRight, FileText, Calendar, Upload, CheckCircle, FileClock, Trash2, Download, Rocket, Undo2 } from 'lucide-react'
+import { ChevronRight, FileText, Calendar, Upload, CheckCircle, FileClock, Trash2, Download, Rocket, Undo2, Pencil } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { NewUploadDialog } from './NewUploadDialog'
 import { DeleteSubmissionDialog } from './DeleteSubmissionDialog'
 import { projectService } from '@/services/projectService'
 import { pathogenService } from '@/services/pathogenService'
+import { getSchemaForPathogenName } from '@/services/analysisService'
 import { folioApi } from '@/utils/apiClient'
 import { useUser } from '@/components/providers/UserProvider'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -39,17 +40,46 @@ const EditTitleDialog: React.FC<{
   open: boolean
   onOpenChange: (open: boolean) => void
   onSave: () => void
-}> = ({ submission, open, onOpenChange, onSave }) => {
+  projectId: string
+  submissionId: string
+}> = ({ submission, open, onOpenChange, onSave, projectId, submissionId }) => {
   const [tempTitle, setTempTitle] = React.useState('')
+  const [saving, setSaving] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     setTempTitle(submission?.title || '')
-  }, [submission?.title])
+    setError(null)
+  }, [submission?.title, open])
 
-  const handleSaveTitle = () => {
+  const handleSaveTitle = async () => {
     if (!tempTitle.trim()) return
-    onSave()
-    onOpenChange(false)
+    
+    setSaving(true)
+    setError(null)
+    
+    try {
+      const response = await folioApi.updateSubmission2(projectId, submissionId, {
+        submission_name: tempTitle.trim()
+      })
+      
+      if (!response.ok) {
+        const errorText = await response.text()
+        throw new Error(`Failed to update submission name: ${errorText}`)
+      }
+      
+      toast.success('Submission name updated successfully')
+      onSave()
+      onOpenChange(false)
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to update submission name'
+      setError(errorMessage)
+      toast.error('Failed to update submission name', {
+        description: errorMessage
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -69,14 +99,18 @@ const EditTitleDialog: React.FC<{
             id="edit-title-input" 
             value={tempTitle} 
             onChange={(e) => setTempTitle(e.target.value)} 
+            disabled={saving}
           />
+          {error && (
+            <p className="text-sm text-red-500 mt-2">{error}</p>
+          )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSaveTitle} disabled={!tempTitle.trim()}>
-            Save
+          <Button onClick={handleSaveTitle} disabled={!tempTitle.trim() || saving}>
+            {saving ? 'Saving...' : 'Save'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -124,6 +158,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [studyData, setStudyData] = React.useState<any>(null)
   const [analyses, setAnalyses] = React.useState<any[]>([])
   const [submissionErrors, setSubmissionErrors] = React.useState<any[]>([])
+  const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
 
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
@@ -135,27 +170,18 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
-  const [isPublishing, setIsPublishing] = React.useState(false)
-  const [isUnpublishing, setIsUnpublishing] = React.useState(false)
 
   const caseRows = React.useMemo(() => {
     if (!analyses || analyses.length === 0) {
       return []
     }
     
-    const filtered = analyses.filter(record => {
-      const isValidated = record.validated
-      return isValidated
-    })
-    
-    const mapped = filtered.map((record, index) => {
+    const mapped = analyses.map((record, index) => {
       const finalRecord = {
         ...record,
-        
         id: record.id || record.isolate_id || `generated_id_${index}`,
         study_id: record.study_id || studyData?.study_id || '',
       }
-      
       return finalRecord
     })
     
@@ -163,28 +189,26 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [analyses, studyData])
 
   const hasUploadedFastaFiles = React.useMemo(() => {
-    if (!submission?.files) return false
-    
-    const hasFasta = submission.files.some((file: any) => {
-      const isFastaType = file.fileType === 'FASTA' || file.fileName?.toLowerCase().includes('.fasta') || file.fileName?.toLowerCase().includes('.fa')
-      return isFastaType && file.objectId
-    })
-    return hasFasta
-  }, [submission?.files])
+    if (submission?.info?.fileCount) {
+      return submission.info.fileCount > 1
+    }
+    return false
+  }, [submission?.info?.fileCount])
 
   const validSamples = caseRows
   
   const samplesMissingFasta = React.useMemo(() => {
-    if (!hasUploadedFastaFiles || !analyses) return []
-    return analyses.filter((record: any) => record.validated && !record.fileMd5sum)
-  }, [hasUploadedFastaFiles, analyses])
+    return sequenceErrors || []
+  }, [sequenceErrors])
 
   const displayableErrors: any[] = React.useMemo(() => {
     if (!submissionErrors || submissionErrors.length === 0) return []
     
     return submissionErrors.map((error, index) => ({
-      sampleId: error.sample_id || error.isolate_id || error.row || `Error ${index + 1}`,
-      errorDescription: error.message || error.error || error.description || JSON.stringify(error)
+      sampleId: error.sampleId || error.sample_id || error.isolate_id || error.row || `Row ${index + 1}`,
+      field: error.field || '',
+      errorDescription: error.errorDescription || error.message || error.error || error.description || JSON.stringify(error),
+      invalidValue: error.invalid_value || error.invalidValue || error.value || ''
     }))
   }, [submissionErrors])
 
@@ -219,15 +243,14 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const canPublishAnyDraft = permissions.canPublishAnyDraft(projectId, project?.organization)
   const canPublishOwnDraft = permissions.canPublishOwnDraft(projectId, project?.organization)
-
-  // TODO: user id linked to submission so can filter for RBAC
   
   const canPublishThisSubmission = canPublishAnyDraft || canPublishOwnDraft
 
   const defaultTab = React.useMemo(() => {
     if (displayableErrors.length > 0) return 'errors'
+    if (samplesMissingFasta.length > 0) return 'missingFasta'
     return 'valid'
-  }, [displayableErrors.length])
+  }, [displayableErrors.length, samplesMissingFasta.length])
 
   const gridPathogenType: PathogenType | null = React.useMemo(() => {
     if (!project?.info?.pathogenId || !pathogensQuery.data) {
@@ -240,202 +263,192 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [project?.info?.pathogenId, pathogensQuery.data])
 
   React.useEffect(() => {
-    let retryCount = 0
-    const maxRetries = 5
-    const retryDelay = 2000
-
-    const fetchSubmissionData = async (): Promise<boolean> => {
+    const fetchSubmissionData = async () => {
       try {
+        setLoading(true)
+        
         const projectData = await projectService.getProject(projectId)
         setProject(projectData)
         
-        let submissionData: any = null
-        try {
-          const submissionsResponse = await folioApi.listSubmissions(projectId)
-          if (submissionsResponse.ok) {
-            const submissionsData = await submissionsResponse.json()
-            const submissions = Array.isArray(submissionsData) ? submissionsData : submissionsData.submissions || []
-            
-            submissionData = submissions.find((s: any) => 
-              s.analysis_id === submissionId || 
-              s.analysis?.analysisId === submissionId ||
-              s.id === submissionId
-            )
-            
-            if (submissionData) {
-              setSubmissionData(submissionData)
-              
-              if (submissionData.errors) {
-                const errors = Array.isArray(submissionData.errors) 
-                  ? submissionData.errors 
-                  : [submissionData.errors]
-                setSubmissionErrors(errors)
-              } else if (submissionData.error) {
-                setSubmissionErrors([{ message: submissionData.error }])
-              }
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch submissions:', error)
+        const submission2Response = await folioApi.getSubmission2(projectId, submissionId)
+        
+        if (!submission2Response.ok) {
+          setLoading(false)
+          return
         }
         
-        const actualAnalysisId = submissionData?.analysis_id || submissionId;
+        const responseData = await submission2Response.json()
+        const submissionDataRaw = responseData.submission || responseData
         
-        const specificStudyId = searchParams?.studyId
+        let genomicFormat = submissionDataRaw.genomic_format || submissionDataRaw.genomicFormat
         
-        let analysisData = null
-        let studyInfo = null
-        if (submissionData?.analysis) {
-          analysisData = submissionData.analysis
-          const studies = await projectService.listStudiesForProject(projectId)
-          studyInfo = studies.find(s => s.study_id === submissionData.study_id)
-        }
-        
-        if (!analysisData && specificStudyId) {
-          try {
-            const directAnalysisResponse = await projectService.getProjectAnalysis(specificStudyId, actualAnalysisId)
-            if (directAnalysisResponse) {
-              analysisData = directAnalysisResponse
-              const studies = await projectService.listStudiesForProject(projectId)
-              studyInfo = studies.find(s => s.study_id === specificStudyId)
+        if (!genomicFormat) {
+          const pathogenData = pathogensQuery.data?.find(
+            (p: any) => p.id === projectData.info?.pathogenId
+          )
+          
+          if (pathogenData?.name) {
+            const pathogenName = pathogenData.name.toLowerCase()
+            if (pathogenName.includes('cholera') || 
+                pathogenName.includes('klebsiella') || 
+                pathogenName.includes('tuberculosis') || 
+                pathogenName.includes('salmonella')) {
+              genomicFormat = 'single'
+            } else {
+              genomicFormat = 'multi'
             }
-          } catch (error) {
-            try {
-              const studyAnalyses = await projectService.getStudyAnalyses(specificStudyId)
-              const foundAnalysis = studyAnalyses.find((a: any) => 
-                a.analysisId === actualAnalysisId || a.id === actualAnalysisId
-              )
-              
-              if (foundAnalysis) {
-                analysisData = foundAnalysis
-                const studies = await projectService.listStudiesForProject(projectId)
-                studyInfo = studies.find(s => s.study_id === specificStudyId)
-              }
-            } catch (listError) {
-            }
+          } else {
+            genomicFormat = 'multi'
           }
         }
-        
-        if (!analysisData) {
-          const studies = await projectService.listStudiesForProject(projectId)
 
-          for (const study of studies) {
-            try {
-              const directAnalysisResponse = await projectService.getProjectAnalysis(study.study_id, actualAnalysisId)
-              if (directAnalysisResponse) {
-                analysisData = directAnalysisResponse
-                studyInfo = study
-                break
-              }
-            } catch (error) {
-              continue
-            }
-          }
-        }
-        
-        if (!analysisData) {
-          return false
-        }
-        
-        const submissionName = submissionData?.submission_name || 
-                              analysisData.info?.submittedBy || 
-                              analysisData.analysisType?.name || 
-                              'Untitled Submission'
-        
         const enrichedSubmission = {
-          ...analysisData,
-          id: actualAnalysisId,
-          databaseId: submissionData?.id,
-          title: submissionName,
-          status: analysisData.analysisState === 'PUBLISHED' ? 'Published' : 'Draft',
-          uploadDate: analysisData.createdAt || new Date().toISOString(),
-          studyId: studyInfo?.study_id,
-          studyName: studyInfo?.name,
-          files: analysisData.files || []
+          ...submissionDataRaw,
+          id: submissionId,
+          databaseId: submissionId,
+          title: submissionDataRaw.submission_name || 'Untitled Submission',
+          status: submissionDataRaw.status === 'published' ? 'Published' : 
+                  submissionDataRaw.status === 'validated' ? 'Draft' : 'Draft',
+          uploadDate: submissionDataRaw.created_at || new Date().toISOString(),
+          studyId: submissionDataRaw.study_id,
+          studyName: `Study for ${submissionDataRaw.submission_name}`,
+          files: [],
+          info: {
+            technology: 'Unknown',
+            genomicFormat: genomicFormat,
+            submittedBy: submissionDataRaw.submission_name,
+            fileCount: submissionDataRaw.file_count || 0
+          }
         }
         
         setSubmission(enrichedSubmission)
-        setStudyData(studyInfo)
+        setSubmissionData(submissionDataRaw)
         
-        const fastaFile = analysisData.files?.find((f: any) => f.fileType === 'FASTA')
+        // First trigger validation with POST (original validation)
+        const pathogenData = pathogensQuery.data?.find(
+          (p: any) => p.id === projectData.info?.pathogenId
+        )
+        const schemaInfo = getSchemaForPathogenName(pathogenData?.name)
         
-        const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
-          ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
-          : null
-        const finalPathogenType = pathogenType || 'sarscov2'
+        const validateResponse = await folioApi.validateSubmission2(projectId, submissionId, {
+          schema: schemaInfo.name,
+          version: schemaInfo.version
+        })
         
+        // Then get the validation status with GET (includes sequence_errors)
+        const validationStatusResponse = await folioApi.getValidationStatus2(projectId, submissionId)
         
-        if (analysisData.samples && Array.isArray(analysisData.samples) && analysisData.samples.length > 0) {
-          const records = analysisData.samples.map((sample: any, index: number) => {
-            
-            const finalIsolateId = sample.isolate_id || sample.submitterSampleId || sample.specimen_collector_sample_id || `isolate_${index + 1}`
-            const finalStudyId = sample.studyId || sample.study_id || analysisData.studyId || analysisData.study_id || studyInfo?.study_id || ''
-            
-            const mappedRecord = {
-              ...sample,
-              
-              id: finalIsolateId,
-              pathogenType: finalPathogenType,
-              isolate_id: finalIsolateId,
-              study_id: finalStudyId,
-              studyId: finalStudyId,
-              fasta_file: fastaFile,
-              validated: true,
-              fileAccess: 'open',
-              fileMd5sum: fastaFile?.fileMd5sum
-            }
-            return mappedRecord
-          })
-          
-          setAnalyses(records)
-        } else {
-          
-          const metadataRecord = {
-            ...analysisData,
-            isolate_id: analysisData.isolate_id,
-            lineage_clade_name: analysisData.lineage_clade_name, 
-            study_id: analysisData.studyId || analysisData.study_id || studyInfo?.study_id || '',
-            specimen_collector_sample_id: analysisData.specimen_collector_sample_id,
-            geo_loc_name_country: analysisData.geo_loc_name_country,
-            biospecimen: analysisData.biospecimen,
-            subject_sex: analysisData.subject_sex,
-            host_disease: analysisData.host_disease,
-            host_age: analysisData.host_age,
-            sample_collection_date: analysisData.sample_collection_date,
-            lineage_name: analysisData.lineage_name,
-            fasta_file: fastaFile,
-            validated: true,
-            fileAccess: 'open',
-            fileMd5sum: fastaFile?.fileMd5sum,
-            id: analysisData.isolate_id,
-            pathogenType: finalPathogenType,
+        let validationResult;
+        
+        if (!validationStatusResponse.ok) {
+          // If status call fails, try to use the validation response
+          if (validateResponse.ok) {
+            validationResult = await validateResponse.json()
+          } else {
+            setAnalyses([])
+            setSubmissionErrors([])
+            setStudyData({ study_id: submissionDataRaw.study_id })
+            setLoading(false)
+            return
           }
-          
-          setAnalyses([metadataRecord])
+        } else {
+          // Use the status response which has sequence_errors
+          validationResult = await validationStatusResponse.json()
         }
         
-        return true
+        
+        // Process validation_errors (TSV metadata errors)
+        if (validationResult.validation_errors && Array.isArray(validationResult.validation_errors)) {
+          const flattenedErrors = validationResult.validation_errors.flat().map((error: any, index: number) => {
+            if (typeof error === 'string') {
+              return {
+                sampleId: 'Submission',
+                field: 'File Validation',
+                message: error,
+                errorDescription: error,
+                invalid_value: ''
+              }
+            } else if (typeof error === 'object' && error !== null) {
+              const row = error.row ?? error.line_number ?? error.rowIndex ?? error.row_number ?? (index + 1)
+              const field = error.field ?? error.column ?? error.property ?? error.column_name ?? error.key ?? 'Field'
+              const message = error.message ?? error.error ?? error.description ?? error.error_message ?? 'Validation error'
+              
+              return {
+                sampleId: `Row ${row}`,
+                field: field,
+                message: message,
+                errorDescription: `${field}: ${message}`,
+                invalid_value: error.invalid_value ?? error.value ?? error.invalid ?? ''
+              }
+            } else {
+              return {
+                sampleId: `Item ${index + 1}`,
+                field: 'Validation',
+                message: String(error),
+                errorDescription: String(error),
+                invalid_value: ''
+              }
+            }
+          })
+          
+          setSubmissionErrors(flattenedErrors)
+        } else {
+          setSubmissionErrors([])
+        }
+        
+        if (validationResult.sequence_errors && Array.isArray(validationResult.sequence_errors)) {
+          setSequenceErrors(validationResult.sequence_errors)
+        } else {
+          setSequenceErrors([])
+        }
+
+        // Process validated isolates (validated is a count, not an array)
+        if (validationResult.validated && typeof validationResult.validated === 'number' && validationResult.validated > 0) {
+          const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
+            ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
+            : 'cholera'
+          
+          // Use total_isolates if available, otherwise use validated count
+          const totalIsolates = validationResult.total_isolates || validationResult.validated
+          
+          
+          // Create isolate objects based on the count
+          const mappedAnalyses = Array.from({ length: totalIsolates }, (_, index) => {
+            // sequence_errors use 1-based row numbers
+            const rowNumber = index + 1
+            const hasSequenceError = validationResult.sequence_errors?.some(
+              (seqErr: any) => seqErr.row === rowNumber
+            )
+            
+            
+            return {
+              id: `isolate_${index}`,
+              row: rowNumber,
+              sample_id: `Sample_${rowNumber}`,
+              isolate_id: `Isolate_${rowNumber}`,
+              validated: true,
+              hasSequence: !hasSequenceError,
+              study_id: submissionDataRaw.study_id || '',
+              pathogenType: pathogenType
+            }
+          })
+          
+          setAnalyses(mappedAnalyses)
+        } else {
+          setAnalyses([])
+        }
+        
+        setStudyData({ study_id: submissionDataRaw.study_id })
+        setLoading(false)
         
       } catch (error) {
-        return false
-      }
-    }
-
-    const tryFetchWithRetry = async () => {
-      setLoading(true)
-      
-      const success = await fetchSubmissionData()
-      
-      if (!success && retryCount < maxRetries) {
-        retryCount++
-        setTimeout(tryFetchWithRetry, retryDelay)
-      } else {
+        console.error('Error fetching submission:', error)
         setLoading(false)
       }
     }
 
-    tryFetchWithRetry()
-  }, [projectId, submissionId, searchParams])
+    fetchSubmissionData()
+  }, [projectId, submissionId, searchParams, pathogensQuery.data])
 
   if (loading) {
     return null
@@ -515,7 +528,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       }
       
     } catch (error) {
-      console.error('Publish error:', error)
       toast.error('Failed to publish', {
         description: error instanceof Error ? error.message : 'Unknown error occurred'
       })
@@ -592,20 +604,49 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         })
       }
     } catch (error) {
-      console.error('Unpublish error:', error)
       toast.error('Failed to unpublish', {
         description: error instanceof Error ? error.message : 'Unknown error occurred'
       })
     }
   }
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     setIsDeleting(true)
     
-    setTimeout(() => {
+    try {
+      const response = await folioApi.deleteSubmission2(projectId, submissionId)
+      
+      if (!response.ok) {
+        const errorText = await response.text()
+        throw new Error(`Failed to delete submission: ${errorText}`)
+      }
+      
+      toast.success('Submission deleted successfully')
+      
+      navigate({
+        to: '/projects/$id/submissions',
+        params: { id: projectId }
+      })
+      
+      queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {
+        if (!oldData) return oldData
+        return oldData.filter((s: any) => s.id !== submissionId)
+      })
+      
+      await queryClient.invalidateQueries({ 
+        queryKey: ['project', projectId, 'submissions']
+      })
+      
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to delete submission'
+      toast.error('Failed to delete submission', {
+        description: errorMessage
+      })
+      console.error('Delete submission error:', error)
+    } finally {
       setIsDeleting(false)
       setIsDeleteDialogOpen(false)
-    }, 2000)
+    }
   }
 
   const handleUploadSubmit = (payload: { 
@@ -622,6 +663,21 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       return
     }
     
+    toast(
+      <div className="flex items-start">
+        <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+            <path d="m9 11 3 3L22 4"></path>
+          </svg>
+        </div>
+        <div className="ml-3 flex-1">
+          <p className="text-sm font-semibold">Submission Successful</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">Your submission has been created as a draft.</p>
+        </div>
+      </div>
+    )
+    
     setIsEditDialogOpen(false)
     handleDataUpdate()
   }
@@ -633,7 +689,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const handleDownloadErrors = () => {
     if (!displayableErrors || displayableErrors.length === 0) return
 
-    const headers = ['Identifier', 'ErrorDescription']
+    const headers = ['Row', 'Field', 'InvalidValue', 'ErrorDescription']
     const csvContent = [
       headers.join(','),
       ...displayableErrors.map(err => {
@@ -647,6 +703,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         }
         return [
           sanitize(err.sampleId),
+          sanitize(err.field),
+          sanitize(err.invalidValue),
           sanitize(err.errorDescription),
         ].join(',')
       })
@@ -673,177 +731,206 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   return (
     <>
       <div className="space-y-6">
-        {/* Breadcrumb */}
-          <nav className="flex items-center space-x-2 text-sm text-gray-500">
-            <button 
-              onClick={() => navigate({ to: '/projects' })}
-              className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-            >
-              Projects
-            </button>
-            <ChevronRight className="h-4 w-4" />
-            <button 
-              onClick={() => navigate({ to: '/projects/$id/submissions', params: { id: projectId } })}
-              className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-            >
-              {project.name}
-            </button>
-            <ChevronRight className="h-4 w-4" />
-            <span className="text-gray-900 font-medium">{submission.title}</span>
-          </nav>
+        <nav className="flex items-center space-x-2 text-sm text-gray-500">
+          <button 
+            onClick={() => navigate({ to: '/projects' })}
+            className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+          >
+            Projects
+          </button>
+          <ChevronRight className="h-4 w-4" />
+          <button 
+            onClick={() => navigate({ to: '/projects/$id/submissions', params: { id: projectId } })}
+            className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+          >
+            {project.name}
+          </button>
+          <ChevronRight className="h-4 w-4" />
+          <span className="text-gray-900 font-medium">{submission.title}</span>
+        </nav>
 
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
-            <div>
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
+          <div>
+            <div className="group relative inline-block">
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-50">{submission.title}</h1>
-              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                Submission ID: {submission.id}
-              </p>
-              <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-                <div className={`text-xs inline-flex items-center gap-1.5 font-medium px-2 py-1 rounded-lg ${isDraft ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300'}`}>
-                  {isDraft ? <FileClock className="h-3.5 w-3.5" /> : <CheckCircle className="h-3.5 w-3.5" />}
-                  <span>{submission.status}</span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
-                  <FileText className="h-4 w-4" />
-                  <span className="font-medium text-gray-900 dark:text-gray-50">{totalRecords} Records</span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
-                  <Calendar className="h-4 w-4" />
-                  <span className="font-medium text-gray-900 dark:text-gray-50">Created: {new Date(submission.uploadDate).toLocaleString()}</span>
-                </div>
-              </div>
-            </div>
-            <div className="flex w-full sm:w-auto items-center justify-start sm:justify-end gap-2">
-              {isDraft ? (
-                <Button 
-                  onClick={handlePublish} 
-                  disabled={!isPublishable || !canPublishThisSubmission}
-                  title={getPublishButtonTooltip()}
-                  className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
-                >
-                  <Rocket className="mr-2 h-4 w-4" />
-                  Publish {validSamples.length} of {totalRecords} isolates
-                </Button>
-              ) : (
-                canPublishThisSubmission && (
-                  <Button variant="outline" onClick={handleUnpublish}>
-                    <Undo2 className="mr-2 h-4 w-4" />
-                    Unpublish
-                  </Button>
-                )
-              )}
-              
-              <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
-                <Upload className="mr-2 h-4 w-4" />
-                Overwrite
-              </Button>
-              
-              <Button 
-                variant="destructive" 
-                onClick={() => setIsDeleteDialogOpen(true)} 
-                disabled={!canDelete}
+              <button
+                onClick={() => setIsTitleDialogOpen(true)}
+                className="absolute -right-8 top-2 h-5 w-5 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity hover:text-gray-600 dark:hover:text-gray-300"
+                title="Edit submission name"
               >
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete
-              </Button>
+                <Pencil className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              Submission ID: {submission.id}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <div className={`text-xs inline-flex items-center gap-1.5 font-medium px-2 py-1 rounded-lg ${isDraft ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300'}`}>
+                {isDraft ? <FileClock className="h-3.5 w-3.5" /> : <CheckCircle className="h-3.5 w-3.5" />}
+                <span>{submission.status}</span>
+              </div>
+              <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+                <FileText className="h-4 w-4" />
+                <span className="font-medium text-gray-900 dark:text-gray-50">{totalRecords} Records</span>
+              </div>
+              <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+                <Calendar className="h-4 w-4" />
+                <span className="font-medium text-gray-900 dark:text-gray-50">Created: {new Date(submission.uploadDate).toLocaleString()}</span>
+              </div>
             </div>
           </div>
-
-          <Card>
-            <Tabs defaultValue={defaultTab}>
-              <div className="px-6 pt-4">
-                <TabsList>
-                  <TabsTrigger value="valid">
-                    {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
-                  </TabsTrigger>
-                  <TabsTrigger value="missingFasta">
-                    Missing sequence data ({samplesMissingFasta.length})
-                  </TabsTrigger>
-                  <TabsTrigger value="errors">
-                    Errors ({displayableErrors.length})
-                  </TabsTrigger>
-                </TabsList>
-              </div>
-
-              <TabsContent value="valid" className="mt-0 p-6">
-                {!gridPathogenType ? (
-                  <div className="text-center text-red-500 dark:text-red-400 py-8">
-                    Error: Unable to determine pathogen type for this project.
-                  </div>
-                ) : (
-                  <ProjectCasesPanel 
-                    rows={validSamples.length > 0 ? caseRows : []} 
-                    loading={false}
-                    pathogenType={gridPathogenType}
-                    showDownload={false}
-                  />
-                )}
-                {validSamples.length === 0 && gridPathogenType && (
-                  <div className="text-center text-gray-500 dark:text-gray-400 py-8">
-                    No isolates are eligible for publishing.
-                  </div>
-                )}
-              </TabsContent>
-              
-              <TabsContent value="missingFasta" className="mt-0 p-6">
-                <div className="text-center text-gray-500 dark:text-gray-400 py-8">
-                    No isolates are missing sequence data.
-                  </div>
-                </TabsContent>
-                
-                <TabsContent value="errors" className="mt-0 p-6">
-                  {displayableErrors.length > 0 ? (
-                    <div className="space-y-4">
-                      <div className="flex justify-end">
-                        <Button variant="outline" size="sm" onClick={handleDownloadErrors}>
-                          <Download className="mr-2 h-4 w-4" />
-                          Download Errors
-                        </Button>
-                      </div>
-                      <div className="rounded-lg border border-gray-200 dark:border-gray-700">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead className="w-1/3">Isolate ID / Row</TableHead>
-                              <TableHead className="w-2/3">Error Description</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {displayableErrors.map((error: any, index: number) => (
-                              <TableRow key={index}>
-                                <TableCell className="font-mono">{error.sampleId}</TableCell>
-                                <TableCell className="text-red-800 dark:text-red-300 whitespace-pre-line">{error.errorDescription}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-center text-gray-500 dark:text-gray-400 py-12">
-                      No errors found in this submission.
-                    </div>
-                  )}
-                </TabsContent>
-            </Tabs>
-          </Card>
-          
-          <Card id="log">
-            <CardHeader>
-              <CardTitle className="text-lg font-semibold leading-none tracking-tight">Log</CardTitle>
-              <CardDescription className="text-sm text-gray-500 dark:text-gray-400">A complete history of this submission.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ActivityLog logEntries={logEntries} />
-            </CardContent>
-          </Card>
+          <div className="flex w-full sm:w-auto items-center justify-start sm:justify-end gap-2">
+            {isDraft ? (
+              <Button 
+                onClick={handlePublish} 
+                disabled={!isPublishable || !canPublishThisSubmission}
+                title={getPublishButtonTooltip()}
+                className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
+              >
+                <Rocket className="mr-2 h-4 w-4" />
+                Publish {validSamples.length} of {totalRecords} isolates
+              </Button>
+            ) : (
+              canPublishThisSubmission && (
+                <Button variant="outline" onClick={handleUnpublish}>
+                  <Undo2 className="mr-2 h-4 w-4" />
+                  Unpublish
+                </Button>
+              )
+            )}
+            
+            <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
+              <Upload className="mr-2 h-4 w-4" />
+              Overwrite
+            </Button>
+            
+            <Button 
+              variant="destructive" 
+              onClick={() => setIsDeleteDialogOpen(true)} 
+              disabled={!canDelete}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </Button>
+          </div>
         </div>
+
+        <Card>
+          <Tabs defaultValue={defaultTab}>
+            <div className="px-6 pt-4">
+              <TabsList>
+                <TabsTrigger value="valid">
+                  {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
+                </TabsTrigger>
+                <TabsTrigger value="missingFasta">
+                  Missing sequence data ({samplesMissingFasta.length})
+                </TabsTrigger>
+                <TabsTrigger value="errors">
+                  Errors ({displayableErrors.length})
+                </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="valid" className="mt-0 p-6">
+              <div className="text-center text-gray-500 dark:text-gray-400 py-8">
+                Valid isolates coming soon
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="missingFasta" className="mt-0 p-6">
+              {samplesMissingFasta.length > 0 ? (
+                <div className="rounded-lg border border-gray-200 dark:border-gray-700">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Row</TableHead>
+                        <TableHead>Sample ID</TableHead>
+                        <TableHead>Description</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {samplesMissingFasta.map((seqError: any, index: number) => {
+                        return (
+                          <TableRow key={seqError.row || index}>
+                            <TableCell className="font-mono">{seqError.row}</TableCell>
+                            <TableCell className="font-mono text-gray-500">Row {seqError.row}</TableCell>
+                            <TableCell>
+                              {seqError.seq_error || 'Sequence error'}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    No isolates are missing genomic sequence files.
+                  </p>
+                </div>
+              )}
+            </TabsContent>
+              
+            <TabsContent value="errors" className="mt-0 p-6">
+              {displayableErrors.length > 0 ? (
+                <div className="space-y-4">
+                  <div className="flex justify-end">
+                    <Button variant="outline" size="sm" onClick={handleDownloadErrors}>
+                      <Download className="mr-2 h-4 w-4" />
+                      Download Errors
+                    </Button>
+                  </div>
+                  <div className="rounded-lg border border-gray-200 dark:border-gray-700">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-1/5">Row</TableHead>
+                          <TableHead className="w-1/5">Field</TableHead>
+                          <TableHead className="w-1/5">Invalid Value</TableHead>
+                          <TableHead className="w-2/5">Error Description</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {displayableErrors.map((error: any, index: number) => (
+                          <TableRow key={index}>
+                            <TableCell className="font-mono">{error.sampleId}</TableCell>
+                            <TableCell className="font-mono">{error.field}</TableCell>
+                            <TableCell className="font-mono text-gray-600 dark:text-gray-400">{error.invalidValue || '-'}</TableCell>
+                            <TableCell className="text-red-800 dark:text-red-300 whitespace-pre-line">{error.errorDescription}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center text-gray-500 dark:text-gray-400 py-12">
+                  No errors found in this submission.
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
+        </Card>
+        
+        <Card id="log">
+          <CardHeader>
+            <CardTitle className="text-lg font-semibold leading-none tracking-tight">Log</CardTitle>
+            <CardDescription className="text-sm text-gray-500 dark:text-gray-400">A complete history of this submission.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ActivityLog logEntries={logEntries} />
+          </CardContent>
+        </Card>
+      </div>
 
       <EditTitleDialog
         open={isTitleDialogOpen}
         onOpenChange={setIsTitleDialogOpen}
         submission={submission}
         onSave={handleDataUpdate}
+        projectId={projectId}
+        submissionId={submissionId}
       />
 
       <NewUploadDialog

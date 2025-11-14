@@ -38,7 +38,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         const project = await projectService.getProject(projectId)
         return project
       } catch (error) {
-        console.error('Failed to fetch project details:', error)
         return null
       }
     },
@@ -198,7 +197,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         search: payload.studyId ? { studyId: payload.studyId } : undefined
       })
     } else if (payload.error) {
-      console.error('Upload error:', payload.error)
     }
   }
   
@@ -235,7 +233,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
       
       setViewData(analysisData)
     } catch (error) {
-      console.error('Failed to fetch analysis data:', error)
       setViewData(null)
     } finally {
       setViewLoading(false)
@@ -262,7 +259,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
       
       setDownloadData(downloadDetails)
     } catch (error) {
-      console.error('Failed to fetch download details:', error)
       setDownloadData(null)
     } finally {
       setDownloadLoading(false)
@@ -289,7 +285,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
       
       setPublishedData(publishedDetails)
     } catch (error) {
-      console.error('Failed to fetch published details:', error)
       setPublishedData(null)
     } finally {
       setPublishedLoading(false)
