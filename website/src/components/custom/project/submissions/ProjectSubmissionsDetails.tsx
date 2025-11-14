@@ -771,17 +771,15 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                     Error: Unable to determine pathogen type for this project.
                   </div>
                 ) : (
-                  <ProjectCasesPanel 
-                    rows={validSamples.length > 0 ? caseRows : []} 
-                    loading={false}
+                  <ProjectCasesPanel
+                    projectId={projectId}
+                    pathogenId={project?.info?.pathogenId}
+                    submissionId={submissionData?.analysis_id || submission?.id || submissionId}
                     pathogenType={gridPathogenType}
                     showDownload={false}
+                    showRowSelection={false}
+                    publishedOnly={false}
                   />
-                )}
-                {validSamples.length === 0 && gridPathogenType && (
-                  <div className="text-center text-gray-500 dark:text-gray-400 py-8">
-                    No isolates are eligible for publishing.
-                  </div>
                 )}
               </TabsContent>
               

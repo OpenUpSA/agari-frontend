@@ -95,6 +95,7 @@ export function DataGrid<T>({
 }: DataGridProps<T>) {
   const clientGrid = useDataGrid(rows, columns, options)
   const isServerMode = mode === 'server'
+  const [columnWidths, setColumnWidths] = React.useState<Record<string, number>>({})
 
   const [internalSorting, setInternalSorting] = React.useState<DataGridSorting | null>(
     options?.initialSort ?? null
@@ -125,6 +126,14 @@ export function DataGrid<T>({
   )
 
   const pageRows = isServerMode ? rows : clientGrid.paginatedRows
+  const rowSetKey = React.useMemo(() => {
+    if (!isServerMode) return undefined
+    try {
+      return rows.map((row) => getRowId(row)).join('|')
+    } catch {
+      return String(rows.length)
+    }
+  }, [isServerMode, rows, getRowId])
   const pageCountValue = React.useMemo(() => {
     if (isServerMode) {
       if (typeof pageCount === 'number') return pageCount
@@ -136,6 +145,13 @@ export function DataGrid<T>({
   }, [isServerMode, pageCount, pagination, defaultServerPagination, totalRows, rows.length, clientGrid.pageCount])
 
   const paginationState = isServerMode ? pagination ?? defaultServerPagination : clientGrid.pagination
+  const [stablePageCount, setStablePageCount] = React.useState(pageCountValue)
+  React.useEffect(() => {
+    if (!loading) {
+      setStablePageCount(pageCountValue)
+    }
+  }, [pageCountValue, loading])
+  const effectivePageCount = loading ? stablePageCount : pageCountValue
   const setPaginationState = (updater: React.SetStateAction<GridPaginationState>) => {
     if (isServerMode) {
       if (!onPaginationChange) {
@@ -208,6 +224,14 @@ export function DataGrid<T>({
     onRowsRendered?.(pageRows)
   }, [pageRows, onRowsRendered])
 
+  const handleColumnWidthMeasured = React.useCallback((columnId: string, width: number) => {
+    setColumnWidths((prev) => {
+      const current = prev[columnId]
+      if (typeof current === 'number' && current >= width) return prev
+      return { ...prev, [columnId]: width }
+    })
+  }, [])
+
   // Reset handling intentionally omitted (parent should control in server mode).
 
   const handleHeaderCheckboxChange = (checked: boolean) => {
@@ -275,7 +299,7 @@ export function DataGrid<T>({
   const handlePageChange = (delta: number) => {
     setPaginationState((prev) => {
       const candidate = Math.max(prev.pageIndex + delta, 0)
-      const upperBound = loading ? candidate : pageCountValue - 1
+      const upperBound = loading ? candidate : effectivePageCount - 1
       const nextIndex = Math.min(candidate, Math.max(upperBound, 0))
       return { ...prev, pageIndex: nextIndex }
     })
@@ -310,6 +334,7 @@ export function DataGrid<T>({
 
         <div>
           <GridTable
+            key={rowSetKey}
             rows={pageRows}
             columns={visibleColumns}
             getRowId={getRowId}
@@ -322,6 +347,8 @@ export function DataGrid<T>({
             onSortRequest={handleSortRequest}
             emptyState={emptyState}
             loading={loading}
+            columnWidths={columnWidths}
+            onColumnWidthMeasured={handleColumnWidthMeasured}
           />
         </div>
       </div>
@@ -367,7 +394,7 @@ export function DataGrid<T>({
             </div>
           )}
           <div className="flex w-[160px] items-center justify-center text-sm font-medium">
-            Page {paginationState.pageIndex + 1} of {pageCountValue}
+            Page {paginationState.pageIndex + 1} of {effectivePageCount}
           </div>
           <div className="flex items-center space-x-2">
             <Button
@@ -382,7 +409,7 @@ export function DataGrid<T>({
               variant="outline"
               size="sm"
               onClick={() => handlePageChange(1)}
-              disabled={paginationState.pageIndex >= pageCountValue - 1 || loading}
+              disabled={paginationState.pageIndex >= effectivePageCount - 1 || loading}
             >
               Next
             </Button>

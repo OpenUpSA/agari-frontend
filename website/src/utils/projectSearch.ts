@@ -59,6 +59,7 @@ export interface ProjectCaseSearchOptions {
   projectId?: string
   pathogenId?: string
   pathogenType?: string
+  submissionId?: string
   publishedOnly?: boolean
   filters?: ProjectSearchFilter[]
   size?: number
@@ -160,6 +161,22 @@ const buildSearchPayload = (
   if (options.pathogenId) {
     // !!!
     // filterClauses.push({ term: { 'pathogenId.keyword': options.pathogenId } })
+  }
+  if (options.submissionId) {
+    const submissionFields = [
+      'submissionId.keyword',
+      'submission_id.keyword',
+      'uploadId.keyword',
+      'upload_id.keyword',
+      'analysisId.keyword',
+      'analysis_id.keyword',
+    ]
+    filterClauses.push({
+      bool: {
+        should: submissionFields.map((field) => ({ term: { [field]: options.submissionId } })),
+        minimum_should_match: 1,
+      },
+    })
   }
   if (options.publishedOnly !== false) {
     filterClauses.push({ term: { 'analysisState.keyword': 'PUBLISHED' } })

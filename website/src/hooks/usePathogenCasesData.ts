@@ -10,6 +10,7 @@ interface UsePathogenCasesDataScope {
   projectId?: string
   pathogenId?: string
   pathogenType?: PathogenType
+  submissionId?: string
   publishedOnly?: boolean
 }
 
@@ -70,6 +71,7 @@ export function usePathogenCasesData({
       scope.projectId,
       scope.pathogenId,
       scope.pathogenType,
+      scope.submissionId,
       pagination.pageIndex,
       pagination.pageSize,
       sortClause,
@@ -80,6 +82,7 @@ export function usePathogenCasesData({
         projectId: scope.projectId,
         pathogenId: scope.pathogenId,
         pathogenType: scope.pathogenType,
+        submissionId: scope.submissionId,
         publishedOnly: scope.publishedOnly,
         filters: queryPayload.filters,
         additionalMust: queryPayload.clauses,

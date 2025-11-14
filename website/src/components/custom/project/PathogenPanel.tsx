@@ -105,6 +105,16 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
   })
 
   const isFiltered = registry.isFiltered()
+  const showPlaceholderRows = serverData.isLoading && serverData.rows.length === 0
+  const placeholderRows = React.useMemo(
+    () =>
+      Array.from({ length: serverData.pagination.pageSize || 10 }, (_, index) => ({
+        id: `placeholder-${index}`,
+      })) as PathogenCaseRow[],
+    [serverData.pagination.pageSize]
+  )
+  const gridRows = showPlaceholderRows ? placeholderRows : serverData.rows
+  const showEmptyState = !serverData.isLoading && serverData.rows.length === 0
 
   if (!isSupported) {
     return (
@@ -119,9 +129,7 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
   return (
     <div className="space-y-4">
       <GridToolbar registry={registry} columns={columns} columnVisibility={visibility} />
-      {loading || serverData.isLoading ? (
-        <LoadingState message="Loading pathogen samples..." size="lg" color="primary" />
-      ) : serverData.rows.length === 0 ? (
+      {showEmptyState ? (
         isFiltered ? (
           <EmptyState
             title="No matching samples"
@@ -138,7 +146,7 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
       ) : (
         <DataGrid<PathogenCaseRow>
           mode="server"
-          rows={serverData.rows}
+          rows={gridRows}
           columns={columns}
           getRowId={(r) => r.id}
           showRowSelection={true}

@@ -10,6 +10,7 @@ import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
 export interface PathogenGridProps {
   projectId?: string
   pathogenId?: string
+  submissionId?: string
   rows?: PathogenCaseRow[]
   loading?: boolean
   pageSize?: number
@@ -28,6 +29,7 @@ export interface PathogenGridProps {
 export function PathogenGrid({
   projectId,
   pathogenId,
+  submissionId,
   rows,
   loading = false,
   pageSize = 25,
@@ -50,9 +52,10 @@ export function PathogenGrid({
       projectId,
       pathogenId,
       pathogenType,
+      submissionId,
       publishedOnly,
     }),
-    [projectId, pathogenId, pathogenType, publishedOnly]
+    [projectId, pathogenId, pathogenType, submissionId, publishedOnly]
   )
 
   const hasClientRows = Array.isArray(rows) && rows.length > 0

@@ -1,5 +1,14 @@
 import { arrangerApi } from '@/utils/apiClient';
-import type { CaseRow } from '@/components/custom/project/ProjectCasesPanel';
+
+export interface ArrangerCaseRow {
+  id: string
+  isolateId: string
+  studyId: string
+  collectionDate: string
+  country: string
+  lineageName: string
+  subjectAge: string | number
+}
 
 const FIELD_MAPPING = {
   id: 'id',
@@ -21,7 +30,7 @@ interface ArrangerQueryOptions {
 
 interface ArrangerResponse {
   columns: string[];
-  rows: CaseRow[];
+  rows: ArrangerCaseRow[];
   total: number;
 }
 
@@ -161,7 +170,7 @@ class ArrangerService {
       const data = await arrangerApi.query('Arranger-Table', query, variables);
       const hits = data.file.hits;
 
-      const rows: CaseRow[] = hits.edges.map((edge: any) => {
+      const rows: ArrangerCaseRow[] = hits.edges.map((edge: any) => {
         const node = edge.node;
 
         const analysis = node.analysis || {};
@@ -174,7 +183,7 @@ class ArrangerService {
           country: analysis.geo_loc_name_country || 'Unknown',
           lineageName: analysis.lineage_name || 'Unknown',
           subjectAge: analysis.host_age || 0,
-        } as CaseRow;
+        } as ArrangerCaseRow;
       });
 
       return {

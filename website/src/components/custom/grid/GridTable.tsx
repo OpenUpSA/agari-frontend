@@ -24,6 +24,8 @@ export interface GridTableProps<T> {
   onSortRequest?: (columnId: string) => void
   emptyState?: React.ReactNode
   loading?: boolean
+  columnWidths?: Record<string, number>
+  onColumnWidthMeasured?: (columnId: string, width: number) => void
 }
 
 export function GridTable<T>({
@@ -39,9 +41,33 @@ export function GridTable<T>({
   onSortRequest,
   emptyState,
   loading = false,
+  columnWidths,
+  onColumnWidthMeasured,
 }: GridTableProps<T>) {
   const hasRows = rows.length > 0
   const showSkeletons = loading && hasRows
+  const tableRef = React.useRef<HTMLTableElement>(null)
+
+  React.useLayoutEffect(() => {
+    if (!tableRef.current || !onColumnWidthMeasured || loading || !hasRows) return
+    const table = tableRef.current
+    columns.forEach((col) => {
+      const cells = table.querySelectorAll<HTMLTableCellElement>(`td[data-column-id="${col.id}"]`)
+      let maxWidth = 0
+      cells.forEach((cell) => {
+        const width = cell.getBoundingClientRect().width
+        if (!width) return
+        const styles = window.getComputedStyle(cell)
+        const paddingLeft = parseFloat(styles.paddingLeft || '0')
+        const paddingRight = parseFloat(styles.paddingRight || '0')
+        const contentWidth = Math.max(width - paddingLeft - paddingRight, 0)
+        if (contentWidth > maxWidth) maxWidth = contentWidth
+      })
+      if (maxWidth > 0) {
+        onColumnWidthMeasured(col.id, Math.ceil(maxWidth))
+      }
+    })
+  }, [columns, rows, loading, hasRows, onColumnWidthMeasured])
 
   return (
     <div
@@ -51,7 +77,7 @@ export function GridTable<T>({
         scrollbarColor: '#e5e7eb #f9fafb',
       }}
     >
-      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
+      <table ref={tableRef} className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
         <thead>
           <tr className="bg-white dark:bg-slate-900">
             {showRowSelection && (
@@ -112,10 +138,18 @@ export function GridTable<T>({
                   )}
                   {columns.map((col) => {
                     const cellValue = showSkeletons ? undefined : resolveCellValue(row, col)
+                    const skeletonWidth = columnWidths?.[col.id]
                     return (
-                      <Td key={`${id}-${col.id}`} className={col.cellClassName}>
+                      <Td key={`${id}-${col.id}`} className={col.cellClassName} columnId={col.id}>
                         {showSkeletons ? (
-                          <Skeleton className="h-4 w-full max-w-[240px]" />
+                          <Skeleton
+                            className="h-4 w-full max-w-[240px]"
+                            style={
+                              skeletonWidth
+                                ? { width: `${Math.ceil(skeletonWidth)}px`, maxWidth: '100%', boxSizing: 'border-box' }
+                                : undefined
+                            }
+                          />
                         ) : (
                           renderCell(row, cellValue, col)
                         )}
@@ -156,13 +190,19 @@ function Td({
   children,
   className = '',
   colSpan,
+  columnId,
 }: {
   children: React.ReactNode
   className?: string
   colSpan?: number
+  columnId?: string
 }) {
   return (
-    <td className={`px-4 py-3 h-[57px] align-middle text-sm ${className}`} colSpan={colSpan}>
+    <td
+      data-column-id={columnId}
+      className={`px-4 py-3 h-[57px] align-middle text-sm ${className}`}
+      colSpan={colSpan}
+    >
       {children}
     </td>
   )

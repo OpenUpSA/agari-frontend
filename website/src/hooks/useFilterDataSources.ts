@@ -7,6 +7,7 @@ interface FilterScope {
   projectId?: string
   pathogenId?: string
   pathogenType?: string
+  submissionId?: string
   publishedOnly?: boolean
 }
 
@@ -47,6 +48,7 @@ export function useFilterDataSources<T>(
       scope.projectId,
       scope.pathogenId,
       scope.pathogenType,
+      scope.submissionId,
       aggregationFields,
     ],
     enabled: baseEnabled && aggregationFields.length > 0,
@@ -55,6 +57,7 @@ export function useFilterDataSources<T>(
         projectId: scope.projectId,
         pathogenId: scope.pathogenId,
         pathogenType: scope.pathogenType,
+        submissionId: scope.submissionId,
         publishedOnly: scope.publishedOnly,
         fields: aggregationFields,
       }),
@@ -68,6 +71,7 @@ export function useFilterDataSources<T>(
       scope.projectId,
       scope.pathogenId,
       scope.pathogenType,
+      scope.submissionId,
       boundsFields,
     ],
     enabled: baseEnabled && boundsFields.length > 0,
@@ -76,6 +80,7 @@ export function useFilterDataSources<T>(
         projectId: scope.projectId,
         pathogenId: scope.pathogenId,
         pathogenType: scope.pathogenType,
+        submissionId: scope.submissionId,
         publishedOnly: scope.publishedOnly,
         fields: boundsFields,
       }),
