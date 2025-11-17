@@ -262,10 +262,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           {canViewActivityLog && (
             <section id="log" className="scroll-mt-24">
               <ActivityLogTable 
-                logEntries={activityLog} 
-                searchTerm={logSearchTerm}
-                onSearchChange={setLogSearchTerm}
-                onDownloadLog={handleDownloadLog}
+                projectId={project?.id || ''}
               />
             </section>
           )}

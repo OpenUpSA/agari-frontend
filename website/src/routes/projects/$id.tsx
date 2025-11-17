@@ -56,7 +56,7 @@ function ProjectLayout() {
             queryKey: ['project', id, 'submissions'],
             queryFn: async () => {
               try {
-                const response = await folioApi.listSubmissions(id);
+                const response = await folioApi.listSubmissions2(id);
                 if (!response.ok) return [];
                 const data = await response.json();
                 return Array.isArray(data) ? data : data.submissions || [];

@@ -315,6 +315,16 @@ export const folioApi = {
       body: JSON.stringify(data),
     }),
 
+  disableUser: (userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'DELETE',
+    }),
+
+  enableUser: (userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'POST',
+    }),
+
   updateUserProfile: async (userId: string, data: { 
     name?: string; 
     surname?: string; 
@@ -535,15 +545,9 @@ export const folioApi = {
       method: 'DELETE',
     }),
 
-  validateSubmission2: (projectId: string, submissionId: string, data: { schema: string; version: number }) =>
+  validateSubmission2: (projectId: string, submissionId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/validate2`, {
       method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  getValidationStatus2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/validate2`, {
-      method: 'GET',
     }),
 
   getSubmissionIsolates2: (projectId: string, submissionId: string) =>
@@ -554,6 +558,16 @@ export const folioApi = {
 
   finalizeSubmission2: (projectId: string, submissionId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/finalise`, {
+      method: 'POST',
+    }),
+
+  publishSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/publish`, {
+      method: 'POST',
+    }),
+
+  unpublishSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/unpublish`, {
       method: 'POST',
     }),
 
@@ -575,6 +589,12 @@ export const folioApi = {
     });
     return response.json();
   },
+
+  getActivityLog: (resourceId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/activity-log/${resourceId}`, {
+      method: 'GET',
+    }),
+
 
   // Legacy study endpoints removed - use submissions2 system instead
 

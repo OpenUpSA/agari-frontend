@@ -332,47 +332,7 @@ export function NewUploadDialog({
           setProgress(15)
           setProgressStep('Waiting for submission to be ready...')
           
-          let submissionValidated = false
-          let statusCheckAttempts = 0
-          const maxStatusCheckAttempts = 30 
-          while (!submissionValidated && statusCheckAttempts < maxStatusCheckAttempts) {
-            try {
-              const statusResponse = await folioApi.getValidationStatus2(projectId, submissionId)
-              if (statusResponse.ok) {
-                const statusData = await statusResponse.json()
-                const status = statusData.status?.toLowerCase()
-                
-                if (status === 'validated') {
-                  submissionValidated = true
-                  await new Promise(resolve => setTimeout(resolve, 2000))
-                  break
-                } else if (status === 'draft') {
-                  submissionValidated = true
-                  break
-                } else if (status === 'validating' || status === 'processing') {
-                  setProgressStep(`Waiting for validation to complete... (${statusCheckAttempts * 3}s)`)
-                  await new Promise(resolve => setTimeout(resolve, 3000))
-                  statusCheckAttempts++
-                } else if (!status) {
-                  submissionValidated = true
-                  break
-                } else {
-                  await new Promise(resolve => setTimeout(resolve, 3000))
-                  statusCheckAttempts++
-                }
-              } else {
-                await new Promise(resolve => setTimeout(resolve, 3000))
-                statusCheckAttempts++
-              }
-            } catch (error) {
-              await new Promise(resolve => setTimeout(resolve, 3000))
-              statusCheckAttempts++
-            }
-          }
-          
-          if (!submissionValidated) {
-            throw new Error('Submission is still processing after file deletion. Please try again in a few minutes.')
-          }
+          await new Promise(resolve => setTimeout(resolve, 2000))
         }
         
         if (title.trim() !== submissionName && title.trim()) {
@@ -407,41 +367,7 @@ export function NewUploadDialog({
             if (!uploadResponse.ok) {
               const errorText = await uploadResponse.text()
               
-              if (errorText.includes('status:') || errorText.includes('validating') || errorText.includes('validated')) {
-                try {
-                  const statusResponse = await folioApi.getValidationStatus2(projectId, submissionId)
-                  if (statusResponse.ok) {
-                    const statusData = await statusResponse.json()
-                    
-                    if (statusData.status?.toLowerCase() === 'validating') {
-                      setProgressStep('Waiting for validation to complete...')
-                      await new Promise(resolve => setTimeout(resolve, 15000))
-                    }
-                  }
-                } catch (statusError) {
-                }
-                
-                setProgressStep(`Retrying upload of ${file.name}...`)
-                await new Promise(resolve => setTimeout(resolve, 5000))
-                
-                const retryResponse = await folioApi.uploadFileToSubmission2(
-                  projectId,
-                  submissionId,
-                  formData
-                )
-                
-                if (!retryResponse.ok) {
-                  const retryErrorText = await retryResponse.text()
-                  
-                  if (retryErrorText.includes('status:') || retryErrorText.includes('validating')) {
-                    throw new Error(`Submission is stuck in validating status. Please try the overwrite again in a few minutes, or contact support if this persists.`)
-                  }
-                  
-                  throw new Error(`Failed to upload ${file.name} after retry: ${retryErrorText}`)
-                }
-              } else {
-                throw new Error(`Failed to upload ${file.name}: ${errorText}`)
-              }
+              throw new Error(`Failed to upload ${file.name}: ${errorText}`)
             }
           } catch (uploadError) {
             throw uploadError
@@ -454,14 +380,7 @@ export function NewUploadDialog({
         setProgressStep('Triggering validation...')
         
         try {
-          const pathogenData = pathogens?.find(p => p.id === pathogenId || p.name === pathogenId)
-          const malariaSchemaType = pathogenData?.name.toLowerCase().includes('malaria') ? getMalariaSchemaType() : undefined
-          const schema = getSchemaForPathogenName(pathogenData?.name, malariaSchemaType)
-          
-          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, finalSubmissionId, {
-            schema: schema.name,
-            version: schema.version
-          })
+          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, finalSubmissionId)
         } catch (error) {
         }
 
@@ -515,69 +434,13 @@ export function NewUploadDialog({
         setProgressStep('Triggering validation...')
         
         try {
-          const pathogenData = pathogens?.find(p => p.id === pathogenId || p.name === pathogenId)
-          const schema = getSchemaForPathogenName(pathogenData?.name, malariaSchemaType)
-          
-          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, result.analysisId, {
-            schema: schema.name,
-            version: schema.version
-          })
+          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, result.analysisId)
         } catch (error) {
         }
         
-        let validationComplete = false
-        let attempts = 0
-        const maxAttempts = 400
-        const baseProgress = 90
-        const maxValidationProgress = 98
-        
-        while (!validationComplete && attempts < maxAttempts) {
-          attempts++
-          
-          const progressIncrement = ((attempts / maxAttempts) * (maxValidationProgress - baseProgress))
-          const currentProgress = Math.min(baseProgress + progressIncrement, maxValidationProgress)
-          setProgress(Math.round(currentProgress))
-          
-          try {
-            const validationStatusResponse = await folioApi.getValidationStatus2(projectId, result.analysisId)
-            
-            if (validationStatusResponse.ok) {
-              const validationResult = await validationStatusResponse.json()
-              
-              if (validationResult.validated && validationResult.total_isolates) {
-                const processed = validationResult.validated
-                const total = validationResult.total_isolates
-                
-                const sampleProgress = (processed / total) * (maxValidationProgress - baseProgress)
-                const enhancedProgress = Math.min(baseProgress + Math.max(progressIncrement, sampleProgress), maxValidationProgress)
-                setProgress(Math.round(enhancedProgress))
-                setProgressStep(`Validating submission... (${processed}/${total} samples processed)`)
-              } else {
-                setProgressStep(`Validating submission... (${Math.round(currentProgress)}% complete)`)
-              }
-              
-              const status = validationResult.status?.toLowerCase()
-              if (status === 'validated' || status === 'completed') {
-                validationComplete = true
-                break
-              }
-              
-              if (validationResult.validated !== undefined && validationResult.total_isolates && 
-                  validationResult.validated >= validationResult.total_isolates) {
-                validationComplete = true
-                break
-              }
-            }
-            
-            if (attempts < maxAttempts && !validationComplete) {
-              await new Promise(resolve => setTimeout(resolve, 3000))
-            }
-          } catch (error) {
-            if (attempts < maxAttempts) {
-              await new Promise(resolve => setTimeout(resolve, 3000))
-            }
-          }
-        }
+        setProgress(95)
+        setProgressStep('Validation triggered, processing...')
+        await new Promise(resolve => setTimeout(resolve, 2000))
         
         setProgress(100)
         setProgressStep('Complete!')
@@ -815,7 +678,7 @@ export function NewUploadDialog({
                         setTitleError(null)
                       }
                     }}
-                    placeholder="e.g. Q1 2024 Cholera Samples"
+                    placeholder="e.g. Q1 2024 Samples"
                     disabled={submitting || uploading}
                     className={`flex h-10 w-full rounded-md border ${titleError ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'} bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-50 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus-visible:bg-slate-50 dark:focus-visible:bg-slate-200 dark:focus-visible:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50`}
                   />
@@ -841,9 +704,15 @@ export function NewUploadDialog({
                         const link = document.createElement('a')
                         link.href = template.url
                         link.download = template.filename
+                        link.style.display = 'none'
                         document.body.appendChild(link)
                         link.click()
-                        document.body.removeChild(link)
+                        // Use a timeout to ensure the download has started before removing
+                        setTimeout(() => {
+                          if (document.body.contains(link)) {
+                            document.body.removeChild(link)
+                          }
+                        }, 100)
                       }
                     }}
                   >

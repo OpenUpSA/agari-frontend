@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import { ChevronRight, FileText, Calendar, Upload, CheckCircle, FileClock, Trash2, Download, Rocket, Undo2, Pencil } from 'lucide-react'
+import { ChevronRight, FileText, Calendar, Upload, CheckCircle, FileClock, Trash2, Download, Rocket, Undo2, Pencil, Users, FolderPlus } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -20,19 +20,11 @@ import type { PathogenRow } from '@/components/custom/grid/presets/pathogen/type
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
+import { mapBackendLogToFrontend, type FrontendActivityLogEntry } from '@/utils/activityLogHelpers'
 
 interface SubmissionDetailPageProps {
   projectId: string
   submissionId: string
-}
-
-interface LogEntry {
-  id: string
-  user: string
-  userInitials: string
-  action: string
-  timestamp: string
-  details: string
 }
 
 const EditTitleDialog: React.FC<{
@@ -118,31 +110,71 @@ const EditTitleDialog: React.FC<{
   )
 }
 
-const ActivityLog: React.FC<{ logEntries: LogEntry[] }> = ({ logEntries }) => (
-  <div className="space-y-4">
-    {logEntries.map((entry) => (
-      <div key={entry.id} className="flex space-x-3">
-        <div className="flex-shrink-0">
-          <div className="w-10 h-10 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center">
-            <span className="text-sm font-medium text-gray-600 dark:text-gray-300">
-              {entry.userInitials}
-            </span>
-          </div>
-        </div>
-        <div className="flex-1 space-y-1">
-          <div className="text-sm text-gray-900 dark:text-gray-100">
-            <span className="font-semibold text-gray-900 dark:text-gray-50">{entry.user}</span>
-            {' '}
-            <span className="text-gray-700 dark:text-gray-300">{entry.action}</span>
-          </div>
-          <div className="text-sm text-gray-500 dark:text-gray-400">
-            {entry.timestamp}
-          </div>
-        </div>
+const ActivityLog: React.FC<{ logEntries: FrontendActivityLogEntry[]; loading: boolean }> = ({ logEntries, loading }) => {
+  const actionIcons: Record<FrontendActivityLogEntry['actionType'], React.FC<React.SVGProps<SVGSVGElement>>> = {
+    'user': Users,
+    'project': FolderPlus,
+    'submission': Rocket,
+    'file': Upload,
+    'organization': Users,
+  }
+
+  if (loading) {
+    return (
+      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+        Loading activity log...
       </div>
-    ))}
-  </div>
-)
+    )
+  }
+
+  if (logEntries.length === 0) {
+    return (
+      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+        No activity to display.
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {logEntries.map((entry) => {
+        const Icon = actionIcons[entry.actionType]
+        
+        return (
+          <div key={entry.id} className="flex space-x-3">
+            <div className="flex-shrink-0">
+              <div className="w-10 h-10 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center">
+                <Icon className="h-5 w-5 text-gray-600 dark:text-gray-300" />
+              </div>
+            </div>
+            <div className="flex-1 space-y-1">
+              <div className="text-sm text-gray-900 dark:text-gray-100">
+                <span className="font-semibold text-gray-900 dark:text-gray-50">{entry.userName}</span>
+                {' '}
+                <span className="text-gray-700 dark:text-gray-300">{entry.action}</span>
+              </div>
+              {entry.description && entry.description !== `${entry.userName} ${entry.action}` && (
+                <div className="text-sm text-gray-600 dark:text-gray-400">
+                  {entry.description}
+                </div>
+              )}
+              <div className="text-sm text-gray-500 dark:text-gray-400">
+                {new Date(entry.timestamp).toLocaleString('en-US', {
+                  month: 'numeric',
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  hour12: true
+                })}
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageProps) {
   const navigate = useNavigate()
@@ -159,6 +191,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [analyses, setAnalyses] = React.useState<any[]>([])
   const [submissionErrors, setSubmissionErrors] = React.useState<any[]>([])
   const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
+  const [activityLog, setActivityLog] = React.useState<FrontendActivityLogEntry[]>([])
+  const [activityLogLoading, setActivityLogLoading] = React.useState(true)
 
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
@@ -170,6 +204,68 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
+
+React.useEffect(() => {
+  const fetchActivityLog = async () => {
+    if (!projectId || !submissionId) return
+    
+    try {
+      setActivityLogLoading(true)
+      
+      // Try to fetch submission-specific activity log first
+      let response = await folioApi.getActivityLog(submissionId)
+      
+      // If submission-specific log fails, fall back to project log with filtering
+      if (!response.ok) {
+        console.log('Submission-specific activity log not available, falling back to project log with filtering')
+        response = await folioApi.getActivityLog(projectId)
+      }
+      
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error('Activity log error response:', errorText)
+        throw new Error(`Failed to fetch activity log: ${response.status}`)
+      }
+      
+      const data = await response.json()
+      
+      if (!Array.isArray(data)) {
+        console.error('Activity log response is not an array:', data)
+        setActivityLog([])
+        return
+      }
+      
+      // Filter entries to only include specific submission-related log types
+      const allowedLogTypes = [
+        'submission_created',
+        'file_uploaded',
+        'submission_validated',
+        'submission_published',
+        'submission_unpublished',
+        'data_download'
+      ]
+      
+      const filteredData = data.filter((entry: any) => 
+        allowedLogTypes.includes(entry.log_type)
+      )
+      
+      const submissionRelatedEntries = filteredData.map(mapBackendLogToFrontend)
+      
+      submissionRelatedEntries.sort((a: FrontendActivityLogEntry, b: FrontendActivityLogEntry) => 
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      )
+      
+      setActivityLog(submissionRelatedEntries)
+    } catch (error) {
+      console.error('Error fetching activity log:', error)
+      setActivityLog([])
+    } finally {
+      setActivityLogLoading(false)
+    }
+  }
+
+  fetchActivityLog()
+}, [projectId, submissionId, submission?.uploadDate, submission?.title, submission?.studyId])
 
   const caseRows = React.useMemo(() => {
     if (!analyses || analyses.length === 0) {
@@ -204,54 +300,52 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const displayableErrors: any[] = React.useMemo(() => {
     if (!submissionErrors || submissionErrors.length === 0) return []
     
-    return submissionErrors.map((error, index) => ({
-      sampleId: error.sampleId || error.sample_id || error.isolate_id || error.row || `Row ${index + 1}`,
-      field: error.field || '',
-      errorDescription: error.errorDescription || error.message || error.error || error.description || JSON.stringify(error),
-      invalidValue: error.invalid_value || error.invalidValue || error.value || ''
-    }))
+    const errors = submissionErrors.map((error, index) => {
+      let invalidValue = ''
+      const rawInvalidValue = error.invalid_value || error.invalidValue || error.value
+      const errorMessage = String(error.errorDescription || error.message || error.error || error.description || JSON.stringify(error))
+      const fieldName = String(error.field || '')
+      const hint = error['x-hint'] || error.x_hint || error.xHint || error.hint || ''
+      
+      if (errorMessage.includes("is a required property") && typeof rawInvalidValue === 'object' && rawInvalidValue !== null) {
+        const fieldValue = rawInvalidValue[fieldName]
+        if (fieldValue !== undefined && fieldValue !== null && fieldValue !== '') {
+          invalidValue = String(fieldValue)
+        } else {
+          invalidValue = ''
+        }
+      } else if (rawInvalidValue !== undefined && rawInvalidValue !== null) {
+        if (typeof rawInvalidValue === 'object') {
+          invalidValue = '(invalid object)'
+        } else {
+          invalidValue = String(rawInvalidValue)
+        }
+      }
+      
+      if (!invalidValue && errorMessage.includes("is a required property")) {
+        invalidValue = '(missing)'
+      }
+      
+      return {
+        sampleId: error.sampleId || error.sample_id || error.isolate_id || error.row || `Row ${index + 1}`,
+        field: String(error.field || ''),
+        errorDescription: errorMessage,
+        invalidValue: invalidValue,
+        hint: hint
+      }
+    })
+    
+    return errors.sort((a, b) => {
+      const getRowNumber = (sampleId: string) => {
+        const match = sampleId.match(/\d+/)
+        return match ? parseInt(match[0], 10) : 0
+      }
+      
+      return getRowNumber(a.sampleId) - getRowNumber(b.sampleId)
+    })
   }, [submissionErrors])
 
   const totalRecords = analyses.length
-
-  const logEntries: LogEntry[] = React.useMemo(() => {
-    if (!submission) return []
-    
-    const user = submissionData?.user || currentUser
-    if (!user) return []
-    
-    let userName = "Unknown"
-    if (user.full_name) {
-      userName = user.full_name
-    } else if (user.name && user.surname) {
-      userName = `${user.name} ${user.surname}`.trim()
-    } else if (user.firstName && user.lastName) {
-      userName = `${user.firstName} ${user.lastName}`.trim()
-    } else if (user.name) {
-      userName = user.name
-    } else if (user.username) {
-      userName = user.username
-    } else if (user.email) {
-      userName = user.email.split('@')[0]
-    }
-    const userInitials = userName
-      .split(' ')
-      .map((n: string) => n[0])
-      .join('')
-      .toUpperCase()
-      .substring(0, 2) || "SU"
-    
-    return [
-      {
-        id: "1",
-        user: userName,
-        userInitials: userInitials,
-        action: `created this submission with ${totalRecords} records, ${validSamples.length} of which have genomic sequence data.`,
-        timestamp: submission.uploadDate ? new Date(submission.uploadDate).toLocaleString() : '',
-        details: ""
-      }
-    ]
-  }, [submission, totalRecords, validSamples.length, submissionData?.user, currentUser])
 
   const isDraft = submission?.status === 'Draft'
   const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
@@ -340,40 +434,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         setSubmission(enrichedSubmission)
         setSubmissionData(submissionDataRaw)
         
-        // First trigger validation with POST (original validation)
-        const pathogenData = pathogensQuery.data?.find(
-          (p: any) => p.id === projectData.info?.pathogenId
-        )
-        const schemaInfo = getSchemaForPathogenName(pathogenData?.name)
-        
-        const validateResponse = await folioApi.validateSubmission2(projectId, submissionId, {
-          schema: schemaInfo.name,
-          version: schemaInfo.version
-        })
-        
-        // Then get the validation status with GET (includes sequence_errors)
-        const validationStatusResponse = await folioApi.getValidationStatus2(projectId, submissionId)
+        const validateResponse = await folioApi.validateSubmission2(projectId, submissionId)
         
         let validationResult;
         
-        if (!validationStatusResponse.ok) {
-          // If status call fails, try to use the validation response
-          if (validateResponse.ok) {
-            validationResult = await validateResponse.json()
-          } else {
-            setAnalyses([])
-            setSubmissionErrors([])
-            setStudyData({ study_id: submissionDataRaw.study_id })
-            setLoading(false)
-            return
-          }
+        if (validateResponse.ok) {
+          validationResult = await validateResponse.json()
         } else {
-          // Use the status response which has sequence_errors
-          validationResult = await validationStatusResponse.json()
+          setAnalyses([])
+          setSubmissionErrors([])
+          setStudyData({ study_id: submissionDataRaw.study_id })
+          setLoading(false)
+          return
         }
         
-        
-        // Process validation_errors (TSV metadata errors)
         if (validationResult.validation_errors && Array.isArray(validationResult.validation_errors)) {
           const flattenedErrors = validationResult.validation_errors.flat().map((error: any, index: number) => {
             if (typeof error === 'string') {
@@ -382,19 +456,47 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 field: 'File Validation',
                 message: error,
                 errorDescription: error,
-                invalid_value: ''
+                invalid_value: '',
+                x_hint: ''
               }
             } else if (typeof error === 'object' && error !== null) {
               const row = error.row ?? error.line_number ?? error.rowIndex ?? error.row_number ?? (index + 1)
-              const field = error.field ?? error.column ?? error.property ?? error.column_name ?? error.key ?? 'Field'
-              const message = error.message ?? error.error ?? error.description ?? error.error_message ?? 'Validation error'
+              let field = String(error.field ?? error.column ?? error.property ?? error.column_name ?? error.key ?? 'Field')
+              const message = String(error.message ?? error.error ?? error.description ?? error.error_message ?? 'Validation error')
+              const hint = error['x-hint'] ?? error.x_hint ?? error.xHint ?? error.hint ?? ''
+              
+              if (field === 'root' && message.includes("'") && message.includes("' is a required property")) {
+                const fieldMatch = message.match(/'([^']+)' is a required property/)
+                if (fieldMatch && fieldMatch[1]) {
+                  field = fieldMatch[1]
+                }
+              }
+              
+              let invalidValue = ''
+              const rawInvalidValue = error.invalid_value ?? error.value ?? error.invalid
+              
+              if (message.includes("is a required property") && typeof rawInvalidValue === 'object' && rawInvalidValue !== null) {
+                const fieldValue = rawInvalidValue[field]
+                if (fieldValue !== undefined && fieldValue !== null && fieldValue !== '') {
+                  invalidValue = String(fieldValue)
+                } else {
+                  invalidValue = ''
+                }
+              } else if (rawInvalidValue !== undefined && rawInvalidValue !== null) {
+                if (typeof rawInvalidValue === 'object') {
+                  invalidValue = '(invalid object)'
+                } else {
+                  invalidValue = String(rawInvalidValue)
+                }
+              }
               
               return {
                 sampleId: `Row ${row}`,
                 field: field,
                 message: message,
-                errorDescription: `${field}: ${message}`,
-                invalid_value: error.invalid_value ?? error.value ?? error.invalid ?? ''
+                errorDescription: message,
+                invalid_value: invalidValue,
+                x_hint: hint
               }
             } else {
               return {
@@ -402,7 +504,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 field: 'Validation',
                 message: String(error),
                 errorDescription: String(error),
-                invalid_value: ''
+                invalid_value: '',
+                x_hint: ''
               }
             }
           })
@@ -477,7 +580,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
     
     try {
-      const response = await folioApi.publishSubmission(projectId, actualSubmissionId);
+      const response = await folioApi.publishSubmission2(projectId, actualSubmissionId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -553,7 +656,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
     
     try {
-      const response = await folioApi.unpublishSubmission(projectId, actualSubmissionId);
+      const response = await folioApi.unpublishSubmission2(projectId, actualSubmissionId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -700,7 +803,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const handleDownloadErrors = () => {
     if (!displayableErrors || displayableErrors.length === 0) return
 
-    const headers = ['Row', 'Field', 'InvalidValue', 'ErrorDescription']
+    const headers = ['Row', 'Field', 'InvalidValue', 'Hint', 'ErrorDescription']
     const csvContent = [
       headers.join(','),
       ...displayableErrors.map(err => {
@@ -716,6 +819,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           sanitize(err.sampleId),
           sanitize(err.field),
           sanitize(err.invalidValue),
+          sanitize(err.hint),
           sanitize(err.errorDescription),
         ].join(',')
       })
@@ -896,10 +1000,11 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="w-1/5">Row</TableHead>
-                          <TableHead className="w-1/5">Field</TableHead>
-                          <TableHead className="w-1/5">Invalid Value</TableHead>
-                          <TableHead className="w-2/5">Error Description</TableHead>
+                          <TableHead className="w-[12%]">Row</TableHead>
+                          <TableHead className="w-[15%]">Field</TableHead>
+                          <TableHead className="w-[15%]">Invalid Value</TableHead>
+                          <TableHead className="w-[20%]">Hint</TableHead>
+                          <TableHead className="w-[38%]">Error Description</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -907,7 +1012,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                           <TableRow key={index}>
                             <TableCell className="font-mono">{error.sampleId}</TableCell>
                             <TableCell className="font-mono">{error.field}</TableCell>
-                            <TableCell className="font-mono text-gray-600 dark:text-gray-400">{error.invalidValue || '-'}</TableCell>
+                            <TableCell className="font-mono text-gray-600 dark:text-gray-400">{error.invalidValue}</TableCell>
+                            <TableCell className="text-sm text-gray-700 dark:text-gray-300">{error.hint}</TableCell>
                             <TableCell className="text-red-800 dark:text-red-300 whitespace-pre-line">{error.errorDescription}</TableCell>
                           </TableRow>
                         ))}
@@ -926,11 +1032,11 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
         <Card id="log">
           <CardHeader>
-            <CardTitle className="text-lg font-semibold leading-none tracking-tight">Log</CardTitle>
-            <CardDescription className="text-sm text-gray-500 dark:text-gray-400">A complete history of this submission.</CardDescription>
+            <CardTitle className="text-lg font-semibold leading-none tracking-tight">Activity Log</CardTitle>
+            <CardDescription className="text-sm text-gray-500 dark:text-gray-400">A complete history of activity in this submission.</CardDescription>
           </CardHeader>
           <CardContent>
-            <ActivityLog logEntries={logEntries} />
+            <ActivityLog logEntries={activityLog} loading={activityLogLoading} />
           </CardContent>
         </Card>
       </div>

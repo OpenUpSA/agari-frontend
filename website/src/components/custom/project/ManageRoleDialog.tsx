@@ -25,6 +25,7 @@ export interface ManageRoleDialogProps {
   projectRoles?: ProjectRole[];
   availableProjects: Project[];
   projectId?: string;
+  showAllProjectsOption?: boolean;
   onSave: (role: string, isActive: boolean, projectRoles?: ProjectRole[]) => Promise<void>;
 }
 
@@ -123,6 +124,7 @@ export function ManageRoleDialog({
   projectRoles = [],
   availableProjects = [],
   projectId,
+  showAllProjectsOption = true,
   onSave 
 }: ManageRoleDialogProps) {
   const [selectedRole, setSelectedRole] = useState<OrgRole>('org-viewer');
@@ -136,52 +138,43 @@ export function ManageRoleDialog({
 
   useEffect(() => {
     if (open) {
-      
-      const isOrgWideRole = currentRole === 'Owner' ||
-                           currentRole === 'Organisation Admin' || 
-                           currentRole === 'Organisation Contributor' || 
-                           currentRole === 'Organisation Viewer';
-      
-      let role: OrgRole;
+      let role: OrgRole = 'org-viewer';
       let accessTypeToSet: AccessType;
+
+      if (currentRole.startsWith('org-')) {
+        role = currentRole as OrgRole;
+      }
       
-      if (isOrgWideRole) {
-        switch (currentRole) {
-          case 'Owner':
-            role = 'org-owner';
-            break;
-          case 'Organisation Admin':
-            role = 'org-admin';
-            break;
-          case 'Organisation Contributor':
-            role = 'org-contributor';
-            break;
-          case 'Organisation Viewer':
-            role = 'org-viewer';
-            break;
-          default:
-            role = 'org-viewer';
-        }
-        accessTypeToSet = 'all_projects';
+      if (!showAllProjectsOption) {
+        accessTypeToSet = 'specific_projects';
       } else {
-        role = 'org-viewer';
-        accessTypeToSet = projectRoles.length > 0 ? 'specific_projects' : 'all_projects';
+        if (currentRole.startsWith('org-') && projectRoles.length === 0) {
+          accessTypeToSet = 'all_projects';
+        } else {
+          accessTypeToSet = 'specific_projects';
+        }
       }
       
       setSelectedRole(role);
       setInitialRole(role);
       setAccessType(accessTypeToSet);
       setInitialAccessType(accessTypeToSet);
-      
-      
-      const clonedProjectRoles = projectRoles.length > 0 
-        ? projectRoles.map(pr => ({ ...pr }))
-        : [];
+ 
+      let clonedProjectRoles: ProjectRole[] = [];
+      if (projectRoles.length > 0) {
+        clonedProjectRoles = projectRoles.map(pr => ({ ...pr }));
+      } else if (projectId && !showAllProjectsOption) {
+        clonedProjectRoles = [{
+          projectId: projectId,
+          role: 'Viewer',
+          active: true
+        }];
+      }
 
       setTempProjectRoles(clonedProjectRoles);
       setInitialProjectRoles(JSON.parse(JSON.stringify(clonedProjectRoles)));
     }
-  }, [open, currentRole, projectRoles]);
+  }, [open, currentRole, projectRoles, projectId, showAllProjectsOption]);
 
   const hasChanges = useMemo(() => {
     if (initialAccessType !== accessType) return true;
@@ -198,16 +191,22 @@ export function ManageRoleDialog({
 
   const filteredProjects = useMemo(() => {
     if (!availableProjects || !Array.isArray(availableProjects)) return [];
-    if (!tempProjectRoles || !Array.isArray(tempProjectRoles)) return [];
     
-    const invitedProjectIds = tempProjectRoles.map(pr => pr.projectId);
+    let projectsToShow = [];
     
-    const filtered = availableProjects
-      .filter(p => invitedProjectIds.includes(p.id))
+    if (showAllProjectsOption) {
+      projectsToShow = availableProjects;
+    } else if (projectId) {
+      projectsToShow = availableProjects.filter(p => p && p.id === projectId);
+    } else {
+      return [];
+    }
+    
+    const filtered = projectsToShow
       .filter(p => p && p.title && p.title.toLowerCase().includes(projectSearch.toLowerCase()));
     
     return filtered;
-  }, [availableProjects, projectSearch, tempProjectRoles]);
+  }, [availableProjects, projectSearch, projectId, showAllProjectsOption]);
 
   const handleProjectRoleChange = (projectId: string, newRole: ProjectRoleType) => {
     setTempProjectRoles(currentRoles => {
@@ -237,24 +236,33 @@ export function ManageRoleDialog({
   // };
 
   const handleSave = async () => {
-    if (accessType === 'all_projects') {
-      await onSave(selectedRole, true);
-    } else {
-      if (projectId) {
-        const projectRole = tempProjectRoles.find(pr => pr.projectId === projectId);
-        if (projectRole) {
-          const apiProjectRoles = [{
-            projectId: projectRole.projectId,
-            active: projectRole.active,
-            role: projectRole.role === 'Admin' ? 'project-admin' as const : 
-                  projectRole.role === 'Contributor' ? 'project-contributor' as const : 
-                  'project-viewer' as const
-          }];
-          await onSave(selectedRole, true, apiProjectRoles as any);
+    try {
+      if (accessType === 'all_projects') {
+        await onSave(selectedRole, true);
+      } else {
+        if (projectId) {
+          const projectRole = tempProjectRoles.find(pr => pr.projectId === projectId);
+          if (projectRole) {
+            const apiProjectRoles = [{
+              projectId: projectRole.projectId,
+              active: projectRole.active,
+              role: projectRole.role === 'Admin' ? 'project-admin' as const : 
+                    projectRole.role === 'Contributor' ? 'project-contributor' as const : 
+                    'project-viewer' as const
+            }];
+            await onSave(selectedRole, true, apiProjectRoles as any);
+          }
         }
       }
+      
+      window.dispatchEvent(new CustomEvent('project-role-changed', {
+        detail: { memberName, accessType, projectId }
+      }));
+      
+      onOpenChange(false);
+    } catch (error) {
+      throw error;
     }
-    onOpenChange(false);
   };
 
   const handleCancel = () => {
@@ -269,38 +277,94 @@ export function ManageRoleDialog({
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto py-4 space-y-6">
-          <div className="space-y-4 rounded-md border border-gray-200 dark:border-gray-700 p-4">
-            <div className="flex items-start space-x-3">
-              <div className="relative mt-1 cursor-pointer" onClick={() => setAccessType('all_projects')}>
-                <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
-                  {accessType === 'all_projects' && (
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
-                  )}
+          {showAllProjectsOption && (
+            <div className="space-y-4">
+              {/* All Projects Option */}
+              <div className="rounded-md border border-gray-200 dark:border-gray-700 p-4">
+                <div className="flex items-start space-x-3">
+                  <button
+                    type="button"
+                    onClick={() => setAccessType('all_projects')}
+                    className="relative mt-1"
+                  >
+                    <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
+                      {accessType === 'all_projects' && (
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
+                      )}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccessType('all_projects')}
+                    className="flex-1 text-left"
+                  >
+                    <span className="font-semibold text-gray-900 dark:text-gray-100">All projects</span>
+                    <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
+                      Access to all current and future projects in the organisation.
+                    </p>
+                  </button>
                 </div>
               </div>
-              <label className="flex-1 cursor-pointer" onClick={() => setAccessType('all_projects')}>
-                <span className="font-semibold text-gray-900 dark:text-gray-100">All projects</span>
-                <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
-                  Access to all current and future projects in the organisation.
-                </p>
-              </label>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="relative mt-1 cursor-pointer" onClick={() => setAccessType('specific_projects')}>
-                <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
-                  {accessType === 'specific_projects' && (
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
-                  )}
+              
+              {/* Specific Projects Option */}
+              <div className="rounded-md border border-gray-200 dark:border-gray-700 p-4">
+                <div className="flex items-start space-x-3">
+                  <button
+                    type="button"
+                    onClick={() => setAccessType('specific_projects')}
+                    className="relative mt-1"
+                  >
+                    <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
+                      {accessType === 'specific_projects' && (
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
+                      )}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccessType('specific_projects')}
+                    className="flex-1 text-left"
+                  >
+                    <span className="font-semibold text-gray-900 dark:text-gray-100">Specific projects</span>
+                    <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
+                      Access is granted on a per-project basis.
+                    </p>
+                  </button>
                 </div>
               </div>
-              <label className="flex-1 cursor-pointer" onClick={() => setAccessType('specific_projects')}>
-                <span className="font-semibold text-gray-900 dark:text-gray-100">Specific projects</span>
-                <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
-                  Access is granted on a per-project basis.
-                </p>
-              </label>
             </div>
-          </div>
+          )}
+          
+          {/* For project context, only show specific project radio */}
+          {!showAllProjectsOption && (
+            <div className="space-y-4">
+              <div className="rounded-md border border-gray-200 dark:border-gray-700 p-4">
+                <div className="flex items-start space-x-3">
+                  <button
+                    type="button"
+                    onClick={() => setAccessType('specific_projects')}
+                    className="relative mt-1"
+                  >
+                    <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600 relative">
+                      {accessType === 'specific_projects' && (
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-green-800 dark:bg-green-600"></div>
+                      )}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccessType('specific_projects')}
+                    className="flex-1 text-left"
+                  >
+                    <span className="font-semibold text-gray-900 dark:text-gray-100">Specific projects</span>
+                    <p className="text-sm font-normal text-gray-500 dark:text-gray-400">
+                      Access is granted on a per-project basis.
+                    </p>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Role Selection*/}
           {accessType === 'all_projects' && (
@@ -330,18 +394,6 @@ export function ManageRoleDialog({
           {/* Specific Projects Table */}
           {accessType === 'specific_projects' && (
             <div className="space-y-4">
-              {/* Search */}
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search projects..."
-                  value={projectSearch}
-                  onChange={(e) => setProjectSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md dark:border-gray-700 dark:bg-gray-800"
-                />
-              </div>
-
               {/* Projects List */}
               <div className="space-y-4">
                 {/* Headers */}
