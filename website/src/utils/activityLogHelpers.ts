@@ -100,10 +100,13 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
   } else if (backendLog.user_name) {
     actorName = backendLog.user_name;
     actorEmail = backendLog.user_email || '';
+  } else if (logData.action_name) {
+    actorName = logData.action_name;
+    actorEmail = logData.action_email || '';
   } else if (logData.actor_name) {
     actorName = logData.actor_name;
     actorEmail = logData.actor_email || '';
-  } else if (logData.user_name) {
+  } else if (logData.user_name && !isInvitationOrProjectEvent(backendLog.log_type)) {
     actorName = logData.user_name;
     actorEmail = logData.user_email || '';
   } else {
@@ -119,7 +122,7 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     } else if (isProjectEvent) {
       actorName = 'Unknown User';
       actorEmail = '';
-    } else if (logData.email) {
+    } else if (logData.email && !logData.target_email) {
       actorEmail = logData.email;
       actorName = logData.email.split('@')[0];
     } else if (logData.name && !logData.project_name) {
@@ -140,6 +143,13 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     userEmail: actorEmail,
     description: description,
   };
+}
+
+function isInvitationOrProjectEvent(logType: string): boolean {
+  return logType.includes('invited') || 
+         logType.includes('invite') ||
+         logType === 'project_created' ||
+         logType === 'project_deleted';
 }
 
 function buildDescription(
