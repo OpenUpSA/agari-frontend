@@ -6,7 +6,6 @@ import { folioApi } from '@/utils/apiClient';
 import { mapBackendLogToFrontend, type FrontendActivityLogEntry, type BackendLogEntry } from '@/utils/activityLogHelpers';
 import { toast } from 'sonner';
 
-// Utility function to convert text to title case
 const toTitleCase = (text: string): string => {
   return text.replace(/\w\S*/g, (txt) => 
     txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase()
@@ -91,6 +90,42 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
     };
 
     fetchActivityLog();
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId || projectId === 'undefined' || projectId === 'null') return;
+
+    const interval = setInterval(() => {
+      const fetchActivityLog = async () => {
+        try {
+          const response = await folioApi.getActivityLog(projectId);
+          if (!response.ok) return;
+          
+          const data = await response.json();
+          if (!Array.isArray(data) || data.length === 0) return;
+          
+          const mappedEntries: FrontendActivityLogEntry[] = [];
+          data.forEach((entry: any) => {
+            try {
+              const mapped = mapBackendLogToFrontend(entry);
+              mappedEntries.push(mapped);
+            } catch (err) {
+            }
+          });
+          
+          mappedEntries.sort((a, b) => 
+            new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
+          
+          setLogEntries(mappedEntries);
+        } catch (error) {
+        }
+      };
+      
+      fetchActivityLog();
+    }, 15000);
+
+    return () => clearInterval(interval);
   }, [projectId]);
 
   const actionIcons: Record<FrontendActivityLogEntry['actionType'], React.FC<React.SVGProps<SVGSVGElement>>> = {
