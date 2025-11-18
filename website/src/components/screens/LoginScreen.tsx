@@ -65,10 +65,9 @@ export function LoginScreen(props: any) {
       )}
 
         {/* OTP phase */}
-        {phase === 'code' && (
-          <>
-            <div className="w-full max-w-[340px] bg-white dark:bg-gray-900 rounded-xl shadow-md px-10 py-8">
-              <div className="relative min-h-[200px]">
+          {phase === 'code' && (
+            <div className="w-full max-w-[340px] px-10 py-2">
+              <div className="relative mb-6">
                 <TransitionPhase isActive={phase === 'code'}>
                   <TransitionItem isActive={phase === 'code'} delay={200} direction="down">
                     <OTPForm 
@@ -81,18 +80,17 @@ export function LoginScreen(props: any) {
                   </TransitionItem>
                 </TransitionPhase>
               </div>
-            </div>
 
-            <button 
-              type="button"
-              onClick={handleBack}
-              className="mt-6 text-xs inline-flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-            >
-              <ArrowLeft className="h-3 w-3" />
-              Not you?
-            </button>
-          </>
-        )}
+              <button 
+                type="button"
+                onClick={handleBack}
+                className="mt-8 text-xs inline-flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 w-full justify-center"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                Not you?
+              </button>
+            </div>
+          )}
 
         {/* Invalid/Expired code phase */}
       {phase === 'invalid' && (

@@ -15,6 +15,7 @@ import {
 } from '@/components/custom/grid/pathogenColumns'
 import { useFilterDataSources } from '@/hooks/useFilterDataSources'
 import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
+import { downloadIsolatesForRows } from '@/utils/downloadIsolates'
 
 export interface PathogenPanelProps {
   pathogenSlug: string
@@ -115,6 +116,7 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
   )
   const gridRows = showPlaceholderRows ? placeholderRows : serverData.rows
   const showEmptyState = !serverData.isLoading && serverData.rows.length === 0
+  const [isDownloading, setIsDownloading] = React.useState(false)
 
   if (!isSupported) {
     return (
@@ -162,7 +164,8 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
           columnVisibility={visibility}
           setColumnVisibility={setVisibility}
           defaultColumnVisibility={defaultVisibility}
-          onDownloadSelected={(selectedRows) => {
+          onDownloadSelected={async (selectedRows) => {
+            if (isDownloading) return
             toast(
               <div className="flex items-start">
                 <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
@@ -177,6 +180,14 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
                 </div>
               </div>
             )
+            try {
+              setIsDownloading(true)
+              await downloadIsolatesForRows(selectedRows)
+            } catch (error) {
+              console.error('Failed to download isolates', error)
+            } finally {
+              setIsDownloading(false)
+            }
           }}
         />
       )}

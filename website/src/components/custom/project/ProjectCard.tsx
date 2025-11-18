@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from '@tanstack/react-router';
-import { Pin, Crown, Globe, Shield, ShieldCheck, Landmark } from 'lucide-react';
+import { Pin, Crown, UserCheck, Eye, Globe, Shield, ShieldCheck, Landmark } from 'lucide-react';
 
 type Project = {
   id: string
@@ -10,6 +10,9 @@ type Project = {
   organization: string
   privacy: 'Public' | 'Semi-private' | 'Private'
   hasViewerBadge?: boolean
+  hasContributorBadge?: boolean
+  hasAdminBadge?: boolean
+  userRole?: 'Admin' | 'Contributor' | 'Viewer'
   status?: string
   owner?: string
   createdAt?: string
@@ -48,6 +51,40 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onT
     }
   }
 
+  const getRoleBadge = () => {
+    if (!project.userRole) return null;
+
+    const badgeConfigs = {
+      Admin: {
+        icon: Crown,
+        text: 'Admin',
+        colors: 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-200'
+      },
+      Contributor: {
+        icon: UserCheck,
+        text: 'Contributor',
+        colors: 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-200'
+      },
+      Viewer: {
+        icon: Eye,
+        text: 'Viewer',
+        colors: 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-200'
+      }
+    };
+
+    const config = badgeConfigs[project.userRole];
+    if (!config) return null;
+
+    const IconComponent = config.icon;
+
+    return (
+      <div className={`text-xs flex-shrink-0 font-medium px-2 py-1 rounded-lg self-start inline-flex items-center gap-1.5 ${config.colors}`}>
+        <IconComponent className="h-3.5 w-3.5" />
+        {config.text}
+      </div>
+    );
+  }
+
   return (
     <Link
       to="/projects/$id"
@@ -78,12 +115,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isPinned, onT
                 {project.pathogen}
               </p>
             </div>
-            {project.hasViewerBadge && (
-              <div className="text-xs flex-shrink-0 font-medium px-2 py-1 rounded-lg self-start inline-flex items-center gap-1.5 bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                <Crown className="h-3.5 w-3.5 text-slate-500" />
-                Viewer
-              </div>
-            )}
+            {getRoleBadge()}
           </div>
         </div>
 

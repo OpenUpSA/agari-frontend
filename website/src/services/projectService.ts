@@ -73,6 +73,18 @@ export interface PaginationResponse {
   has_prev: boolean;
 }
 
+export interface IsolateDownloadLink {
+  isolate_id?: string;
+  project_id?: string;
+  project_name?: string;
+  download_url: string;
+}
+
+export interface IsolateDownloadResponse {
+  tsv_data: string;
+  download_links: IsolateDownloadLink[];
+}
+
 export type {
   ProjectSearchFilter,
   ProjectCaseSearchOptions,
@@ -134,6 +146,16 @@ class ProjectService {
 
   async aggregateCaseFieldBounds(options: CaseFieldBoundsOptions): Promise<CaseFieldBoundsResult> {
     return aggregateCaseFieldBoundsUtil(options);
+  }
+
+  async downloadIsolates(isolateIds: string[]): Promise<IsolateDownloadResponse> {
+    const response = await folioApi.downloadIsolates(isolateIds);
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      throw new Error(`Failed to download isolates: ${response.status} ${errorText}`);
+    }
+    const data = await response.json();
+    return data as IsolateDownloadResponse;
   }
 
   async createProject(projectData: {

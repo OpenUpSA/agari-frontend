@@ -2,11 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Plus, MoreHorizontal } from 'lucide-react';
+import { Plus, MoreHorizontal, Slash } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
 import { folioApi } from '@/utils/apiClient';
 import { projectService } from '@/services/projectService';
 import { organisationService } from '@/services/organisationService';
+import { inviteService } from '@/services/inviteService';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useUser } from '@/components/providers/UserProvider';
 import { toast } from 'sonner';
 import { getUserRoleInfo } from '@/utils/roleHelpers';
 
@@ -14,10 +17,11 @@ export type ProjectMember = {
   id: string;
   name: string;
   email: string;
-  role: 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Admin' | 'Contributor' | 'Viewer' | 'Mixed';
+  role: 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Admin' | 'Contributor' | 'Viewer' | 'Mixed' | 'Disabled';
   status?: 'Active' | 'Invited' | 'Inactive';
   projectCount?: number;
   showAllProjects?: boolean;
+  originalRole?: string;
 }
 
 interface ProjectMembersSectionProps {
@@ -39,7 +43,8 @@ const getRoleDescription = (role: string): string => {
     'Admin': 'Can edit project details, add members, and upload data to this project.',
     'Contributor': 'Can upload data to this project.',
     'Viewer': 'Can view and download data from this project.',
-    'Mixed': 'This user has different roles across multiple projects.'
+    'Mixed': 'This user has different roles across multiple projects.',
+    'Disabled': 'This user is disabled and has no access to the platform.'
   };
   return descriptions[role as keyof typeof descriptions] || '';
 };
@@ -48,7 +53,7 @@ const getStatusDescription = (status: string): string => {
   const descriptions = {
     'Active': 'This user is active on the project.',
     'Invited': 'This user has a pending invitation.',
-    'Inactive': 'This user is disabled on the project.'
+    'Inactive': 'This user is disabled and has no access to the platform.'
   };
   return descriptions[status as keyof typeof descriptions] || '';
 };
@@ -62,6 +67,8 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   onDeleteUser = () => {},
   refreshTrigger = 0
 }) => {
+  const permissions = usePermissions();
+  const { currentUser } = useUser();
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -83,42 +90,19 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
 
   React.useEffect(() => {
     if (projectId) {
-      const storageKey = `agari_pending_project_invites_${projectId}`;
-      const saved = localStorage.getItem(storageKey);
-      
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          
-          const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
-          const validInvites = parsed.filter((invite: any) => 
-            invite.invitedAt > thirtyDaysAgo
-          );
-          
-          setPendingInvites(validInvites);
-          
-          if (validInvites.length !== parsed.length) {
-            localStorage.setItem(storageKey, JSON.stringify(validInvites));
-          }
-        } catch (error) {
-          console.error('Failed to load pending invites from localStorage:', error);
-          localStorage.removeItem(storageKey);
-        }
+      try {
+        const invites = inviteService.getPendingProjectInvites(projectId);
+        const formattedInvites = invites.map(invite => ({
+          email: invite.email,
+          role: invite.role,
+          invitedAt: new Date(invite.invited_at).getTime()
+        }));
+        setPendingInvites(formattedInvites);
+      } catch (error) {
+        console.error('Failed to load pending invites:', error);
       }
     }
   }, [projectId, refreshTrigger]);
-
-  React.useEffect(() => {
-    if (projectId && pendingInvites.length >= 0) {
-      const storageKey = `agari_pending_project_invites_${projectId}`;
-      
-      if (pendingInvites.length === 0) {
-        localStorage.removeItem(storageKey);
-      } else {
-        localStorage.setItem(storageKey, JSON.stringify(pendingInvites));
-      }
-    }
-  }, [pendingInvites, projectId]);
 
   React.useEffect(() => {
     if (members.length > 0 && pendingInvites.length > 0) {
@@ -544,10 +528,107 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     setPendingInvites(prev => [...prev, ...newPendingInvites]);
   };
 
+  const handleRemoveFromProject = async (member: ProjectMember) => {
+    if (!projectId) return;
+
+    try {
+      await projectService.removeUserFromProject(projectId, member.id);
+      
+      toast.success(`Successfully removed ${member.name} from the project`);
+      
+      const usersResponse = await folioApi.listProjectUsers(projectId);
+      
+      let confirmedUsers: ProjectMember[] = [];
+      
+      if (usersResponse.ok) {
+        const usersData = await usersResponse.json();
+        
+        const mapUserData = (users: any[], role: ProjectMember['role']) => 
+          (users || []).map((user: any) => ({
+            id: user.id || user.user_id,
+            name: user.name || user.username || user.full_name || user.email?.split('@')[0] || 'Unknown User',
+            email: user.email,
+            role,
+            status: 'Active' as const
+          }));
+
+        const admins = mapUserData(usersData.project_admins, 'Admin');
+        const contributors = mapUserData(usersData.project_contributors, 'Contributor');
+        const viewers = mapUserData(usersData.project_viewers, 'Viewer');
+        
+        confirmedUsers = [...admins, ...contributors, ...viewers];
+      }
+      
+      setMembers(confirmedUsers);
+    } catch (error) {
+      toast.error(`Failed to remove ${member.name} from the project`);
+    }
+  };
+
+  const handleDisableUser = async (member: ProjectMember) => {
+    if (!member.id) return;
+
+    try {
+      const response = await folioApi.disableUser(member.id);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to disable user: ${response.status}`);
+      }
+      
+      toast.success(`Successfully disabled ${member.name}.`);
+      
+      setMembers(prevMembers => 
+        prevMembers.map(m => 
+          m.id === member.id 
+            ? { 
+                ...m, 
+                role: 'Disabled' as const,
+                originalRole: m.role,
+                status: 'Active' as const 
+              } 
+            : m
+        )
+      );
+    } catch (error) {
+      toast.error(`Failed to disable ${member.name}`);
+    }
+  };
+
+  const handleEnableUser = async (member: ProjectMember) => {
+    if (!member.id) return;
+
+    try {
+      const response = await folioApi.enableUser(member.id);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to enable user: ${response.status}`);
+      }
+      
+      toast.success(`Successfully enabled ${member.name}.`);
+      
+      setMembers(prevMembers => 
+        prevMembers.map(m => 
+          m.id === member.id 
+            ? { 
+                ...m, 
+                role: (m.originalRole || 'Viewer') as any,
+                originalRole: undefined,
+                status: 'Active' as const 
+              } 
+            : m
+        )
+      );
+    } catch (error) {
+      toast.error(`Failed to enable ${member.name}`);
+    }
+  };
+
   const handleDeleteMember = async (member: ProjectMember) => {
     if (!projectId) return;
 
     if (member.id.startsWith('pending-')) {
+      inviteService.removePendingInvite('project', projectId, member.email);
+      
       setPendingInvites(prev => 
         prev.filter(invite => invite.email !== member.email)
       );
@@ -555,10 +636,39 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       return;
     }
 
-    onDeleteUser(member.id);
+    // Delete user means disable the user account
+    try {
+      const response = await folioApi.disableUser(member.id);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to delete user: ${response.status}`);
+      }
+      
+      toast.success(`Successfully deleted ${member.name} from the platform.`);
+      
+      // Update the member status in the UI
+      setMembers(prevMembers => 
+        prevMembers.map(m => 
+          m.id === member.id 
+            ? { 
+                ...m, 
+                role: 'Disabled' as const,
+                originalRole: m.role,
+                status: 'Active' as const 
+              } 
+            : m
+        )
+      );
+    } catch (error) {
+      toast.error(`Failed to delete ${member.name}`);
+    }
   };
 
-  const getRoleIcon = (role: string) => {
+  const getRoleIcon = (role: string, status?: string) => {
+    if (role === 'Disabled' || status === 'Inactive') {
+      return <Slash className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
+    }
+
     switch (role) {
       case 'Owner':
         return (
@@ -619,8 +729,8 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   };
 
-  const pendingMembersFromState: ProjectMember[] = pendingInvites.map(invite => ({
-    id: `pending-${invite.email}`,
+  const pendingMembersFromState: ProjectMember[] = pendingInvites.map((invite, index) => ({
+    id: `pending-${invite.email}-${invite.invitedAt}-${index}`,
     name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
     email: invite.email,
     role: invite.role as any,
@@ -630,6 +740,17 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   }));
   
   const allMembers = [...pendingMembersFromState, ...members];
+
+  const isCurrentUser = (member: ProjectMember): boolean => {
+    if (!currentUser) return false;
+    return member.id === currentUser.id || member.email.toLowerCase() === currentUser.email.toLowerCase();
+  };
+
+  const canDisableUser = (): boolean => {
+    if (!permissions.ready || !organizationId) return false;
+
+    return permissions.canManageOrgMembers(organizationId);
+  };
 
   if (error) {
     return (
@@ -665,10 +786,12 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
               <CardTitle>Members</CardTitle>
               <CardDescription>Manage who has access to this project.</CardDescription>
             </div>
-            <Button onClick={handleInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
-              <Plus className="mr-2 h-4 w-4" />
-              Invite Members
-            </Button>
+            {permissions.ready && projectId && permissions.canManageProjectMembers(projectId, organizationId) && (
+              <Button onClick={handleInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
+                <Plus className="mr-2 h-4 w-4" />
+                Invite Members
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -698,17 +821,19 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                           onMouseEnter={() => setHoveredRole(`${member.id}-${member.role.toLowerCase()}`)}
                           onMouseLeave={() => setHoveredRole(null)}
                         >
-                          {getRoleIcon(member.role)}
+                          {getRoleIcon(member.role, member.status)}
                           {hoveredRole === `${member.id}-${member.role.toLowerCase()}` && (
                             <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
-                              {getRoleDescription(member.role)}
+                              {member.status === 'Inactive' ? getStatusDescription(member.status) : getRoleDescription(member.role)}
                               <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
                             </div>
                           )}
                         </div>
                         <div>
                           <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.role}</div>
-                          {member.status !== 'Invited' && (
+                          {member.role === 'Disabled' ? (
+                            <div className="text-sm text-gray-500 dark:text-gray-400">No platform access</div>
+                          ) : member.status !== 'Invited' && (
                             <div className="text-sm text-gray-500 dark:text-gray-400">
                               {member.showAllProjects 
                                 ? 'All projects'
@@ -730,42 +855,58 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40 z-50">
+                        <DropdownMenuContent align="end" className="w-48 z-50">
                           {member.status !== 'Invited' && (
-                            <DropdownMenuItem 
-                              onClick={() => handleManageRole(member)} 
-                              className={member.role === 'Owner' ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
-                              disabled={loadingRoles || member.role === 'Owner'}
-                            >
-                              {loadingRoles ? 'Loading...' : 'Manage role'}
-                            </DropdownMenuItem>
-                          )}
-                          {member.status === 'Invited' ? (
                             <>
                               <DropdownMenuItem 
-                                onClick={() => handleDeleteMember(member)}
-                                className="cursor-pointer text-red-600"
+                                onClick={isCurrentUser(member) ? undefined : () => handleManageRole(member)} 
+                                className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                disabled={loadingRoles || member.role === 'Owner' || isCurrentUser(member)}
                               >
-                                Revoke invitation
-                              </DropdownMenuItem>
-                            </>
-                          ) : (
-                            <>
-                              <DropdownMenuItem 
-                                onClick={() => onDisableUser(member.id)} 
-                                className={member.role === 'Owner' ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
-                                disabled={member.role === 'Owner'}
-                              >
-                                Disable user
+                                {loadingRoles ? 'Loading...' : 'Manage role'}
                               </DropdownMenuItem>
                               <DropdownMenuItem 
-                                onClick={() => handleDeleteMember(member)} 
-                                className={member.role === 'Owner' ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                disabled={member.role === 'Owner'}
+                                onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
+                                className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                disabled={member.role === 'Owner' || isCurrentUser(member)}
+                              >
+                                Remove from project
+                              </DropdownMenuItem>
+                              <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+                              {member.role === 'Disabled' ? (
+                                <DropdownMenuItem 
+                                  onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleEnableUser(member)} 
+                                  className={isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-green-600'}
+                                  disabled={isCurrentUser(member) || !canDisableUser()}
+                                >
+                                  Enable user
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem 
+                                  onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleDisableUser(member)} 
+                                  className={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                  disabled={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser()}
+                                >
+                                  Disable user
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem 
+                                onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)} 
+                                className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                disabled={member.role === 'Owner' || isCurrentUser(member)}
                               >
                                 Delete user
                               </DropdownMenuItem>
                             </>
+                          )}
+                          {member.status === 'Invited' && (
+                            <DropdownMenuItem 
+                              onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)}
+                              className={isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                              disabled={isCurrentUser(member)}
+                            >
+                              Revoke invitation
+                            </DropdownMenuItem>
                           )}
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -787,6 +928,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
         projectRoles={manageRoleDialog.projectRoles}
         availableProjects={manageRoleDialog.availableProjects}
         projectId={projectId}
+        showAllProjectsOption={false}
         onSave={handleSaveRole}
       />
     </>

@@ -183,8 +183,8 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => {}}>Terms of Service</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => {}}>Privacy Policy</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleNav('/terms-of-service')}>Terms of Service</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleNav('/privacy-policy')}>Privacy Policy</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={logout}>
                     <LogOut className="mr-1 h-4 w-4" />

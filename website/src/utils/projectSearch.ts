@@ -159,8 +159,7 @@ const buildSearchPayload = (
     filterClauses.push({ term: { 'projectId.keyword': options.projectId } })
   }
   if (options.pathogenId) {
-    // !!!
-    // filterClauses.push({ term: { 'pathogenId.keyword': options.pathogenId } })
+    filterClauses.push({ term: { 'pathogenId.keyword': options.pathogenId } })
   }
   if (options.submissionId) {
     const submissionFields = [

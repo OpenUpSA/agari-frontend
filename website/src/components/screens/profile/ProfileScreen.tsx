@@ -207,6 +207,37 @@ export function ProfileScreen() {
     return badges
   }
 
+  const getOrganizationRoleBadges = (userInfo: any) => {
+    if (!userInfo) return []
+    
+    const orgRoles = userInfo.roles || []
+    const badges = []
+    
+    if (orgRoles.includes('agari-org-owner')) {
+      badges.push(getRoleBadge('Owner'))
+    }
+    if (orgRoles.includes('agari-org-admin')) {
+      badges.push(getRoleBadge('Organisation Admin'))
+    }
+    if (orgRoles.includes('agari-org-contributor')) {
+      badges.push(getRoleBadge('Organisation Contributor'))
+    }
+    if (orgRoles.includes('agari-org-viewer')) {
+      badges.push(getRoleBadge('Organisation Viewer'))
+    }
+    
+    return badges
+  }
+
+  const getAllRoleBadges = (userInfo: any) => {
+    if (!userInfo) return []
+    
+    const orgBadges = getOrganizationRoleBadges(userInfo)
+    const projectBadges = getProjectRoleBadges(userInfo)
+    
+    return [...orgBadges, ...projectBadges]
+  }
+
   if (!currentUser) return null
 
   return (
@@ -248,15 +279,11 @@ export function ProfileScreen() {
                   </div>
                 )}
                 
-                {(currentUser.role || (!isLoadingRoleInfo && userRoleInfo?.displayRole && userRoleInfo.displayRole !== 'No Role')) && (
+                {!isLoadingRoleInfo && userRoleInfo?.rawUserInfo && (
                   <div className="flex items-center gap-2 flex-wrap">
-                    {currentUser.role ? 
-                      getRoleBadge(currentUser.role) : 
-                      userRoleInfo?.displayRole === 'Mixed' ?
-                        getProjectRoleBadges(userRoleInfo?.rawUserInfo).map((badge, index) => (
-                          <span key={index}>{badge}</span>
-                        )) :
-                        getRoleBadge(userRoleInfo?.displayRole)}
+                    {getAllRoleBadges(userRoleInfo.rawUserInfo).map((badge, index) => (
+                      <span key={index}>{badge}</span>
+                    ))}
                   </div>
                 )}
                 

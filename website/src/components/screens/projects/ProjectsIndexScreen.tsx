@@ -38,6 +38,9 @@ type Project = {
   organization: string
   privacy: 'Public' | 'Private' | 'Semi-private'
   hasViewerBadge?: boolean
+  hasContributorBadge?: boolean
+  hasAdminBadge?: boolean
+  userRole?: 'Admin' | 'Contributor' | 'Viewer'
   status?: string
   owner?: string
   createdAt?: string
@@ -113,12 +116,66 @@ const fetchUserAndOrganization = async (): Promise<{
   }
 }
 
+const getUserRoleForProject = (
+  projectId: string,
+  userAttributes: Record<string, string[]> | undefined,
+  userInfo: any,
+  projectOwner: string,
+  projectPrivacy: 'Public' | 'Private' | 'Semi-private',
+  projectOrganization: string,
+  userOrganization: string | undefined
+): 'Admin' | 'Contributor' | 'Viewer' | undefined => {
+  if (!userAttributes || !userInfo) {
+    return projectPrivacy === 'Public' ? 'Viewer' : undefined;
+  }
+  
+  if (userInfo.user_id && userInfo.user_id === projectOwner) {
+    return 'Admin';
+  }
+
+  if (userAttributes['project-admin'] && Array.isArray(userAttributes['project-admin'])) {
+    if (userAttributes['project-admin'].includes(projectId)) {
+      return 'Admin';
+    }
+  }
+  
+  if (userAttributes['project-contributor'] && Array.isArray(userAttributes['project-contributor'])) {
+    if (userAttributes['project-contributor'].includes(projectId)) {
+      return 'Contributor';
+    }
+  }
+  
+  if (userAttributes['project-viewer'] && Array.isArray(userAttributes['project-viewer'])) {
+    if (userAttributes['project-viewer'].includes(projectId)) {
+      return 'Viewer';
+    }
+  }
+  
+  const isFromUserOrg = userOrganization && (
+    projectOrganization === userOrganization ||
+    (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+     userInfo.organisation_id.includes(projectOrganization))
+  );
+  
+  if (isFromUserOrg) {
+    return 'Viewer';
+  }
+  
+  if (projectPrivacy === 'Public') {
+    return 'Viewer';
+  }
+  
+  return undefined;
+};
+
 const fetchProjects = async (params: {
   page?: number;
   limit?: number;
   search?: string;
   organisation_id?: string;
   pathogen_id?: string;
+  userInfo?: any;
+  userOrganization?: string;
 }): Promise<{
   projects: Project[];
   pagination: {
@@ -133,17 +190,36 @@ const fetchProjects = async (params: {
   const { projects, pagination } = await projectService.listProjects(params);
 
   return {
-    projects: projects.map((project: any) => ({
-      id: project.id,
-      name: project.name,
-      pathogen: project.pathogen || 'Unknown',
-      description: project.description,
-      organization: project.organization || project.organisation_id || 'Unknown',
-      privacy: mapPrivacy(project.privacy),
-      status: project.status || 'active',
-      owner: project.user_id || project.owner || project.created_by || project.creator || 'Unknown',
-      createdAt: project.created_at || project.createdAt
-    })),
+    projects: projects.map((project: any) => {
+      const projectOwner = project.user_id || project.owner || project.created_by || project.creator || 'Unknown';
+      const projectPrivacy = mapPrivacy(project.privacy);
+      const projectOrganization = project.organization || project.organisation_id || 'Unknown';
+      const userRole = getUserRoleForProject(
+        project.id, 
+        params.userInfo?.attributes, 
+        params.userInfo, 
+        projectOwner, 
+        projectPrivacy,
+        projectOrganization,
+        params.userOrganization
+      );
+      
+      return {
+        id: project.id,
+        name: project.name,
+        pathogen: project.pathogen || 'Unknown',
+        description: project.description,
+        organization: projectOrganization,
+        privacy: projectPrivacy,
+        status: project.status || 'active',
+        owner: projectOwner,
+        createdAt: project.created_at || project.createdAt,
+        userRole: userRole,
+        hasAdminBadge: userRole === 'Admin',
+        hasContributorBadge: userRole === 'Contributor',
+        hasViewerBadge: userRole === 'Viewer'
+      };
+    }),
     pagination
   };
 };
@@ -246,17 +322,14 @@ export function ProjectsIndexScreen() {
   const onboardingStore = useOnboardingStore()
   const permissions = usePermissions()
 
-  // Effect to handle refresh after project creation
   useEffect(() => {
     if (search?.refreshProjects === 'true') {
-      // Clear the URL parameter first
       navigate({ 
         to: '/projects',
         search: {},
         replace: true
       })
       
-      // Force cache refresh for newly created project
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['user-and-organization'] })
         queryClient.invalidateQueries({ queryKey: ['projects', 'all'] })
@@ -351,8 +424,12 @@ export function ProjectsIndexScreen() {
   })
 
   const { data: projectsData, isLoading: projectsLoading, error: projectsError, refetch: refetchProjects, isFetching: projectsRefetching, isInitialLoading: projectsInitialLoading } = useQuery({
-    queryKey: ['projects', 'all'],
-    queryFn: () => fetchProjects({ limit: 100 }),
+    queryKey: ['projects', 'all', userAndOrgData?.userInfo?.user_id],
+    queryFn: () => fetchProjects({ 
+      limit: 100, 
+      userInfo: userAndOrgData?.userInfo,
+      userOrganization: userAndOrgData?.organization?.name || userAndOrgData?.organization?.id
+    }),
     staleTime: 3 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
@@ -450,11 +527,20 @@ export function ProjectsIndexScreen() {
         queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
       }, 300);
     };
+
+    const handleRoleChanged = () => {
+      if (invalidationTimeout) clearTimeout(invalidationTimeout);
+      invalidationTimeout = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+      }, 300);
+    };
     
     window.addEventListener('invalidate-user-info', handleInvalidateUserInfo);
     window.addEventListener('onboarding-complete', handleOnboardingComplete);
     window.addEventListener('org-invite-accepted', handleOrgInviteAccepted);
     window.addEventListener('project-invite-accepted', handleProjectInviteAccepted);
+    window.addEventListener('project-role-changed', handleRoleChanged);
     
     return () => {
       if (invalidationTimeout) clearTimeout(invalidationTimeout);
@@ -462,6 +548,7 @@ export function ProjectsIndexScreen() {
       window.removeEventListener('onboarding-complete', handleOnboardingComplete);
       window.removeEventListener('org-invite-accepted', handleOrgInviteAccepted);
       window.removeEventListener('project-invite-accepted', handleProjectInviteAccepted);
+      window.removeEventListener('project-role-changed', handleRoleChanged);
     };
   }, [queryClient]);
 
@@ -497,14 +584,12 @@ export function ProjectsIndexScreen() {
         </div>
       )
       
-      // Navigate to project settings immediately with a flag to refresh when returning
       navigate({ 
         to: '/projects/$id/settings', 
         params: { id: projectResponse.id },
         search: { refreshProjects: 'true' }
       })
       
-      // Switch to assigned tab and reset pagination for when user returns
       setActiveTab('assigned')
       setPagination(p => ({ ...p, pageIndex: 0 }))
     },
@@ -580,12 +665,14 @@ export function ProjectsIndexScreen() {
           const projectName = (project.name || '').toLowerCase()
           const projectDescription = (project.description || '').toLowerCase()
           const projectPathogen = (project.pathogen || '').toLowerCase()
+          const projectOrganization = (project.organization || '').toLowerCase()
           
           const matchesName = projectName.includes(query)
           const matchesDescription = projectDescription.includes(query)
           const matchesPathogen = projectPathogen.includes(query)
+          const matchesOrganization = projectOrganization.includes(query)
           
-          if (!matchesName && !matchesDescription && !matchesPathogen) {
+          if (!matchesName && !matchesDescription && !matchesPathogen && !matchesOrganization) {
             return false
           }
         }

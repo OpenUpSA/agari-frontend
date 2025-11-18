@@ -33,7 +33,8 @@ export function usePermissions() {
       data.user.roles?.includes('agari-org-owner') ||
       data.user.roles?.includes('agari-org-admin') ||
       data.user.roles?.includes('agari-org-contributor') ||
-      data.user.roles?.includes('agari-org-viewer')
+      data.user.roles?.includes('agari-org-viewer') ||
+      data.user.roles?.includes('agari-org-partial')
     )
   }
   
@@ -61,6 +62,11 @@ export function usePermissions() {
   const isOrgViewer = () => {
     if (!ready) return false
     return data.user.roles?.includes('agari-org-viewer')
+  }
+  
+  const isOrgPartial = () => {
+    if (!ready) return false
+    return data.user.roles?.includes('agari-org-partial')
   }
   
   const isProjectAdmin = (projectId: string) => {
@@ -161,13 +167,15 @@ export function usePermissions() {
       return false
     }
     
+    // Only Org Owner and Org Admin can invite members to projects
     if (projectOrgId && isMyOrgProject(projectOrgId)) {
       if (isOwner() || isOrgAdmin()) {
         return true
       }
     }
     
-    return isProjectAdmin(projectId)
+    // Project Admin cannot invite members - removed this line
+    return false
   }
   
   // DATA & SUBMISSION PERMISSIONS
@@ -392,6 +400,7 @@ export function usePermissions() {
     isOrgAdmin,
     isOrgContributor,
     isOrgViewer,
+    isOrgPartial,
     isProjectAdmin,
     isProjectContributor,
     isProjectViewer,

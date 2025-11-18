@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectService } from '@/services/projectService'
 import type { FilterRegistry } from '@/components/custom/grid/filters/registry'
 import type { PathogenCaseRow, PathogenType } from '@/components/custom/grid/pathogenColumns/types'
@@ -21,6 +21,7 @@ export interface UsePathogenCasesDataOptions {
   enabled?: boolean
   initialPageSize?: number
   initialSort?: DataGridSorting
+  additionalMust?: Array<Record<string, unknown>>
 }
 
 export interface UsePathogenCasesDataResult {
@@ -43,6 +44,7 @@ export function usePathogenCasesData({
   enabled = true,
   initialPageSize = 25,
   initialSort,
+  additionalMust,
 }: UsePathogenCasesDataOptions): UsePathogenCasesDataResult {
   const [pagination, setPagination] = React.useState<GridPaginationState>({
     pageIndex: 0,
@@ -65,6 +67,16 @@ export function usePathogenCasesData({
     return { [field]: { order: sorting.direction } }
   }, [sorting, columns])
 
+  const combinedMust = React.useMemo(() => {
+    const clauses = queryPayload.clauses || []
+    if (!additionalMust || additionalMust.length === 0) return clauses
+    return [...clauses, ...additionalMust]
+  }, [queryPayload.clauses, additionalMust])
+
+  const queryClient = useQueryClient()
+  queryClient.setDefaultOptions({
+    queries: { placeholderData: (prev:any) => prev }
+  })
   const casesQuery = useQuery({
     queryKey: [
       'pathogen-cases',
@@ -76,6 +88,7 @@ export function usePathogenCasesData({
       pagination.pageSize,
       sortClause,
       filterSignature,
+      combinedMust,
     ],
     queryFn: async () => {
       return projectService.searchProjectCasesPage({
@@ -85,7 +98,7 @@ export function usePathogenCasesData({
         submissionId: scope.submissionId,
         publishedOnly: scope.publishedOnly,
         filters: queryPayload.filters,
-        additionalMust: queryPayload.clauses,
+        additionalMust: combinedMust,
         page: pagination.pageIndex,
         pageSize: pagination.pageSize,
         sort: sortClause ? [sortClause] : undefined,

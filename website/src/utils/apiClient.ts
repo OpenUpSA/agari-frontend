@@ -70,7 +70,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
       token = await authService.refreshAccessToken();
     }
   } catch (tokenCheckError) {
-
     try {
       token = await authService.refreshAccessToken();
     } catch (refreshError) {
@@ -170,7 +169,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
               error.message.includes('403') || 
               error.message.includes('400') || 
               error.message.includes('404')) {
-
             if (!(error.message.includes('401') && isFreshLogin && isProjectRequest)) {
               throw error;
             }
@@ -328,6 +326,16 @@ export const folioApi = {
       body: JSON.stringify(data),
     }),
 
+  disableUser: (userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'DELETE',
+    }),
+
+  enableUser: (userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+      method: 'POST',
+    }),
+
   updateUserProfile: async (userId: string, data: { 
     name?: string; 
     surname?: string; 
@@ -363,9 +371,6 @@ export const folioApi = {
   listAllUsers: () =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`),
 
-  // -------------------------
-  // Projects
-  // -------------------------
   createProject: (data: any) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`, {
       method: 'POST',
@@ -417,9 +422,6 @@ export const folioApi = {
       method: 'POST',
     }),
 
-  // -------------------------
-  // Project Users
-  // -------------------------
   addUserToProject: (projectId: string, data: { user_id: string; role: string; redirect_uri?: string; send_email?: boolean }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
       method: 'POST',
@@ -438,7 +440,6 @@ export const folioApi = {
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
       method: 'GET',
     }),
-
 
   acceptProjectInvite: async (token: string) => {
     const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/project/${token}/accept`, {
@@ -527,16 +528,77 @@ export const folioApi = {
       method: 'POST',
     }),
 
-  // -------------------------
-  // Pathogens
-  // -------------------------
+  createSubmission2: (projectId: string, data: { submission_name: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  listSubmissions2: (projectId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2`),
+
+  getSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}`),
+
+  updateSubmission2: (projectId: string, submissionId: string, data: { submission_name: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  deleteSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}`, {
+      method: 'DELETE',
+    }),
+
+  uploadFileToSubmission2: (projectId: string, submissionId: string, formData: FormData) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/upload2`, {
+      method: 'POST',
+      body: formData,
+    }),
+
+  deleteSubmission2File: (projectId: string, submissionId: string, fileId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/files2/${fileId}`, {
+      method: 'DELETE',
+    }),
+
+  validateSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/validate2`, {
+      method: 'POST',
+    }),
+
+  getSubmissionIsolates2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/isolates`),
+
+  getIsolateSequence2: (projectId: string, submissionId: string, isolateId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/isolates/${isolateId}/sequence`),
+
+  finalizeSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/finalise`, {
+      method: 'POST',
+    }),
+
+  publishSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/publish`, {
+      method: 'POST',
+    }),
+
+  unpublishSubmission2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/unpublish`, {
+      method: 'POST',
+    }),
+
   listPathogens: async () => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`);
     const data = await response.json();
-    if (Array.isArray(data)) {
-    }
     return data;
   },
+
+  downloadIsolates: (isolateIds: string[]) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/download/isolates`, {
+      method: 'POST',
+      body: JSON.stringify({ isolates: isolateIds }),
+    }),
 
   getPathogen: async (pathogenId: string) => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/${pathogenId}`);
@@ -551,36 +613,14 @@ export const folioApi = {
     return response.json();
   },
 
-  // -------------------------
-  // Studies (Legacy)
-  // -------------------------
-  createStudy: (data: any) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/`, {
-      method: 'POST',
-      body: JSON.stringify(data),
+  getActivityLog: (resourceId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/activity-log/${resourceId}`, {
+      method: 'GET',
     }),
 
-  listStudies: () =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/`),
 
-  getStudyAnalyses: (studyId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis`),
+  // Legacy study endpoints removed - use submissions2 system instead
 
-  getAnalysis: (studyId: string, analysisId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/${analysisId}`),
-
-  publishStudyAnalysis: (studyId: string, analysisId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/publish/${analysisId}`, {
-      method: 'POST',
-    }),
-
-  unpublishStudyAnalysis: (studyId: string, analysisId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/studies/${studyId}/analysis/unpublish/${analysisId}/`, {
-      method: 'POST',
-    }),
-
-  // -------------------------
-  // Organisations
   listOrganisations: () =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/`, {
       method: 'GET',
@@ -631,18 +671,18 @@ export const folioApi = {
       method: 'GET',
     }),
 
-    addMemberToOrganisation: (orgId: string, data: {
-      user_id?: string;
-      email?: string;
-      role: string;
-      redirect_uri?: string;
-      send_email?: boolean;
-      force_role?: boolean;
-    }) =>
-      makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
+  addMemberToOrganisation: (orgId: string, data: {
+    user_id?: string;
+    email?: string;
+    role: string;
+    redirect_uri?: string;
+    send_email?: boolean;
+    force_role?: boolean;
+  }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 
   removeMemberFromOrganisation: (orgId: string, data: { user_id: string }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/members`, {

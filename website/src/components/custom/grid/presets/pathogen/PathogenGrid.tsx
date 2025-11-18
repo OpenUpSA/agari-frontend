@@ -6,11 +6,14 @@ import { getColumnsForPathogen, getFiltersForPathogen } from '@/components/custo
 import type { PathogenType, PathogenCaseRow } from '@/components/custom/grid/pathogenColumns/types'
 import { useFilterDataSources } from '@/hooks/useFilterDataSources'
 import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
+import { downloadIsolatesForRows } from '@/utils/downloadIsolates'
 
 export interface PathogenGridProps {
   projectId?: string
   pathogenId?: string
   submissionId?: string
+  additionalMust?: Array<Record<string, unknown>>
+  onDataChange?: (stats: { total: number; visible: number; loading: boolean }) => void
   rows?: PathogenCaseRow[]
   loading?: boolean
   pageSize?: number
@@ -30,6 +33,8 @@ export function PathogenGrid({
   projectId,
   pathogenId,
   submissionId,
+  additionalMust,
+  onDataChange,
   rows,
   loading = false,
   pageSize = 25,
@@ -83,6 +88,7 @@ export function PathogenGrid({
   }, [columns])
 
   const [visibility, setVisibility] = React.useState<Record<string, boolean>>(() => defaultVisibility)
+  const [isDownloading, setIsDownloading] = React.useState(false)
 
   const serverData = usePathogenCasesData({
     registry,
@@ -91,6 +97,7 @@ export function PathogenGrid({
     enabled: !!projectId && !hasClientRows,
     initialPageSize: pageSize,
     initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
+    additionalMust,
   })
 
   const clientRows = React.useMemo(() => {
@@ -102,47 +109,39 @@ export function PathogenGrid({
     setVisibility(defaultVisibility)
   }, [defaultVisibility])
 
-  const handleDownloadSelected = React.useCallback((selectedRows: PathogenCaseRow[]) => {
-    if (selectedRows.length === 0) return
-
-    const downloadCols = columns
-    
-    const headers = downloadCols.map(col => col.header).join('\t')
-    const dataRows = selectedRows.map(row => {
-      return downloadCols.map(col => {
-        let value: unknown
-        if (col.accessor) {
-          value = col.accessor(row)
-        } else if (col.key) {
-          value = (row as any)[col.key]
-        } else {
-          value = (row as any)[col.id]
-        }
-        
-        if (Array.isArray(value)) {
-          return value.join('; ')
-        }
-        if (value === null || value === undefined) {
-          return ''
-        }
-        const str = String(value)
-        return str.includes('\t') || str.includes('\n') || str.includes('"') 
-          ? `"${str.replace(/"/g, '""')}"` 
-          : str
-      }).join('\t')
+  React.useEffect(() => {
+    if (!onDataChange) return
+    const totalRows = hasClientRows ? (rows?.length ?? 0) : serverData.total
+    const visibleRows = hasClientRows ? clientRows.length : serverData.total
+    onDataChange({
+      total: totalRows,
+      visible: visibleRows,
+      loading: hasClientRows ? loading : serverData.isFetching,
     })
-    
-    const csvContent = [headers, ...dataRows].join('\n')
-    const blob = new Blob([csvContent], { type: 'text/tab-separated-values;charset=utf-8;' })
-    const url = window.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `agari_data_export_${new Date().toISOString().split('T')[0]}.tsv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    window.URL.revokeObjectURL(url)
-  }, [columns])
+  }, [
+    onDataChange,
+    hasClientRows,
+    rows,
+    clientRows.length,
+    serverData.total,
+    serverData.isFetching,
+    loading,
+  ])
+
+  const handleDownloadSelected = React.useCallback(
+    async (selectedRows: PathogenCaseRow[]) => {
+      if (selectedRows.length === 0 || isDownloading) return
+      try {
+        setIsDownloading(true)
+        await downloadIsolatesForRows(selectedRows)
+      } catch (error) {
+        console.error('Failed to download isolates', error)
+      } finally {
+        setIsDownloading(false)
+      }
+    },
+    [isDownloading]
+  )
 
   return (
     <div className="space-y-4 relative">
