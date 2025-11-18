@@ -16,6 +16,10 @@ export interface ColumnDef<T> {
    * Sorting hint; if omitted a best-effort inference is used.
    */
   sortType?: 'text' | 'number' | 'date'
+  /**
+   * Optional backend field id for server-driven sorting.
+   */
+  sortField?: string
   headerClassName?: string
   cellClassName?: string
   /**

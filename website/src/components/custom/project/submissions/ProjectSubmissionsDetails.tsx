@@ -15,7 +15,7 @@ import { getSchemaForPathogenName } from '@/services/analysisService'
 import { folioApi } from '@/utils/apiClient'
 import { useUser } from '@/components/providers/UserProvider'
 import { usePermissions } from '@/hooks/usePermissions'
-import { PathogenGrid as ProjectCasesPanel } from '@/components/custom/grid/presets/pathogen/PathogenGrid'
+import { PathogenGrid } from '@/components/custom/grid/presets/pathogen/PathogenGrid'
 import type { PathogenRow } from '@/components/custom/grid/presets/pathogen/types'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -193,6 +193,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
   const [activityLog, setActivityLog] = React.useState<FrontendActivityLogEntry[]>([])
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
+  const [validGridCount, setValidGridCount] = React.useState(0)
+  const [invalidGridCount, setInvalidGridCount] = React.useState(0)
 
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
@@ -358,9 +360,9 @@ React.useEffect(() => {
 
   const defaultTab = React.useMemo(() => {
     if (displayableErrors.length > 0) return 'errors'
-    if (samplesMissingFasta.length > 0) return 'missingFasta'
+    if (invalidGridCount > 0) return 'missingFasta'
     return 'valid'
-  }, [displayableErrors.length, samplesMissingFasta.length])
+  }, [displayableErrors.length, invalidGridCount])
 
   const gridPathogenType: PathogenType | null = React.useMemo(() => {
     if (!project?.info?.pathogenId || !pathogensQuery.data) {
@@ -371,6 +373,29 @@ React.useEffect(() => {
       pathogensQuery.data
     )
   }, [project?.info?.pathogenId, pathogensQuery.data])
+
+  const validIsolateClauses = React.useMemo(
+    () => [
+      {
+        bool: {
+          must_not: [
+            { exists: { field: 'seq_error' } },
+            { exists: { field: 'error' } },
+          ],
+        },
+      },
+    ],
+    []
+  )
+
+  const invalidIsolateClauses = React.useMemo(
+    () => [
+      {
+        exists: { field: 'seq_error' },
+      },
+    ],
+    []
+  )
 
   React.useEffect(() => {
     const fetchSubmissionData = async () => {
@@ -935,10 +960,10 @@ React.useEffect(() => {
             <div className="px-6 pt-4">
               <TabsList>
                 <TabsTrigger value="valid">
-                  {isDraft ? 'Eligible for publishing' : 'Published'} ({validSamples.length})
+                  {isDraft ? 'Eligible for publishing' : 'Published'} ({validGridCount})
                 </TabsTrigger>
                 <TabsTrigger value="missingFasta">
-                  Missing sequence data ({samplesMissingFasta.length})
+                  Missing sequence data ({invalidGridCount})
                 </TabsTrigger>
                 <TabsTrigger value="errors">
                   Errors ({displayableErrors.length})
@@ -947,41 +972,40 @@ React.useEffect(() => {
             </div>
 
             <TabsContent value="valid" className="mt-0 p-6">
-              <div className="text-center text-gray-500 dark:text-gray-400 py-8">
-                Valid isolates coming soon
-              </div>
+              {gridPathogenType ? (
+                <PathogenGrid
+                  projectId={projectId}
+                  pathogenId={project?.info?.pathogenId}
+                  submissionId={submissionId}
+                  pathogenType={gridPathogenType}
+                  publishedOnly={false}
+                  showRowSelection={true}
+                  additionalMust={validIsolateClauses}
+                  onDataChange={({ total }) => setValidGridCount(total)}
+                />
+              ) : (
+                <div className="text-center text-gray-500 dark:text-gray-400 py-8">
+                  Pathogen details missing; unable to load isolates grid.
+                </div>
+              )}
             </TabsContent>
             
             <TabsContent value="missingFasta" className="mt-0 p-6">
-              {samplesMissingFasta.length > 0 ? (
-                <div className="rounded-lg border border-gray-200 dark:border-gray-700">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Row</TableHead>
-                        <TableHead>Sample ID</TableHead>
-                        <TableHead>Description</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {samplesMissingFasta.map((seqError: any, index: number) => {
-                        return (
-                          <TableRow key={seqError.row || index}>
-                            <TableCell className="font-mono">{seqError.row}</TableCell>
-                            <TableCell className="font-mono text-gray-500">Row {seqError.row}</TableCell>
-                            <TableCell>
-                              {seqError.seq_error || 'Sequence error'}
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+              {gridPathogenType ? (
+                <PathogenGrid
+                  projectId={projectId}
+                  pathogenId={project?.info?.pathogenId}
+                  submissionId={submissionId}
+                  pathogenType={gridPathogenType}
+                  publishedOnly={false}
+                  showRowSelection={true}
+                  additionalMust={invalidIsolateClauses}
+                  onDataChange={({ total }) => setInvalidGridCount(total)}
+                />
               ) : (
                 <div className="text-center py-12">
                   <p className="text-sm text-gray-500 dark:text-gray-400">
-                    No isolates are missing genomic sequence files.
+                    Pathogen details missing; unable to load isolates grid.
                   </p>
                 </div>
               )}

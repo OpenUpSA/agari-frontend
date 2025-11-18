@@ -10,6 +10,17 @@ export const API_ENDPOINTS = {
   ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
 } as const;
 
+export interface FolioSearchPayload {
+  query: Record<string, unknown>;
+  from?: number;
+  size?: number;
+  sort?: Array<Record<string, unknown>>;
+  aggs?: Record<string, unknown>;
+  _source?: string[] | Record<string, unknown>;
+  track_total_hits?: boolean | number;
+  [key: string]: unknown;
+}
+
 export const apiClient = axios.create({
   baseURL: API_ENDPOINTS.SONG,
   timeout: 30000,
@@ -386,6 +397,12 @@ export const folioApi = {
     );
   },
   
+  search: (payload: FolioSearchPayload) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/search/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  
   getProject: (projectId: string) => 
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`),
   
@@ -576,6 +593,12 @@ export const folioApi = {
     const data = await response.json();
     return data;
   },
+
+  downloadIsolates: (isolateIds: string[]) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/download/isolates`, {
+      method: 'POST',
+      body: JSON.stringify({ isolates: isolateIds }),
+    }),
 
   getPathogen: async (pathogenId: string) => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/${pathogenId}`);

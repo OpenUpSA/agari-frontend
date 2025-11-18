@@ -4,14 +4,23 @@ import { GridToolbar } from '@/components/custom/grid/GridToolbar'
 import { DataGrid } from '@/components/custom/grid/DataGrid'
 import { getColumnsForPathogen, getFiltersForPathogen } from '@/components/custom/grid/pathogenColumns/registry'
 import type { PathogenType, PathogenCaseRow } from '@/components/custom/grid/pathogenColumns/types'
+import { useFilterDataSources } from '@/hooks/useFilterDataSources'
+import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
+import { downloadIsolatesForRows } from '@/utils/downloadIsolates'
 
 export interface PathogenGridProps {
-  rows: PathogenCaseRow[]
+  projectId?: string
+  pathogenId?: string
+  submissionId?: string
+  additionalMust?: Array<Record<string, unknown>>
+  onDataChange?: (stats: { total: number; visible: number; loading: boolean }) => void
+  rows?: PathogenCaseRow[]
   loading?: boolean
   pageSize?: number
   pathogenType: PathogenType
   showDownload?: boolean
   showRowSelection?: boolean
+  publishedOnly?: boolean
 }
 
 /**
@@ -20,14 +29,55 @@ export interface PathogenGridProps {
  * - Filters toolbar only shows controls for currently visible columns (gated)
  * - Default visible columns curated to a small, high-signal set (rest hidden by default)
  */
-export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenType, showDownload = true, showRowSelection = false }: PathogenGridProps) {
-  const columns = React.useMemo(() => getColumnsForPathogen<PathogenCaseRow>(pathogenType), [pathogenType])
-  const specs = React.useMemo(() => getFiltersForPathogen<PathogenCaseRow>(pathogenType), [pathogenType])
-  const registry = useFilterRegistry<PathogenCaseRow>(rows, specs, {
+export function PathogenGrid({
+  projectId,
+  pathogenId,
+  submissionId,
+  additionalMust,
+  onDataChange,
+  rows,
+  loading = false,
+  pageSize = 25,
+  pathogenType,
+  showDownload = true,
+  showRowSelection = false,
+  publishedOnly = false,
+}: PathogenGridProps) {
+  const columns = React.useMemo(
+    () => getColumnsForPathogen<PathogenCaseRow>(pathogenType),
+    [pathogenType]
+  )
+  const specs = React.useMemo(
+    () => getFiltersForPathogen<PathogenCaseRow>(pathogenType),
+    [pathogenType]
+  )
+
+  const scope = React.useMemo(
+    () => ({
+      projectId,
+      pathogenId,
+      pathogenType,
+      submissionId,
+      publishedOnly,
+    }),
+    [projectId, pathogenId, pathogenType, submissionId, publishedOnly]
+  )
+
+  const hasClientRows = Array.isArray(rows) && rows.length > 0
+
+  const { optionsById, boundsById } = useFilterDataSources<PathogenCaseRow>(
+    specs,
+    scope,
+    !!projectId && !hasClientRows
+  )
+
+  const registry = useFilterRegistry<PathogenCaseRow>(hasClientRows && rows ? rows : [], specs, {
     resolveAccessorById: (id: string) => {
-      const column = columns.find(c => c.id === id)
+      const column = columns.find((c) => c.id === id)
       return column?.accessor || ((row) => (row as any)[id])
-    }
+    },
+    injectedOptions: hasClientRows ? undefined : optionsById,
+    injectedBounds: hasClientRows ? undefined : boundsById,
   })
   const defaultVisibility = React.useMemo(() => {
     const rec: Record<string, boolean> = {}
@@ -38,58 +88,60 @@ export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenTyp
   }, [columns])
 
   const [visibility, setVisibility] = React.useState<Record<string, boolean>>(() => defaultVisibility)
-  const filtered = React.useMemo(() => {
-    const result = registry.getFilteredRows(rows, visibility)
-    if (result.length === 0 && rows.length > 0) {
-    }
-    return result
-  }, [registry, rows, visibility])
+  const [isDownloading, setIsDownloading] = React.useState(false)
+
+  const serverData = usePathogenCasesData({
+    registry,
+    columns,
+    scope,
+    enabled: !!projectId && !hasClientRows,
+    initialPageSize: pageSize,
+    initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
+    additionalMust,
+  })
+
+  const clientRows = React.useMemo(() => {
+    if (!hasClientRows || !rows) return []
+    return registry.getFilteredRows(rows, visibility)
+  }, [hasClientRows, rows, registry, visibility])
 
   React.useEffect(() => {
     setVisibility(defaultVisibility)
   }, [defaultVisibility])
 
-  const handleDownloadSelected = React.useCallback((selectedRows: PathogenCaseRow[]) => {
-    if (selectedRows.length === 0) return
-
-    const downloadCols = columns
-    
-    const headers = downloadCols.map(col => col.header).join('\t')
-    const dataRows = selectedRows.map(row => {
-      return downloadCols.map(col => {
-        let value: unknown
-        if (col.accessor) {
-          value = col.accessor(row)
-        } else if (col.key) {
-          value = (row as any)[col.key]
-        } else {
-          value = (row as any)[col.id]
-        }
-        
-        if (Array.isArray(value)) {
-          return value.join('; ')
-        }
-        if (value === null || value === undefined) {
-          return ''
-        }
-        const str = String(value)
-        return str.includes('\t') || str.includes('\n') || str.includes('"') 
-          ? `"${str.replace(/"/g, '""')}"` 
-          : str
-      }).join('\t')
+  React.useEffect(() => {
+    if (!onDataChange) return
+    const totalRows = hasClientRows ? (rows?.length ?? 0) : serverData.total
+    const visibleRows = hasClientRows ? clientRows.length : serverData.total
+    onDataChange({
+      total: totalRows,
+      visible: visibleRows,
+      loading: hasClientRows ? loading : serverData.isFetching,
     })
-    
-    const csvContent = [headers, ...dataRows].join('\n')
-    const blob = new Blob([csvContent], { type: 'text/tab-separated-values;charset=utf-8;' })
-    const url = window.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `agari_data_export_${new Date().toISOString().split('T')[0]}.tsv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    window.URL.revokeObjectURL(url)
-  }, [columns])
+  }, [
+    onDataChange,
+    hasClientRows,
+    rows,
+    clientRows.length,
+    serverData.total,
+    serverData.isFetching,
+    loading,
+  ])
+
+  const handleDownloadSelected = React.useCallback(
+    async (selectedRows: PathogenCaseRow[]) => {
+      if (selectedRows.length === 0 || isDownloading) return
+      try {
+        setIsDownloading(true)
+        await downloadIsolatesForRows(selectedRows)
+      } catch (error) {
+        console.error('Failed to download isolates', error)
+      } finally {
+        setIsDownloading(false)
+      }
+    },
+    [isDownloading]
+  )
 
   return (
     <div className="space-y-4 relative">
@@ -100,20 +152,29 @@ export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenTyp
           setColumnVisibility={setVisibility}
         />
 
-      {loading ? (
+      {!projectId && !hasClientRows ? (
+        <div className="text-sm text-gray-600 dark:text-gray-300">Project context missing.</div>
+      ) : loading ? (
         <div className="text-sm text-gray-600 dark:text-gray-300">Loading samples…</div>
-      ) : filtered.length === 0 ? (
+      ) : (hasClientRows ? clientRows.length === 0 : serverData.rows.length === 0) ? (
         <div className="rounded-md border border-dashed border-gray-300 p-6 text-center text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
-          No results.
+          {registry.isFiltered() ? 'No results match your filters.' : 'No results.'}
         </div>
       ) : (
         <DataGrid<PathogenCaseRow>
-          rows={filtered}
+          mode={hasClientRows ? 'client' : 'server'}
+          rows={hasClientRows ? clientRows : serverData.rows}
           columns={columns}
           getRowId={(r) => r.id}
-          options={{ initialSort: { columnId: 'sample_collection_date', direction: 'desc' }, initialPageSize: pageSize }}
           showRowSelection={showRowSelection}
           showDownload={showDownload}
+          loading={hasClientRows ? loading : serverData.isFetching}
+          sorting={hasClientRows ? undefined : serverData.sorting}
+          onSortingChange={hasClientRows ? undefined : serverData.setSorting}
+          pagination={hasClientRows ? undefined : serverData.pagination}
+          onPaginationChange={hasClientRows ? undefined : serverData.setPagination}
+          totalRows={hasClientRows ? rows?.length : serverData.total}
+          pageCount={hasClientRows ? undefined : serverData.pageCount}
           onDownloadSelected={handleDownloadSelected}
           resetSignal={registry.signature}
           columnVisibility={visibility}
@@ -124,4 +185,3 @@ export function PathogenGrid({ rows, loading = false, pageSize = 25, pathogenTyp
     </div>
   )
 }
-
