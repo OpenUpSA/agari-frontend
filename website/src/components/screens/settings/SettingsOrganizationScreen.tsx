@@ -119,8 +119,8 @@ export function SettingsOrganizationScreen() {
       return await organisationService.listOrganisationMembers(orgId)
     },
     enabled: !!orgId,
-    staleTime: 5 * 60 * 1000, // Back to 5 minutes for better performance
-    gcTime: 15 * 60 * 1000, // 15 minutes garbage collection
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   })
 
   React.useEffect(() => {
@@ -490,19 +490,16 @@ export function SettingsOrganizationScreen() {
     toast.info('Ownership transfer cancelled')
   }
 
-  // useEffect for skeleton visibility timing - MOVED AFTER ALL HOOKS
   React.useEffect(() => {
     if (userQuery.data && orgQuery.data && permissions.ready) {
-      // Short delay since members section now has its own loading skeleton
       const timer = setTimeout(() => {
         setShowExtendedSkeleton(false);
-      }, 500); // 500ms delay - just enough for smooth transition
+      }, 500);
       
       return () => clearTimeout(timer);
     }
   }, [userQuery.data, orgQuery.data, permissions.ready]);
 
-  // Memoize expensive member mapping calculations - MOVED BEFORE EARLY RETURNS
   const mappedMembers: ProjectMember[] = React.useMemo(() => {
     return (membersQuery.data || [])
       .filter((member: any) => {
@@ -579,7 +576,6 @@ export function SettingsOrganizationScreen() {
       });
   }, [membersQuery.data]);
 
-  // Memoize pending members mapping - MOVED BEFORE EARLY RETURNS
   const pendingMembersFromState: ProjectMember[] = React.useMemo(() => {
     return pendingInvites.map(invite => ({
       id: `pending-${invite.email}`,
@@ -592,7 +588,6 @@ export function SettingsOrganizationScreen() {
     }));
   }, [pendingInvites]);
   
-  // Memoize combined members array - MOVED BEFORE EARLY RETURNS
   const allMappedMembers = React.useMemo(() => {
     return [...pendingMembersFromState, ...mappedMembers];
   }, [pendingMembersFromState, mappedMembers]);
@@ -663,7 +658,7 @@ export function SettingsOrganizationScreen() {
   return (
     <div className="min-h-screen bg-neutral-50">
       <div className="max-w-[1440px] mx-auto px-6 py-6">
-        <div className="mb-8">
+      <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
             Manage settings for {orgName}.

@@ -831,7 +831,8 @@ export function ProjectsIndexScreen() {
 
   if (shouldShowLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <div className="relative min-h-screen bg-slate-50 dark:bg-slate-950">
+        {/* Skeleton Content */}
         <div className="bg-white dark:bg-slate-900 border-gray-200 dark:border-gray-800">
           <div className="max-w-[1440px] mx-auto px-6">
             <div className="py-6 flex justify-between items-center">
@@ -876,6 +877,14 @@ export function ProjectsIndexScreen() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* Spinner Overlay */}
+        <div className="absolute inset-0 bg-white/60 dark:bg-slate-950/60 backdrop-blur-[2px] z-50 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-4">
+            <Spinner size="lg" />
+            <p className="text-lg font-medium text-gray-900 dark:text-gray-100">Loading projects...</p>
           </div>
         </div>
       </div>

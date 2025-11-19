@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 import { mapBackendLogToFrontend, type FrontendActivityLogEntry } from '@/utils/activityLogHelpers'
 import { ProjectSubmissionsSkeleton } from '@/components/custom/project/ProjectSubmissionsSkeleton'
+import { Spinner } from '@/components/custom'
 
 interface SubmissionDetailPageProps {
   projectId: string
@@ -646,7 +647,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [projectId, submissionId, searchParams, pathogensQuery.data])
 
   if (loading) {
-    return <ProjectSubmissionsSkeleton />
+    return (
+      <div className="relative">
+        {/* Skeleton Content */}
+        <ProjectSubmissionsSkeleton />
+        
+        {/* Spinner Overlay */}
+        <div className="absolute inset-0 bg-white/60 dark:bg-slate-950/60 backdrop-blur-[2px] z-50 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-4">
+            <Spinner size="lg" />
+            <p className="text-lg font-medium text-gray-900 dark:text-gray-100">Loading submission...</p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   if (!submission || !project) {

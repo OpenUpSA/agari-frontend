@@ -12,6 +12,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useUser } from '@/components/providers/UserProvider';
 import { toast } from 'sonner';
 import { getUserRoleInfo } from '@/utils/roleHelpers';
+import { Spinner } from '@/components/custom';
 
 export type ProjectMember = {
   id: string;
@@ -826,179 +827,192 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
 
   return (
     <>
-      <Card className="w-full">
-        <CardHeader>
-          <div className="flex justify-between items-start">
-            <div className="flex flex-col space-y-1.5">
-              <CardTitle>Members</CardTitle>
-              <CardDescription>Manage who has access to this project.</CardDescription>
+      <div className="relative">
+        {/* Skeleton Content */}
+        <Card className="w-full">
+          <CardHeader>
+            <div className="flex justify-between items-start">
+              <div className="flex flex-col space-y-1.5">
+                <CardTitle>Members</CardTitle>
+                <CardDescription>Manage who has access to this project.</CardDescription>
+              </div>
+              {permissions.ready && projectId && permissions.canManageProjectMembers(projectId, organizationId) && (
+                <Button onClick={handleInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Invite Members
+                </Button>
+              )}
             </div>
-            {permissions.ready && projectId && permissions.canManageProjectMembers(projectId, organizationId) && (
-              <Button onClick={handleInviteMembers} className="bg-green-800 hover:bg-green-900 text-white">
-                <Plus className="mr-2 h-4 w-4" />
-                Invite Members
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-visible">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-gray-200 dark:border-gray-800">
-                  <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Name</th>
-                  <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Role</th>
-                  <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Status</th>
-                  <th className="h-12 px-4 text-right align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-                {loading ? (
-                  Array.from({ length: 4 }).map((_, index) => (
-                    <tr key={`loading-${index}`} className="animate-pulse">
-                      <td className="px-6 py-4">
-                        <div className="space-y-2">
-                          <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-32"></div>
-                          <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-48"></div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-2">
-                          <div className="w-4 h-4 bg-gray-300 dark:bg-gray-600 rounded"></div>
-                          <div className="space-y-2">
-                            <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-24"></div>
-                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-20"></div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="h-6 bg-gray-300 dark:bg-gray-600 rounded-full w-16"></div>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="h-8 w-8 bg-gray-300 dark:bg-gray-600 rounded ml-auto"></div>
-                      </td>
-                    </tr>
-                  ))
-                ) : allMembers.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                      No members found
-                    </td>
+          </CardHeader>
+          <CardContent>
+            <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-visible">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-gray-200 dark:border-gray-800">
+                    <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Name</th>
+                    <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Role</th>
+                    <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Status</th>
+                    <th className="h-12 px-4 text-right align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Actions</th>
                   </tr>
-                ) : (
-                  allMembers.map((member) => (
-                    <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                      <td className="px-6 py-4">
-                        <div>
-                          <div className="text-base font-medium text-gray-900 dark:text-gray-100">{String(member.name || 'Unknown User')}</div>
-                          <div className="text-sm text-gray-500 dark:text-gray-400">{String(member.email || '')}</div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-2">
-                          <div 
-                            className="relative"
-                            onMouseEnter={() => setHoveredRole(`${member.id}-${member.role?.toLowerCase() || ''}`)}
-                            onMouseLeave={() => setHoveredRole(null)}
-                          >
-                            {getRoleIcon(member.role, member.status)}
-                            {hoveredRole === `${member.id}-${member.role?.toLowerCase() || ''}` && (
-                              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
-                                {member.status === 'Inactive' ? getStatusDescription(member.status) : getRoleDescription(member.role)}
-                                <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
-                              </div>
-                            )}
+                </thead>
+                <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+                  {loading ? (
+                    Array.from({ length: 4 }).map((_, index) => (
+                      <tr key={`loading-${index}`} className="animate-pulse">
+                        <td className="px-6 py-4">
+                          <div className="space-y-2">
+                            <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-32"></div>
+                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-48"></div>
                           </div>
-                          <div>
-                            <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.role}</div>
-                            {member.role === 'Disabled' ? (
-                              <div className="text-sm text-gray-500 dark:text-gray-400">No platform access</div>
-                            ) : member.status !== 'Invited' && (
-                              <div className="text-sm text-gray-500 dark:text-gray-400">
-                                {member.showAllProjects 
-                                  ? 'All projects'
-                                  : `${member.projectCount || 1} project${(member.projectCount || 1) !== 1 ? 's' : ''}`}
-                              </div>
-                            )}
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="flex items-center space-x-2">
+                            <div className="w-4 h-4 bg-gray-300 dark:bg-gray-600 rounded"></div>
+                            <div className="space-y-2">
+                              <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-24"></div>
+                              <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-20"></div>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={getStatusBadge(member.status || 'Active')}>
-                          {member.status || 'Active'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-48 z-50">
-                            {member.status !== 'Invited' && (
-                              <>
-                                <DropdownMenuItem 
-                                  onClick={isCurrentUser(member) ? undefined : () => handleManageRole(member)} 
-                                  className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
-                                  disabled={loadingRoles || member.role === 'Owner' || isCurrentUser(member)}
-                                >
-                                  {loadingRoles ? 'Loading...' : 'Manage role'}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem 
-                                  onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
-                                  className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
-                                  disabled={member.role === 'Owner' || isCurrentUser(member)}
-                                >
-                                  Remove from project
-                                </DropdownMenuItem>
-                                <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
-                                {member.role === 'Disabled' ? (
-                                  <DropdownMenuItem 
-                                    onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleEnableUser(member)} 
-                                    className={isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-green-600'}
-                                    disabled={isCurrentUser(member) || !canDisableUser()}
-                                  >
-                                    Enable user
-                                  </DropdownMenuItem>
-                                ) : (
-                                  <DropdownMenuItem 
-                                    onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleDisableUser(member)} 
-                                    className={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                    disabled={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser()}
-                                  >
-                                    Disable user
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem 
-                                  onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)} 
-                                  className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                  disabled={member.role === 'Owner' || isCurrentUser(member)}
-                                >
-                                  Delete user
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                            {member.status === 'Invited' && (
-                              <DropdownMenuItem 
-                                onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)}
-                                className={isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                disabled={isCurrentUser(member)}
-                              >
-                                Revoke invitation
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="h-6 bg-gray-300 dark:bg-gray-600 rounded-full w-16"></div>
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <div className="h-8 w-8 bg-gray-300 dark:bg-gray-600 rounded ml-auto"></div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : allMembers.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                        No members found
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    allMembers.map((member) => (
+                      <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                        <td className="px-6 py-4">
+                          <div>
+                            <div className="text-base font-medium text-gray-900 dark:text-gray-100">{String(member.name || 'Unknown User')}</div>
+                            <div className="text-sm text-gray-500 dark:text-gray-400">{String(member.email || '')}</div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="flex items-center space-x-2">
+                            <div 
+                              className="relative"
+                              onMouseEnter={() => setHoveredRole(`${member.id}-${member.role?.toLowerCase() || ''}`)}
+                              onMouseLeave={() => setHoveredRole(null)}
+                            >
+                              {getRoleIcon(member.role, member.status)}
+                              {hoveredRole === `${member.id}-${member.role?.toLowerCase() || ''}` && (
+                                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
+                                  {member.status === 'Inactive' ? getStatusDescription(member.status) : getRoleDescription(member.role)}
+                                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.role}</div>
+                              {member.role === 'Disabled' ? (
+                                <div className="text-sm text-gray-500 dark:text-gray-400">No platform access</div>
+                              ) : member.status !== 'Invited' && (
+                                <div className="text-sm text-gray-500 dark:text-gray-400">
+                                  {member.showAllProjects 
+                                    ? 'All projects'
+                                    : `${member.projectCount || 1} project${(member.projectCount || 1) !== 1 ? 's' : ''}`}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={getStatusBadge(member.status || 'Active')}>
+                            {member.status || 'Active'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48 z-50">
+                              {member.status !== 'Invited' && (
+                                <>
+                                  <DropdownMenuItem 
+                                    onClick={isCurrentUser(member) ? undefined : () => handleManageRole(member)} 
+                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                    disabled={loadingRoles || member.role === 'Owner' || isCurrentUser(member)}
+                                  >
+                                    {loadingRoles ? 'Loading...' : 'Manage role'}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem 
+                                    onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
+                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                    disabled={member.role === 'Owner' || isCurrentUser(member)}
+                                  >
+                                    Remove from project
+                                  </DropdownMenuItem>
+                                  <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+                                  {member.role === 'Disabled' ? (
+                                    <DropdownMenuItem 
+                                      onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleEnableUser(member)} 
+                                      className={isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-green-600'}
+                                      disabled={isCurrentUser(member) || !canDisableUser()}
+                                    >
+                                      Enable user
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem 
+                                      onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleDisableUser(member)} 
+                                      className={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                      disabled={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser()}
+                                    >
+                                      Disable user
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem 
+                                    onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)} 
+                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                    disabled={member.role === 'Owner' || isCurrentUser(member)}
+                                  >
+                                    Delete user
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                              {member.status === 'Invited' && (
+                                <DropdownMenuItem 
+                                  onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)}
+                                  className={isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                  disabled={isCurrentUser(member)}
+                                >
+                                  Revoke invitation
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Spinner Overlay */}
+        {loading && (
+          <div className="absolute inset-0 bg-white/60 dark:bg-slate-950/60 backdrop-blur-[2px] z-50 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-4">
+              <Spinner size="lg" />
+              <p className="text-lg font-medium text-gray-900 dark:text-gray-100">Loading members...</p>
+            </div>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </div>
 
       <ManageRoleDialog
         open={manageRoleDialog.open}
