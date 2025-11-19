@@ -152,6 +152,24 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
   };
 }
 
+function formatRoleForDisplay(role: string): string {
+  const roleMap: Record<string, string> = {
+    'org-admin': 'Organisation Admin',
+    'org-contributor': 'Organisation Contributor',
+    'org-viewer': 'Organisation Viewer',
+    'org-owner': 'Organisation Owner',
+    
+    'project-admin': 'Admin',
+    'project-contributor': 'Contributor', 
+    'project-viewer': 'Viewer',
+    'admin': 'Admin',
+    'contributor': 'Contributor',
+    'viewer': 'Viewer',
+  };
+  
+  return roleMap[role] || role;
+}
+
 function buildDescription(
   logType: string, 
   logData: Record<string, any>, 
@@ -280,7 +298,8 @@ function buildDescription(
       const actionVerb = isInvited ? 'Invited' : 'Added';
       
       if (role) {
-        return `${actionVerb} ${targetUser} as ${role}`;
+        const displayRole = formatRoleForDisplay(role);
+        return `${actionVerb} ${targetUser} as ${displayRole}`;
       }
       return `${actionVerb} ${targetUser}`;
 

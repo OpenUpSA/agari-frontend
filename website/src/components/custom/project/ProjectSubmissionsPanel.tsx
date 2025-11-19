@@ -5,6 +5,7 @@ import { NewUploadDialog } from '@/components/custom/project/submissions/NewUplo
 import { Package, Plus, FileText, ChevronDown } from 'lucide-react'
 import { usePermissions } from '@/hooks/usePermissions'
 import { toast } from 'sonner'
+import { ProjectSubmissionsPanelSkeleton, ProjectSubmissionsPanelEmptySkeleton } from './ProjectSubmissionsPanelSkeleton'
 
 export type SubmissionRow = {
   id: string
@@ -147,6 +148,10 @@ export function ProjectSubmissionsPanel({
 
     return sorted
   }, [rows, sortBy])
+
+  if (loading) {
+    return <ProjectSubmissionsPanelSkeleton />
+  }
 
   return (
     <div className="space-y-6">

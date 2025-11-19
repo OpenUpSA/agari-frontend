@@ -9,6 +9,7 @@ import { projectService } from '@/services/projectService'
 import { useUser } from '@/components/providers/UserProvider'
 import { policyInfo, type SharingPolicy } from '@/components/custom/project/SharingPolicySelector'
 import { folioApi } from '@/utils/apiClient'
+import { ProjectSubmissionsScreenSkeleton } from './ProjectSubmissionsScreenSkeleton'
 
 export interface ProjectSubmissionsScreenProps {
   projectId: string
@@ -325,6 +326,13 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   const rows = (submissionsQuery.data ?? []) as SubmissionRow[]
   const pathogenId = projectQuery.data?.info?.pathogenId
   
+  const isInitialLoading = projectQuery.isLoading || submissionsQuery.isInitialLoading || 
+    (submissionsQuery.isLoading && !submissionsQuery.data)
+  
+  if (isInitialLoading) {
+    return <ProjectSubmissionsScreenSkeleton />
+  }
+  
   return (
     <div className="py-1">
       
@@ -333,7 +341,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         projectOrgId={projectQuery.data?.organization}
         pathogenId={pathogenId}
         rows={rows}
-        loading={false}
+        loading={submissionsQuery.isFetching && !!submissionsQuery.data}
         policy={currentPolicy}
         onUpload={handleUpload}
         onViewData={(sid) => fetchViewData(sid)}

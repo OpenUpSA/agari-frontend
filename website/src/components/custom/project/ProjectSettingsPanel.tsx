@@ -105,15 +105,15 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
     }
   }, []);
 
-  const handleMembersInvited = React.useCallback((invitedEmails: string[], selectedRole: string) => {
+  const handleMembersInvited = React.useCallback((invited: { email: string; role: string; }[]) => {
     if (project?.id) {
       const storageKey = `agari_pending_project_invites_${project.id}`;
       const existing = localStorage.getItem(storageKey);
       const existingInvites = existing ? JSON.parse(existing) : [];
       
-      const newInvites = invitedEmails.map(email => ({
-        email,
-        role: selectedRole,
+      const newInvites = invited.map(inv => ({
+        email: inv.email,
+        role: inv.role,
         invitedAt: Date.now()
       }));
       

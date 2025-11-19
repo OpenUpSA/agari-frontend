@@ -21,7 +21,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 import { mapBackendLogToFrontend, type FrontendActivityLogEntry } from '@/utils/activityLogHelpers'
-import { FullScreenLoader } from '@/components/custom/Spinner'
+import { ProjectSubmissionsSkeleton } from '@/components/custom/project/ProjectSubmissionsSkeleton'
 
 interface SubmissionDetailPageProps {
   projectId: string
@@ -646,7 +646,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [projectId, submissionId, searchParams, pathogensQuery.data])
 
   if (loading) {
-    return <FullScreenLoader message="Loading submission details..." />
+    return <ProjectSubmissionsSkeleton />
   }
 
   if (!submission || !project) {
@@ -914,7 +914,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     link.style.visibility = 'hidden'
     document.body.appendChild(link)
     link.click()
-    document.body.removeChild(link)
+
+    if (document.body.contains(link)) {
+      document.body.removeChild(link)
+    }
   }
 
   const getPublishButtonTooltip = () => {

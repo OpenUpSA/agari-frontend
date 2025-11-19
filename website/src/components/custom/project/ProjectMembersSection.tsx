@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -89,6 +89,80 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   }>>([]);
 
   const [enrichedPendingMembers, setEnrichedPendingMembers] = useState<ProjectMember[]>([]);
+
+  const [projectCache, setProjectCache] = useState<Map<string, {id: string; title: string}>>(new Map());
+
+  const batchFetchProjects = useCallback(async (projectIds: string[]): Promise<Array<{id: string; title: string}>> => {
+    if (projectIds.length === 0) return [];
+
+    const cached: Array<{id: string; title: string}> = [];
+    const uncachedIds: string[] = [];
+    
+    projectIds.forEach(id => {
+      const cachedProject = projectCache.get(id);
+      if (cachedProject) {
+        cached.push(cachedProject);
+      } else {
+        uncachedIds.push(id);
+      }
+    });
+    
+    if (uncachedIds.length === 0) {
+      return cached;
+    }
+    
+    const BATCH_SIZE = 3;
+    const results: Array<{id: string; title: string}> = [];
+    
+    for (let i = 0; i < uncachedIds.length; i += BATCH_SIZE) {
+      const batch = uncachedIds.slice(i, i + BATCH_SIZE);
+      
+      const batchResults = await Promise.allSettled(
+        batch.map(async (projectId) => {
+          try {
+            const response = await folioApi.getProject(projectId);
+            if (response.ok) {
+              const projectData = await response.json();
+              const project = { id: projectData.id, title: projectData.name || 'Untitled' };
+              
+              setProjectCache(prev => new Map(prev).set(projectId, project));
+              
+              return project;
+            }
+          } catch (error) {
+            console.warn(`Failed to fetch project ${projectId}:`, error);
+          }
+          return null;
+        })
+      );
+      
+      const validResults = batchResults
+        .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
+          r.status === 'fulfilled' && r.value !== null)
+        .map(r => r.value!);
+      
+      results.push(...validResults);
+    }
+    
+    return [...cached, ...results];
+  }, [projectCache]);
+
+  const allMembers = useMemo(() => {
+    return [...enrichedPendingMembers, ...members];
+  }, [enrichedPendingMembers, members]);
+
+  const isCurrentUser = useCallback((member: ProjectMember): boolean => {
+    if (!currentUser) return false;
+    return member.id === currentUser.id || 
+           (member.email && typeof member.email === 'string' && 
+            currentUser.email && typeof currentUser.email === 'string' && 
+            member.email.toLowerCase() === currentUser.email.toLowerCase()) || false;
+  }, [currentUser]);
+
+  const canDisableUser = useCallback((): boolean => {
+    if (!permissions.ready || !organizationId) return false;
+    return permissions.canManageOrgMembers(organizationId);
+  }, [permissions.ready, organizationId, permissions]);
 
   React.useEffect(() => {
     const loadAndEnrichInvites = async () => {
@@ -208,10 +282,9 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
         setLoading(true);
         setError(null);
         
-        const [usersResponse, orgResponse, orgMembersResponse] = await Promise.all([
+        const [usersResponse, orgResponse] = await Promise.all([
           folioApi.listProjectUsers(projectId),
-          folioApi.listOrganisationMembers(organizationId),
-          organisationService.listOrganisationMembers(organizationId)
+          folioApi.listOrganisationMembers(organizationId)
         ]);
         
         let confirmedUsers: ProjectMember[] = [];
@@ -225,61 +298,37 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             orgMembersData = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
           }
           
-          const rawOrgMemberMap = new Map<string, any>();
+          const orgMemberMap = new Map<string, any>();
           orgMembersData.forEach((orgMember: any) => {
             const key = `${orgMember.user_id}:${orgMember.email}`;
-            rawOrgMemberMap.set(key, orgMember);
+            orgMemberMap.set(key, orgMember);
           });
-          
-          const determineUserName = (user: any) => {
-            const key = `${user.id || user.user_id}:${user.email}`;
-            const orgMember = rawOrgMemberMap.get(key);
-            
-            if (orgMember) {
-              const firstName = orgMember.attributes?.name?.[0] || '';
-              const lastName = orgMember.attributes?.surname?.[0] || '';
-              const fullName = `${firstName} ${lastName}`.trim();
-              
-              if (fullName) {
-                return fullName;
-              }
-              
-              if (orgMember.username && orgMember.username !== orgMember.email) {
-                return orgMember.username;
-              }
-            }
-            
-            if (user.attributes) {
-              const firstName = user.attributes.name?.[0] || '';
-              const lastName = user.attributes.surname?.[0] || '';
-              const fullName = `${firstName} ${lastName}`.trim();
-              
-              if (fullName) {
-                return fullName;
-              }
-            }
-            
-            if (user.name && user.name !== user.email) {
-              return user.name;
-            }
-            if (user.full_name && user.full_name !== user.email) {
-              return user.full_name;
-            }
-            if (user.username && user.username !== user.email) {
-              return user.username;
-            }
-            
-            return user.email?.split('@')[0] || 'Unknown User';
-          };
-          
+        
           const mapUserWithEnhancedData = (user: any, projectRole: 'Admin' | 'Contributor' | 'Viewer') => {
             const userId = user.id || user.user_id;
             const key = `${userId}:${user.email}`;
-            const rawOrgMember = rawOrgMemberMap.get(key);
+            const orgMember = orgMemberMap.get(key);
             
+            let displayName = user.email?.split('@')[0] || 'Unknown User';
+            if (orgMember?.attributes) {
+              const firstName = orgMember.attributes.name?.[0] || '';
+              const lastName = orgMember.attributes.surname?.[0] || '';
+              const fullName = `${firstName} ${lastName}`.trim();
+              if (fullName) displayName = fullName;
+              else if (orgMember.username && orgMember.username !== orgMember.email) {
+                displayName = orgMember.username;
+              }
+            } else if (user.attributes) {
+              const firstName = user.attributes.name?.[0] || '';
+              const lastName = user.attributes.surname?.[0] || '';
+              const fullName = `${firstName} ${lastName}`.trim();
+              if (fullName) displayName = fullName;
+            }
+            
+
             let roleInfo;
-            if (rawOrgMember) {
-              roleInfo = getUserRoleInfo(rawOrgMember);
+            if (orgMember) {
+              roleInfo = getUserRoleInfo(orgMember);
             } else if (user.attributes) {
               roleInfo = getUserRoleInfo(user);
             } else {
@@ -292,7 +341,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             
             return {
               id: userId,
-              name: determineUserName(user),
+              name: displayName,
               email: user.email,
               role: roleInfo.displayRole,
               status: 'Active' as const,
@@ -383,30 +432,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
               }
             
               const userAssignedProjectIds = userRoles.map(ur => ur.projectId);
-              const userAssignedProjects: Array<{id: string; title: string}> = [];
-              
-              if (userAssignedProjectIds.length > 0) {
-                const results = await Promise.allSettled(
-                  userAssignedProjectIds.map(async (pid) => {
-                    try {
-                      const response = await folioApi.getProject(pid);
-                      if (response.ok) {
-                        const projectData = await response.json();
-                        return { id: projectData.id, title: projectData.name || 'Untitled' };
-                      }
-                    } catch (error) {
-                    }
-                    return null;
-                  })
-                );
-                
-                const validResults = results
-                  .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
-                    r.status === 'fulfilled' && r.value !== null)
-                  .map(r => r.value!);
-                
-                userAssignedProjects.push(...validResults);
-              }
+              const userAssignedProjects = await batchFetchProjects(userAssignedProjectIds);
               
               setManageRoleDialog({
                 open: true,
@@ -464,30 +490,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       }
       
       const userAssignedProjectIds = userRoles.map(ur => ur.projectId);
-      const userAssignedProjects: Array<{id: string; title: string}> = [];
-      
-      if (userAssignedProjectIds.length > 0) {
-        const results = await Promise.allSettled(
-          userAssignedProjectIds.map(async (projectId) => {
-            try {
-              const response = await folioApi.getProject(projectId);
-              if (response.ok) {
-                const projectData = await response.json();
-                return { id: projectData.id, title: projectData.name || 'Untitled' };
-              }
-            } catch (error) {
-            }
-            return null;
-          })
-        );
-        
-        const validResults = results
-          .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
-            r.status === 'fulfilled' && r.value !== null)
-          .map(r => r.value!);
-        
-        userAssignedProjects.push(...validResults);
-      }
+      const userAssignedProjects = await batchFetchProjects(userAssignedProjectIds);
       
       setManageRoleDialog({
         open: true,
@@ -703,7 +706,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       return;
     }
 
-    // Delete user means disable the user account
     try {
       const response = await folioApi.disableUser(member.id);
       
@@ -713,7 +715,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       
       toast.success(`Successfully deleted ${member.name} from the platform.`);
       
-      // Update the member status in the UI
       setMembers(prevMembers => 
         prevMembers.map(m => 
           m.id === member.id 
@@ -797,21 +798,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   };
 
 
-  const allMembers = [...enrichedPendingMembers, ...members];
-
-  const isCurrentUser = (member: ProjectMember): boolean => {
-    if (!currentUser) return false;
-    return member.id === currentUser.id || 
-           (member.email && typeof member.email === 'string' && 
-            currentUser.email && typeof currentUser.email === 'string' && 
-            member.email.toLowerCase() === currentUser.email.toLowerCase()) || false;
-  };
-
-  const canDisableUser = (): boolean => {
-    if (!permissions.ready || !organizationId) return false;
-
-    return permissions.canManageOrgMembers(organizationId);
-  };
 
   if (error) {
     return (
@@ -867,113 +853,147 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-                {allMembers.map((member) => (
-                  <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <td className="px-6 py-4">
-                      <div>
-                        <div className="text-base font-medium text-gray-900 dark:text-gray-100">{String(member.name || 'Unknown User')}</div>
-                        <div className="text-sm text-gray-500 dark:text-gray-400">{String(member.email || '')}</div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center space-x-2">
-                        <div 
-                          className="relative"
-                          onMouseEnter={() => setHoveredRole(`${member.id}-${member.role?.toLowerCase() || ''}`)}
-                          onMouseLeave={() => setHoveredRole(null)}
-                        >
-                          {getRoleIcon(member.role, member.status)}
-                          {hoveredRole === `${member.id}-${member.role?.toLowerCase() || ''}` && (
-                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
-                              {member.status === 'Inactive' ? getStatusDescription(member.status) : getRoleDescription(member.role)}
-                              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
-                            </div>
-                          )}
+                {loading ? (
+                  Array.from({ length: 4 }).map((_, index) => (
+                    <tr key={`loading-${index}`} className="animate-pulse">
+                      <td className="px-6 py-4">
+                        <div className="space-y-2">
+                          <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-32"></div>
+                          <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-48"></div>
                         </div>
-                        <div>
-                          <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.role}</div>
-                          {member.role === 'Disabled' ? (
-                            <div className="text-sm text-gray-500 dark:text-gray-400">No platform access</div>
-                          ) : member.status !== 'Invited' && (
-                            <div className="text-sm text-gray-500 dark:text-gray-400">
-                              {member.showAllProjects 
-                                ? 'All projects'
-                                : `${member.projectCount || 1} project${(member.projectCount || 1) !== 1 ? 's' : ''}`}
-                            </div>
-                          )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center space-x-2">
+                          <div className="w-4 h-4 bg-gray-300 dark:bg-gray-600 rounded"></div>
+                          <div className="space-y-2">
+                            <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-24"></div>
+                            <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-20"></div>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={getStatusBadge(member.status || 'Active')}>
-                        {member.status || 'Active'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48 z-50">
-                          {member.status !== 'Invited' && (
-                            <>
-                              <DropdownMenuItem 
-                                onClick={isCurrentUser(member) ? undefined : () => handleManageRole(member)} 
-                                className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
-                                disabled={loadingRoles || member.role === 'Owner' || isCurrentUser(member)}
-                              >
-                                {loadingRoles ? 'Loading...' : 'Manage role'}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem 
-                                onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
-                                className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
-                                disabled={member.role === 'Owner' || isCurrentUser(member)}
-                              >
-                                Remove from project
-                              </DropdownMenuItem>
-                              <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
-                              {member.role === 'Disabled' ? (
-                                <DropdownMenuItem 
-                                  onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleEnableUser(member)} 
-                                  className={isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-green-600'}
-                                  disabled={isCurrentUser(member) || !canDisableUser()}
-                                >
-                                  Enable user
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem 
-                                  onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleDisableUser(member)} 
-                                  className={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                  disabled={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser()}
-                                >
-                                  Disable user
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem 
-                                onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)} 
-                                className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                disabled={member.role === 'Owner' || isCurrentUser(member)}
-                              >
-                                Delete user
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                          {member.status === 'Invited' && (
-                            <DropdownMenuItem 
-                              onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)}
-                              className={isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                              disabled={isCurrentUser(member)}
-                            >
-                              Revoke invitation
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-6 bg-gray-300 dark:bg-gray-600 rounded-full w-16"></div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="h-8 w-8 bg-gray-300 dark:bg-gray-600 rounded ml-auto"></div>
+                      </td>
+                    </tr>
+                  ))
+                ) : allMembers.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                      No members found
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  allMembers.map((member) => (
+                    <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
+                      <td className="px-6 py-4">
+                        <div>
+                          <div className="text-base font-medium text-gray-900 dark:text-gray-100">{String(member.name || 'Unknown User')}</div>
+                          <div className="text-sm text-gray-500 dark:text-gray-400">{String(member.email || '')}</div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center space-x-2">
+                          <div 
+                            className="relative"
+                            onMouseEnter={() => setHoveredRole(`${member.id}-${member.role?.toLowerCase() || ''}`)}
+                            onMouseLeave={() => setHoveredRole(null)}
+                          >
+                            {getRoleIcon(member.role, member.status)}
+                            {hoveredRole === `${member.id}-${member.role?.toLowerCase() || ''}` && (
+                              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
+                                {member.status === 'Inactive' ? getStatusDescription(member.status) : getRoleDescription(member.role)}
+                                <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.role}</div>
+                            {member.role === 'Disabled' ? (
+                              <div className="text-sm text-gray-500 dark:text-gray-400">No platform access</div>
+                            ) : member.status !== 'Invited' && (
+                              <div className="text-sm text-gray-500 dark:text-gray-400">
+                                {member.showAllProjects 
+                                  ? 'All projects'
+                                  : `${member.projectCount || 1} project${(member.projectCount || 1) !== 1 ? 's' : ''}`}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={getStatusBadge(member.status || 'Active')}>
+                          {member.status || 'Active'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48 z-50">
+                            {member.status !== 'Invited' && (
+                              <>
+                                <DropdownMenuItem 
+                                  onClick={isCurrentUser(member) ? undefined : () => handleManageRole(member)} 
+                                  className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                  disabled={loadingRoles || member.role === 'Owner' || isCurrentUser(member)}
+                                >
+                                  {loadingRoles ? 'Loading...' : 'Manage role'}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem 
+                                  onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
+                                  className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                  disabled={member.role === 'Owner' || isCurrentUser(member)}
+                                >
+                                  Remove from project
+                                </DropdownMenuItem>
+                                <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
+                                {member.role === 'Disabled' ? (
+                                  <DropdownMenuItem 
+                                    onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleEnableUser(member)} 
+                                    className={isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-green-600'}
+                                    disabled={isCurrentUser(member) || !canDisableUser()}
+                                  >
+                                    Enable user
+                                  </DropdownMenuItem>
+                                ) : (
+                                  <DropdownMenuItem 
+                                    onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleDisableUser(member)} 
+                                    className={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                    disabled={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser()}
+                                  >
+                                    Disable user
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem 
+                                  onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)} 
+                                  className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                  disabled={member.role === 'Owner' || isCurrentUser(member)}
+                                >
+                                  Delete user
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                            {member.status === 'Invited' && (
+                              <DropdownMenuItem 
+                                onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)}
+                                className={isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
+                                disabled={isCurrentUser(member)}
+                              >
+                                Revoke invitation
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

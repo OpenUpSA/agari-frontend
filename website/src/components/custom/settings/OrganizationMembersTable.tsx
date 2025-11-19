@@ -19,7 +19,6 @@ export interface OrganizationMembersTableProps {
 
 const isOwnerRole = (role: string) => {
   const isOwner = role === 'Owner' || role === 'agari-org-owner';
-  console.log('=== IS OWNER ROLE CHECK: role="' + role + '", isOwner=' + isOwner);
   return isOwner;
 };
 
@@ -86,10 +85,8 @@ export function OrganizationMembersTable({
   };
 
   const handleManageRole = (member: OrgMember) => {
-    console.log('=== HANDLE MANAGE ROLE: Member role:', member.role);
     setOpenDropdown(null);
     if (isOwnerRole(member.role)) {
-      console.log('=== BLOCKING action for owner role:', member.role);
       return;
     }
     onManageMember?.(member);
@@ -217,7 +214,6 @@ export function OrganizationMembersTable({
                           <div className="py-1">
                             <button
                               onClick={() => {
-                                console.log('=== BUTTON CLICKED: Member:', member.name, 'Role:', member.role);
                                 handleManageRole(member);
                               }}
                               disabled={isOwnerRole(member.role)}

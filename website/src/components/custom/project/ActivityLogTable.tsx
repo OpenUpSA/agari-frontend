@@ -188,7 +188,10 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    // Safety check before removing child
+    if (document.body.contains(link)) {
+      document.body.removeChild(link);
+    }
   };
 
   if (loading) {

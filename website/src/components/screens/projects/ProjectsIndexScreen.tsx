@@ -347,7 +347,7 @@ export function ProjectsIndexScreen() {
   useEffect(() => {
     const minLoadingTimer = setTimeout(() => {
       setMinLoadingComplete(true);
-    }, 800);
+    }, 1500);
 
     return () => clearTimeout(minLoadingTimer);
   }, []);
@@ -831,12 +831,52 @@ export function ProjectsIndexScreen() {
 
   if (shouldShowLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
-        <div className="text-center">
-          <Spinner size="lg" color="primary" />
-          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
-            Loading projects...
-          </p>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="bg-white dark:bg-slate-900 border-gray-200 dark:border-gray-800">
+          <div className="max-w-[1440px] mx-auto px-6">
+            <div className="py-6 flex justify-between items-center">
+              <div>
+                <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-20"></div>
+              </div>
+              <div className="h-10 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-32"></div>
+            </div>
+            
+            {/* Tabs skeleton */}
+            <div className="pb-6">
+              <div className="flex space-x-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-1 w-fit">
+                <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-28"></div>
+                <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-20"></div>
+                <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-24"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div className="max-w-[1440px] mx-auto px-6 py-7">
+          {/* Search and filter skeleton */}
+          <div className="mb-6 flex gap-2">
+            <div className="flex-1 h-10 bg-gray-200 dark:bg-gray-700 rounded animate-pulse"></div>
+            <div className="h-10 w-[180px] bg-gray-200 dark:bg-gray-700 rounded animate-pulse"></div>
+          </div>
+
+          {/* Project grid skeleton */}
+          <div className="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 9 }, (_, i) => (
+              <div key={i} className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-gray-800 rounded-lg p-6">
+                <div className="space-y-4">
+                  <div className="h-5 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-3/4"></div>
+                  <div className="space-y-2">
+                    <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-full"></div>
+                    <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-2/3"></div>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-1/3"></div>
+                    <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-16"></div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     )
@@ -904,7 +944,7 @@ export function ProjectsIndexScreen() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 relative">
       <div className="bg-white dark:bg-slate-900 border-gray-200 dark:border-gray-800">
         <div className="max-w-[1440px] mx-auto px-6">
           <div className="py-6 flex justify-between items-center">
