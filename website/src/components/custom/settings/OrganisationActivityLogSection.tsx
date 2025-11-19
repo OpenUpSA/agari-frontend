@@ -60,7 +60,9 @@ export function OrganisationActivityLogSection({
         data.forEach((entry: any, index: number) => {
           try {
             const mapped = mapBackendLogToFrontend(entry);
-            mappedEntries.push(mapped);
+            if (mapped) {
+              mappedEntries.push(mapped);
+            }
           } catch (err) {
             mappingErrors.push(`Entry ${index}: ${err instanceof Error ? err.message : 'Unknown error'}`);
           }
@@ -108,7 +110,9 @@ export function OrganisationActivityLogSection({
           data.forEach((entry: any) => {
             try {
               const mapped = mapBackendLogToFrontend(entry);
-              mappedEntries.push(mapped);
+              if (mapped) {
+                mappedEntries.push(mapped);
+              }
             } catch (err) {
             }
           });

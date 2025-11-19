@@ -21,6 +21,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 import { mapBackendLogToFrontend, type FrontendActivityLogEntry } from '@/utils/activityLogHelpers'
+import { FullScreenLoader } from '@/components/custom/Spinner'
 
 interface SubmissionDetailPageProps {
   projectId: string
@@ -111,13 +112,17 @@ const EditTitleDialog: React.FC<{
 }
 
 const ActivityLog: React.FC<{ logEntries: FrontendActivityLogEntry[]; loading: boolean }> = ({ logEntries, loading }) => {
-  const actionIcons: Record<FrontendActivityLogEntry['actionType'], React.FC<React.SVGProps<SVGSVGElement>>> = {
-    'user': Users,
-    'project': FolderPlus,
-    'submission': Rocket,
-    'file': Upload,
-    'organization': Users,
-  }
+  const getInitials = (name: string): string => {
+    if (!name || name === 'Unknown User') {
+      return '?';
+    }
+    
+    const parts = name.trim().split(' ');
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return name.substring(0, 2).toUpperCase();
+  };
 
   if (loading) {
     return (
@@ -138,13 +143,13 @@ const ActivityLog: React.FC<{ logEntries: FrontendActivityLogEntry[]; loading: b
   return (
     <div className="space-y-4">
       {logEntries.map((entry) => {
-        const Icon = actionIcons[entry.actionType]
+        const initials = getInitials(entry.userName);
         
         return (
           <div key={entry.id} className="flex space-x-3">
             <div className="flex-shrink-0">
               <div className="w-10 h-10 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center">
-                <Icon className="h-5 w-5 text-gray-600 dark:text-gray-300" />
+                <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{initials}</span>
               </div>
             </div>
             <div className="flex-1 space-y-1">
@@ -195,6 +200,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
   const [validGridCount, setValidGridCount] = React.useState(0)
   const [invalidGridCount, setInvalidGridCount] = React.useState(0)
+  const [orgMembers, setOrgMembers] = React.useState<Map<string, any>>(new Map())
 
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
@@ -207,67 +213,117 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
 
-React.useEffect(() => {
-  const fetchActivityLog = async () => {
-    if (!projectId || !submissionId) return
-    
-    try {
-      setActivityLogLoading(true)
+  React.useEffect(() => {
+    const fetchOrgMembers = async () => {
+      if (!projectId || !project) return
       
-      // Try to fetch submission-specific activity log first
-      let response = await folioApi.getActivityLog(submissionId)
-      
-      // If submission-specific log fails, fall back to project log with filtering
-      if (!response.ok) {
-        console.log('Submission-specific activity log not available, falling back to project log with filtering')
-        response = await folioApi.getActivityLog(projectId)
+      try {
+        const orgId = project.organization?.id || project.organization
+        if (!orgId) return
+        
+        const membersResponse = await folioApi.listOrganisationMembers(orgId)
+        if (!membersResponse.ok) return
+        
+        const membersData = await membersResponse.json()
+        
+        const membersMap = new Map()
+        if (Array.isArray(membersData)) {
+          membersData.forEach((member: any) => {
+            if (member.user_id) {
+              const name = member.attributes?.name?.[0] || ''
+              const surname = member.attributes?.surname?.[0] || ''
+              const email = member.email || ''
+              const fullName = `${name} ${surname}`.trim() || email.split('@')[0]
+              
+              membersMap.set(member.user_id, {
+                name: fullName,
+                email: email
+              })
+            }
+          })
+        }
+        
+        setOrgMembers(membersMap)
+      } catch (error) {
+        console.error('Error fetching organization members:', error)
       }
-      
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error('Activity log error response:', errorText)
-        throw new Error(`Failed to fetch activity log: ${response.status}`)
-      }
-      
-      const data = await response.json()
-      
-      if (!Array.isArray(data)) {
-        console.error('Activity log response is not an array:', data)
-        setActivityLog([])
-        return
-      }
-      
-      // Filter entries to only include specific submission-related log types
-      const allowedLogTypes = [
-        'submission_created',
-        'file_uploaded',
-        'submission_validated',
-        'submission_published',
-        'submission_unpublished',
-        'data_download'
-      ]
-      
-      const filteredData = data.filter((entry: any) => 
-        allowedLogTypes.includes(entry.log_type)
-      )
-      
-      const submissionRelatedEntries = filteredData.map(mapBackendLogToFrontend)
-      
-      submissionRelatedEntries.sort((a: FrontendActivityLogEntry, b: FrontendActivityLogEntry) => 
-        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-      )
-      
-      setActivityLog(submissionRelatedEntries)
-    } catch (error) {
-      console.error('Error fetching activity log:', error)
-      setActivityLog([])
-    } finally {
-      setActivityLogLoading(false)
     }
-  }
+    
+    if (projectId && project) {
+      fetchOrgMembers()
+    }
+  }, [projectId, project])
 
-  fetchActivityLog()
-}, [projectId, submissionId, submission?.uploadDate, submission?.title, submission?.studyId])
+  React.useEffect(() => {
+    const fetchActivityLog = async () => {
+      if (!projectId || !submissionId) return
+      
+      try {
+        setActivityLogLoading(true)
+
+        let response = await folioApi.getActivityLog(submissionId)
+        if (!response.ok) {
+          console.log('Submission-specific activity log not available, falling back to project log with filtering')
+          response = await folioApi.getActivityLog(projectId)
+        }
+        
+        if (!response.ok) {
+          const errorText = await response.text()
+          console.error('Activity log error response:', errorText)
+          throw new Error(`Failed to fetch activity log: ${response.status}`)
+        }
+        
+        const data = await response.json()
+        
+        if (!Array.isArray(data)) {
+          console.error('Activity log response is not an array:', data)
+          setActivityLog([])
+          return
+        }
+        
+        const allowedLogTypes = [
+          'submission_created',
+          'file_uploaded',
+          'submission_published',
+          'submission_unpublished',
+          'data_download'
+        ]
+        
+        const filteredData = data.filter((entry: any) => 
+          allowedLogTypes.includes(entry.log_type)
+        )
+        
+        const submissionRelatedEntries = filteredData.map((entry: any) => {
+          const mapped = mapBackendLogToFrontend(entry)
+          
+          if (!mapped) return null
+
+          if (entry.user_id && mapped.userName === 'Unknown User' && orgMembers.size > 0) {
+            if (orgMembers.has(entry.user_id)) {
+              const userInfo = orgMembers.get(entry.user_id)
+              mapped.userName = userInfo.name
+              mapped.userEmail = userInfo.email
+            }
+          }
+          
+          return mapped
+        }).filter((entry): entry is FrontendActivityLogEntry => entry !== null)
+        
+        submissionRelatedEntries.sort((a: FrontendActivityLogEntry, b: FrontendActivityLogEntry) => 
+          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+        )
+        
+        setActivityLog(submissionRelatedEntries)
+      } catch (error) {
+        console.error('Error fetching activity log:', error)
+        setActivityLog([])
+      } finally {
+        setActivityLogLoading(false)
+      }
+    }
+
+    fetchActivityLog()
+  }, [projectId, submissionId, submission?.uploadDate, submission?.title, submission?.studyId, orgMembers])
 
   const caseRows = React.useMemo(() => {
     if (!analyses || analyses.length === 0) {
@@ -590,7 +646,7 @@ React.useEffect(() => {
   }, [projectId, submissionId, searchParams, pathogensQuery.data])
 
   if (loading) {
-    return null
+    return <FullScreenLoader message="Loading submission details..." />
   }
 
   if (!submission || !project) {

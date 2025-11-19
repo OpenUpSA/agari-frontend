@@ -115,19 +115,26 @@ export function ProjectSubmissionsPanel({
     if (!rows.length) return rows
 
     const filteredRows = rows.filter(row => {
-      if (row.status === 'failed') return false
       
-      const date = new Date(row.createdAt)
-      if (isNaN(date.getTime())) return false
+      const dateValue = row.createdAt || (row as any).created_at;
+      const date = new Date(dateValue);
+      if (isNaN(date.getTime())) {
+        return false;
+      }
       
-      if (!row.name || row.name.trim() === '') return false
+      const nameValue = row.name || (row as any).submission_name;
+      if (!nameValue || nameValue.trim() === '') {
+        return false;
+      }
       
       return true
     })
 
     const sorted = [...filteredRows].sort((a, b) => {
-      const dateA = new Date(a.createdAt).getTime()
-      const dateB = new Date(b.createdAt).getTime()
+      const dateValueA = a.createdAt || (a as any).created_at;
+      const dateValueB = b.createdAt || (b as any).created_at;
+      const dateA = new Date(dateValueA).getTime()
+      const dateB = new Date(dateValueB).getTime()
 
       if (sortBy === 'Last Modified') {
         return dateB - dateA
@@ -217,9 +224,9 @@ export function ProjectSubmissionsPanel({
 
         {sortedRows.length > 0 ? (
           <div className="p-6 space-y-4">
-            {sortedRows.map((submission) => (
+            {sortedRows.map((submission, index) => (
               <div 
-                key={submission.id} 
+                key={submission.id || `submission-${index}`} 
                 className="border border-gray-200 dark:border-gray-800 rounded-lg p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
                 onClick={() => {
                   onViewSubmission?.(submission.id)
@@ -228,15 +235,19 @@ export function ProjectSubmissionsPanel({
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <h4 className="font-semibold text-gray-900 dark:text-gray-50 truncate mb-1">
-                      {submission.name}
+                      {submission.name || (submission as any).submission_name || 'Untitled Submission'}
                     </h4>
                     <div className="text-sm text-gray-500 dark:text-gray-400">
                       Last modified by {submission.modifiedBy || 'Unknown'} on{' '}
-                      {new Date(submission.createdAt).toLocaleDateString('en-US', {
-                        month: 'numeric',
-                        day: 'numeric', 
-                        year: 'numeric'
-                      })}
+                      {(() => {
+                        const dateValue = submission.createdAt || (submission as any).created_at;
+                        const date = new Date(dateValue);
+                        return isNaN(date.getTime()) ? 'Invalid Date' : date.toLocaleDateString('en-US', {
+                          month: 'numeric',
+                          day: 'numeric', 
+                          year: 'numeric'
+                        });
+                      })()}
                     </div>
                   </div>
                   
@@ -246,12 +257,12 @@ export function ProjectSubmissionsPanel({
                         onMouseEnter={() => setHoveredSubmission(`${submission.id}-status`)}
                         onMouseLeave={() => setHoveredSubmission(null)}
                       >
-                        <Badge status={submission.status} />
+                        <Badge status={submission.status || 'draft'} />
                         {hoveredSubmission === `${submission.id}-status` && (
                           <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 text-xs text-white bg-gray-900 rounded-md whitespace-nowrap z-10">
-                            {submission.status === 'published' 
-                              ? `${submission.fileCount || 0} published` 
-                              : `${submission.fileCount || 0} eligible for publishing`
+                            {(submission.status || 'draft') === 'published' 
+                              ? `${submission.fileCount || (submission as any).file_count || 0} published` 
+                              : `${submission.fileCount || (submission as any).file_count || 0} eligible for publishing`
                             }
                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-3 border-r-3 border-t-3 border-transparent border-t-gray-900"></div>
                           </div>
@@ -261,7 +272,7 @@ export function ProjectSubmissionsPanel({
                     
                     <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
                       <FileText className="h-4 w-4" />
-                      <span>{submission.fileCount || 0} / {submission.totalFiles || 0}</span>
+                      <span>{submission.fileCount || (submission as any).file_count || 0} / {submission.totalFiles || (submission as any).file_count || 0}</span>
                     </div>
                   </div>
                 </div>

@@ -88,28 +88,105 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     invitedAt: number;
   }>>([]);
 
+  const [enrichedPendingMembers, setEnrichedPendingMembers] = useState<ProjectMember[]>([]);
+
   React.useEffect(() => {
-    if (projectId) {
+    const loadAndEnrichInvites = async () => {
+      if (!projectId) return;
+      
       try {
         const invites = inviteService.getPendingProjectInvites(projectId);
+        
         const formattedInvites = invites.map(invite => ({
-          email: invite.email,
-          role: invite.role,
+          email: String(invite.email || ''),
+          role: String(invite.role || 'Viewer'),
           invitedAt: new Date(invite.invited_at).getTime()
         }));
+        
         setPendingInvites(formattedInvites);
+        
+        if (organizationId) {
+          try {
+            const orgResponse = await folioApi.listOrganisationMembers(organizationId);
+            
+            if (orgResponse.ok) {
+              const orgData = await orgResponse.json();
+              const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
+              
+              const enrichedMembers = formattedInvites.map((invite, index) => {
+                const emailStr = String(invite.email || '');
+                const roleStr = String(invite.role || 'Viewer');
+                
+                const existingUser = orgMembers.find((m: any) => 
+                  m.email?.toLowerCase() === emailStr.toLowerCase()
+                );
+                
+                let displayName = emailStr.split('@')[0].charAt(0).toUpperCase() + emailStr.split('@')[0].slice(1);
+                
+                if (existingUser) {
+                  const firstName = existingUser.attributes?.name?.[0] || '';
+                  const lastName = existingUser.attributes?.surname?.[0] || '';
+                  const fullName = `${firstName} ${lastName}`.trim();
+                  
+                  if (fullName) {
+                    displayName = fullName;
+                  } else if (existingUser.username && existingUser.username !== existingUser.email) {
+                    displayName = existingUser.username;
+                  }
+                }
+                
+                return {
+                  id: `pending-${emailStr}-${invite.invitedAt}-${index}`,
+                  name: displayName,
+                  email: emailStr,
+                  role: roleStr as ProjectMember['role'],
+                  status: 'Invited' as const,
+                  projectCount: 0,
+                  showAllProjects: false,
+                };
+              });
+              
+              setEnrichedPendingMembers(enrichedMembers);
+              return;
+            }
+          } catch (error) {
+            console.error('Failed to enrich pending invites with user data:', error);
+          }
+        }
+        
+        const basicMembers = formattedInvites.map((invite, index) => {
+          const emailStr = String(invite.email || '');
+          const roleStr = String(invite.role || 'Viewer');
+          
+          return {
+            id: `pending-${emailStr}-${invite.invitedAt}-${index}`,
+            name: emailStr ? 
+              emailStr.split('@')[0].charAt(0).toUpperCase() + emailStr.split('@')[0].slice(1) : 
+              'Unknown User',
+            email: emailStr,
+            role: roleStr as ProjectMember['role'],
+            status: 'Invited' as const,
+            projectCount: 0,
+            showAllProjects: false,
+          };
+        });
+        
+        setEnrichedPendingMembers(basicMembers);
+        
       } catch (error) {
-        console.error('Failed to load pending invites:', error);
+        console.error('Failed to load pending invites:', error instanceof Error ? error.message : 'Unknown error');
       }
-    }
-  }, [projectId, refreshTrigger]);
+    };
+    
+    loadAndEnrichInvites();
+  }, [projectId, organizationId, refreshTrigger]);
 
   React.useEffect(() => {
     if (members.length > 0 && pendingInvites.length > 0) {
-      const memberEmails = new Set(members.map(m => m.email.toLowerCase()));
+      const memberEmails = new Set(members.map(m => m.email?.toLowerCase()).filter(Boolean));
       
       setPendingInvites(prev => 
-        prev.filter(invite => !memberEmails.has(invite.email.toLowerCase()))
+        prev.filter(invite => invite.email && !memberEmails.has(invite.email.toLowerCase()))
       );
     }
   }, [members]);
@@ -517,16 +594,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   }, [manageRoleDialog.member, projectId]);
 
-  const handleMembersInvited = (invitedEmails: string[], selectedRole: string) => {
-
-    const newPendingInvites = invitedEmails.map(email => ({
-      email,
-      role: selectedRole,
-      invitedAt: Date.now()
-    }));
-    
-    setPendingInvites(prev => [...prev, ...newPendingInvites]);
-  };
 
   const handleRemoveFromProject = async (member: ProjectMember) => {
     if (!projectId) return;
@@ -729,21 +796,15 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   };
 
-  const pendingMembersFromState: ProjectMember[] = pendingInvites.map((invite, index) => ({
-    id: `pending-${invite.email}-${invite.invitedAt}-${index}`,
-    name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
-    email: invite.email,
-    role: invite.role as any,
-    status: 'Invited',
-    projectCount: 0,
-    showAllProjects: false,
-  }));
-  
-  const allMembers = [...pendingMembersFromState, ...members];
+
+  const allMembers = [...enrichedPendingMembers, ...members];
 
   const isCurrentUser = (member: ProjectMember): boolean => {
     if (!currentUser) return false;
-    return member.id === currentUser.id || member.email.toLowerCase() === currentUser.email.toLowerCase();
+    return member.id === currentUser.id || 
+           (member.email && typeof member.email === 'string' && 
+            currentUser.email && typeof currentUser.email === 'string' && 
+            member.email.toLowerCase() === currentUser.email.toLowerCase()) || false;
   };
 
   const canDisableUser = (): boolean => {
@@ -810,19 +871,19 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                   <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
                     <td className="px-6 py-4">
                       <div>
-                        <div className="text-base font-medium text-gray-900 dark:text-gray-100">{member.name}</div>
-                        <div className="text-sm text-gray-500 dark:text-gray-400">{member.email}</div>
+                        <div className="text-base font-medium text-gray-900 dark:text-gray-100">{String(member.name || 'Unknown User')}</div>
+                        <div className="text-sm text-gray-500 dark:text-gray-400">{String(member.email || '')}</div>
                       </div>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center space-x-2">
                         <div 
                           className="relative"
-                          onMouseEnter={() => setHoveredRole(`${member.id}-${member.role.toLowerCase()}`)}
+                          onMouseEnter={() => setHoveredRole(`${member.id}-${member.role?.toLowerCase() || ''}`)}
                           onMouseLeave={() => setHoveredRole(null)}
                         >
                           {getRoleIcon(member.role, member.status)}
-                          {hoveredRole === `${member.id}-${member.role.toLowerCase()}` && (
+                          {hoveredRole === `${member.id}-${member.role?.toLowerCase() || ''}` && (
                             <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
                               {member.status === 'Inactive' ? getStatusDescription(member.status) : getRoleDescription(member.role)}
                               <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>

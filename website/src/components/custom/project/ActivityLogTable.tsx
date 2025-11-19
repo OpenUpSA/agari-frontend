@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Download, Search, Users, FolderPlus, Rocket, Upload, AlertCircle } from 'lucide-react';
 import { folioApi } from '@/utils/apiClient';
-import { mapBackendLogToFrontend, type FrontendActivityLogEntry, type BackendLogEntry } from '@/utils/activityLogHelpers';
+import { mapBackendLogToFrontend, deduplicateActivityLogEntries, type FrontendActivityLogEntry, type BackendLogEntry } from '@/utils/activityLogHelpers';
 import { toast } from 'sonner';
 
 const toTitleCase = (text: string): string => {
@@ -60,7 +60,9 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
         data.forEach((entry: BackendLogEntry, index: number) => {
           try {
             const mapped = mapBackendLogToFrontend(entry);
-            mappedEntries.push(mapped);
+            if (mapped) {
+              mappedEntries.push(mapped);
+            }
           } catch (err) {
             mappingErrors.push(`Entry ${index}: ${err instanceof Error ? err.message : 'Unknown error'}`);
           }
@@ -72,11 +74,13 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
           });
         }
         
-        mappedEntries.sort((a, b) => 
+        const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
+        
+        deduplicatedEntries.sort((a, b) => 
           new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
         );
         
-        setLogEntries(mappedEntries);
+        setLogEntries(deduplicatedEntries);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         setError(errorMessage);
@@ -108,16 +112,20 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
           data.forEach((entry: any) => {
             try {
               const mapped = mapBackendLogToFrontend(entry);
-              mappedEntries.push(mapped);
+              if (mapped) {
+                mappedEntries.push(mapped);
+              }
             } catch (err) {
             }
           });
           
-          mappedEntries.sort((a, b) => 
+          const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
+          
+          deduplicatedEntries.sort((a, b) => 
             new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
           );
           
-          setLogEntries(mappedEntries);
+          setLogEntries(deduplicatedEntries);
         } catch (error) {
         }
       };
