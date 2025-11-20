@@ -6,6 +6,8 @@ import type { PathogenCaseRow, PathogenType } from '@/components/custom/grid/pat
 import type { ColumnDef } from '@/components/custom/grid/useDataGrid'
 import type { DataGridSorting, GridPaginationState } from '@/components/custom/grid/DataGrid'
 
+const SORTING_ENABLED = false
+
 interface UsePathogenCasesDataScope {
   projectId?: string
   pathogenId?: string
@@ -50,7 +52,9 @@ export function usePathogenCasesData({
     pageIndex: 0,
     pageSize: initialPageSize,
   })
-  const [sorting, setSorting] = React.useState<DataGridSorting | null>(initialSort ?? null)
+  const [sorting, setSorting] = React.useState<DataGridSorting | null>(
+    SORTING_ENABLED ? initialSort ?? null : null
+  )
 
   const filterSignature = registry.signature
   const queryPayload = React.useMemo(() => registry.getQueryPayload(), [registry, filterSignature])
@@ -60,7 +64,7 @@ export function usePathogenCasesData({
   }, [filterSignature, scope.projectId, scope.pathogenId, scope.submissionId])
 
   const sortClause = React.useMemo(() => {
-    if (!sorting) return undefined
+    if (!SORTING_ENABLED || !sorting) return undefined
     const field =
       columns.find((col) => col.id === sorting.columnId)?.sortField ?? sorting.columnId
     if (!field) return undefined

@@ -8,6 +8,7 @@ export interface ProjectSampleDocument extends Record<string, unknown> {
   isolate_id?: string
   sample_id?: string
   specimen_collector_sample_id?: string
+  isolate_data?: Record<string, unknown>
   study_id?: string
   studyId?: string
   project_id?: string
@@ -121,10 +122,18 @@ const normalizeElasticTotal = (total?: ElasticTotal): number => {
   return 0
 }
 
-const resolveKeywordField = (field: string, keyword?: boolean): string => {
-  if (keyword === false) return field
-  if (field.includes('.')) return field
-  return `${field}.keyword`
+const ensureIsolateFieldPath = (field: string): string => {
+  if (field.startsWith('isolate_data.')) {
+    return field
+  }
+  return `isolate_data.${field}`
+}
+
+export const resolveKeywordField = (field: string, keyword?: boolean): string => {
+  const baseField = ensureIsolateFieldPath(field)
+  if (keyword === false) return baseField
+  if (field.includes('.')) return baseField
+  return `${baseField}.keyword`
 }
 
 const buildFilterClause = (filter: ProjectSearchFilter): Record<string, unknown> | null => {
@@ -242,10 +251,14 @@ const coerceString = (value: unknown): string => {
 
 const resolveSampleId = (hit: FolioSearchHit<ProjectSampleDocument>): string => {
   const source = hit._source || {}
+  const isolateData = (source.isolate_data ?? {}) as Record<string, unknown>
   const candidate = (source.id ||
     source.sample_id ||
+    isolateData.sample_id ||
     source.isolate_id ||
-    source.specimen_collector_sample_id) as string | undefined
+    isolateData.isolate_id ||
+    source.specimen_collector_sample_id ||
+    isolateData.specimen_collector_sample_id) as string | undefined
   if (candidate && candidate !== '') {
     return String(candidate)
   }
@@ -260,26 +273,31 @@ const transformSearchHitToCaseRow = (
   fallbackPathogenType?: string
 ): PathogenCaseRow => {
   const source = hit._source || {}
+  const isolateData = (source.isolate_data ?? {}) as Record<string, unknown>
+  const getIsolateValue = (field: string): unknown =>
+    isolateData[field] ?? (source as Record<string, unknown>)[field]
   const caseId = resolveSampleId(hit)
 
   const record: PathogenCaseRow = {
     ...source,
     id: caseId,
     pathogenType: (source.pathogenType as string) || fallbackPathogenType || 'sarscov2',
-    specimen_collector_sample_id: coerceString(source.specimen_collector_sample_id),
-    biosample_accession: coerceString(source.biosample_accession),
-    sample_collected_by: coerceString(source.sample_collected_by),
-    sample_collection_date: coerceString(source.sample_collection_date),
-    purpose_of_sampling: coerceString(source.purpose_of_sampling),
-    geo_loc_name_country: coerceString(source.geo_loc_name_country),
-    geo_loc_name_state_province_territory: coerceString(source.geo_loc_name_state_province_territory),
-    isolate_id: coerceString(source.isolate_id) || caseId,
-    fasta_header_name: coerceString(source.fasta_header_name),
-    fasta_file_name: coerceString(source.fasta_file_name),
-    purpose_of_sequencing: coerceString(source.purpose_of_sequencing),
-    sequencing_date: coerceString(source.sequencing_date),
-    sequencing_instrument: coerceString(source.sequencing_instrument),
-    reference_genome_accession: coerceString(source.reference_genome_accession),
+    specimen_collector_sample_id: coerceString(getIsolateValue('specimen_collector_sample_id')),
+    biosample_accession: coerceString(getIsolateValue('biosample_accession')),
+    sample_collected_by: coerceString(getIsolateValue('sample_collected_by')),
+    sample_collection_date: coerceString(getIsolateValue('sample_collection_date')),
+    purpose_of_sampling: coerceString(getIsolateValue('purpose_of_sampling')),
+    geo_loc_name_country: coerceString(getIsolateValue('geo_loc_name_country')),
+    geo_loc_name_state_province_territory: coerceString(
+      getIsolateValue('geo_loc_name_state_province_territory')
+    ),
+    isolate_id: coerceString(getIsolateValue('isolate_id')) || caseId,
+    fasta_header_name: coerceString(getIsolateValue('fasta_header_name')),
+    fasta_file_name: coerceString(getIsolateValue('fasta_file_name')),
+    purpose_of_sequencing: coerceString(getIsolateValue('purpose_of_sequencing')),
+    sequencing_date: coerceString(getIsolateValue('sequencing_date')),
+    sequencing_instrument: coerceString(getIsolateValue('sequencing_instrument')),
+    reference_genome_accession: coerceString(getIsolateValue('reference_genome_accession')),
   }
 
   const projectIdentifier = coerceString(source.project_id || source.projectId)
@@ -406,8 +424,9 @@ export const aggregateCaseFieldValuesBatch = async (options: CaseFieldAggregatio
     payload.aggs = {}
     options.fields.forEach((fieldConfig) => {
       const key = fieldConfig.aggregationName || fieldConfig.id
+      const aggKey = `isolate_data.${key}`
       const aggField = resolveKeywordField(fieldConfig.field, fieldConfig.keyword)
-      payload.aggs![key] = {
+      payload.aggs![aggKey] = {
         terms: {
           field: aggField,
           size: fieldConfig.size ?? 1000,
@@ -419,7 +438,8 @@ export const aggregateCaseFieldValuesBatch = async (options: CaseFieldAggregatio
     const results: CaseFieldAggregationsResult = {}
     options.fields.forEach((fieldConfig) => {
       const key = fieldConfig.aggregationName || fieldConfig.id
-      const buckets = (response.aggregations?.[key] as { buckets?: Array<{ key: string }> })?.buckets
+      const aggKey = `isolate_data.${key}`
+      const buckets = (response.aggregations?.[aggKey] as { buckets?: Array<{ key: string }> })?.buckets
       if (!Array.isArray(buckets)) {
         results[fieldConfig.id] = []
         return
