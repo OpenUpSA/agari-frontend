@@ -19,7 +19,7 @@ export interface InviteMembersDialogProps {
   onOpenChange: (v: boolean) => void
   projectId: string
   defaultRole?: InviteRole
-  onSuccess?: (invited: string[], selectedRole: InviteRole) => void
+  onSuccess?: (invited: Array<{email: string; role: string}>) => void
 }
 
 const roleInfo: Record<InviteRole, { icon: React.FC<React.SVGProps<SVGSVGElement>>, description: string }> = {
@@ -109,7 +109,7 @@ export function ProjectInviteMembersDialog({
   })
 
   const mutation = useMutation({
-    mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[]; capturedRole: InviteRole }) => {
+    mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[] }) => {
       const results = []
       const errors = []
       
@@ -147,7 +147,7 @@ export function ProjectInviteMembersDialog({
             throw new Error(`Failed to add user to project: ${addUserResponse.statusText}`)
           }
           
-          results.push(invitation.email)
+          results.push({ email: invitation.email, role: invitation.role })
           
         } catch (error) {
           console.error(`Failed to invite ${invitation.email}:`, error)
@@ -163,8 +163,7 @@ export function ProjectInviteMembersDialog({
       return { 
         success: true, 
         invited: results,
-        errors: errors.length > 0 ? errors : undefined,
-        role: payload.capturedRole
+        errors: errors.length > 0 ? errors : undefined
       }
     },
     onSuccess: (data) => {
@@ -192,7 +191,7 @@ export function ProjectInviteMembersDialog({
             )
           }
           
-          onSuccess?.(data.invited, data.role)
+          onSuccess?.(data.invited)
         }, 300)
       }
     },
@@ -263,8 +262,7 @@ export function ProjectInviteMembersDialog({
       return
     }
     
-    const capturedRole = role
-    mutation.mutate({ invitations, capturedRole })
+    mutation.mutate({ invitations })
   }
 
   const handleMemberToggle = (memberId: string, checked: boolean) => {

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Crown, Shield, Eye, Pencil, Users } from 'lucide-react'
 import { toast } from 'sonner'
+import { ProfileScreenSkeleton } from './ProfileScreenSkeleton'
 
 export function ProfileScreen() {
   const { currentUser } = useUser()
@@ -239,6 +240,10 @@ export function ProfileScreen() {
   }
 
   if (!currentUser) return null
+
+  if (isLoadingBio || isLoadingRoleInfo) {
+    return <ProfileScreenSkeleton />
+  }
 
   return (
     <>

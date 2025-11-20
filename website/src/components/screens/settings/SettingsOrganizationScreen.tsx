@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import React from 'react'
-import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
+import { OrganizationSettingsSkeleton } from '@/components/custom/settings/OrganizationSettingsSkeleton'
 import { EmptyState } from '@/components/custom/EmptyState'
 import { AlertTriangle, RefreshCw, Building, Users, Activity } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -86,6 +86,9 @@ export function SettingsOrganizationScreen() {
     invitedAt: number;
   }>>([])
 
+  // Simple delay to extend skeleton visibility for smooth transition - MOVED TO TOP
+  const [showExtendedSkeleton, setShowExtendedSkeleton] = React.useState(true);
+
   const userQuery = useQuery({
     queryKey: ['user-info'],
     queryFn: async () => {
@@ -117,6 +120,7 @@ export function SettingsOrganizationScreen() {
     },
     enabled: !!orgId,
     staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   })
 
   React.useEffect(() => {
@@ -486,14 +490,116 @@ export function SettingsOrganizationScreen() {
     toast.info('Ownership transfer cancelled')
   }
 
-  if (userQuery.isLoading || orgQuery.isLoading) {
+  React.useEffect(() => {
+    if (userQuery.data && orgQuery.data && permissions.ready) {
+      const timer = setTimeout(() => {
+        setShowExtendedSkeleton(false);
+      }, 500);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [userQuery.data, orgQuery.data, permissions.ready]);
+
+  const mappedMembers: ProjectMember[] = React.useMemo(() => {
+    return (membersQuery.data || [])
+      .filter((member: any) => {
+        const role = member.role || '';
+        const email = member.email || '';
+        
+        return !role.includes('system-admin') &&
+               !email.toLowerCase().includes('system.admin');
+      })
+      .map((member: any) => {
+        let fullName = '';
+
+        if (member.name && member.surname) {
+          fullName = `${member.name} ${member.surname}`;
+        } else if (member.name) {
+          fullName = member.name;
+        } else if (member.surname) {
+          fullName = member.surname;
+        }
+        
+        if (!fullName) {
+          if (member.email) {
+            const emailName = member.email.split('@')[0];
+            fullName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
+          } else {
+            fullName = 'Unknown User';
+          }
+        }
+        
+        let displayRole = member.role;
+        let projectCount = 0;
+        
+        if (member.role === 'agari-org-partial' && member.attributes) {
+          const attributes = member.attributes;
+          const roles = [];
+          
+          if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
+            projectCount += attributes['project-admin'].length;
+            roles.push('Admin');
+          }
+          if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
+            projectCount += attributes['project-contributor'].length;
+            roles.push('Contributor');
+          }
+          if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
+            projectCount += attributes['project-viewer'].length;
+            roles.push('Viewer');
+          }
+          
+          if (roles.length > 0) {
+            if (roles.includes('Admin')) {
+              displayRole = 'Admin';
+            } else if (roles.includes('Contributor')) {
+              displayRole = 'Contributor';
+            } else {
+              displayRole = 'Viewer';
+            }
+            
+            if (roles.length > 1) {
+              displayRole = 'Mixed';
+            }
+          }
+        }
+        
+        return {
+          id: member.user_id || member.id,
+          name: fullName,
+          email: member.email,
+          role: displayRole,
+          status: 'Active',
+          projectCount: projectCount || member.projectCount || 0,
+          showAllProjects: member.showAllProjects || false
+        };
+      });
+  }, [membersQuery.data]);
+
+  const pendingMembersFromState: ProjectMember[] = React.useMemo(() => {
+    return pendingInvites.map(invite => ({
+      id: `pending-${invite.email}`,
+      name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
+      email: invite.email,
+      role: invite.role,
+      status: 'Invited',
+      projectCount: 0,
+      showAllProjects: invite.role.includes('Organisation'),
+    }));
+  }, [pendingInvites]);
+  
+  const allMappedMembers = React.useMemo(() => {
+    return [...pendingMembersFromState, ...mappedMembers];
+  }, [pendingMembersFromState, mappedMembers]);
+
+  if (userQuery.isLoading || orgQuery.isLoading || showExtendedSkeleton) {
     return (
       <div className="min-h-screen bg-neutral-50">
         <div className="max-w-[1440px] mx-auto px-6 py-6">
           <div className="mb-8">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
           </div>
-          <SettingsSkeleton loading={orgQuery.isLoading || userQuery.isLoading} delay={250} />
+          <OrganizationSettingsSkeleton loading={userQuery.isLoading || orgQuery.isLoading || showExtendedSkeleton} delay={250} />
         </div>
       </div>
     )
@@ -536,92 +642,6 @@ export function SettingsOrganizationScreen() {
   const initial = orgQuery.data ? mapApiToForm(orgQuery.data) : undefined
   const orgName = orgQuery.data?.name
 
-  const mappedMembers: ProjectMember[] = (membersQuery.data || [])
-    .filter((member: any) => {
-      const role = member.role || '';
-      const email = member.email || '';
-      
-      return !role.includes('system-admin') &&
-             !email.toLowerCase().includes('system.admin');
-    })
-    .map((member: any) => {
-      let fullName = '';
-
-      if (member.name && member.surname) {
-        fullName = `${member.name} ${member.surname}`;
-      } else if (member.name) {
-        fullName = member.name;
-      } else if (member.surname) {
-        fullName = member.surname;
-      }
-      
-      if (!fullName) {
-        if (member.email) {
-          const emailName = member.email.split('@')[0];
-          fullName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
-        } else {
-          fullName = 'Unknown User';
-        }
-      }
-      
-      let displayRole = member.role;
-      let projectCount = 0;
-      
-      if (member.role === 'agari-org-partial' && member.attributes) {
-        const attributes = member.attributes;
-        const roles = [];
-        
-        if (attributes['project-admin'] && Array.isArray(attributes['project-admin'])) {
-          projectCount += attributes['project-admin'].length;
-          roles.push('Admin');
-        }
-        if (attributes['project-contributor'] && Array.isArray(attributes['project-contributor'])) {
-          projectCount += attributes['project-contributor'].length;
-          roles.push('Contributor');
-        }
-        if (attributes['project-viewer'] && Array.isArray(attributes['project-viewer'])) {
-          projectCount += attributes['project-viewer'].length;
-          roles.push('Viewer');
-        }
-        
-        if (roles.length > 0) {
-          if (roles.includes('Admin')) {
-            displayRole = 'Admin';
-          } else if (roles.includes('Contributor')) {
-            displayRole = 'Contributor';
-          } else {
-            displayRole = 'Viewer';
-          }
-          
-          if (roles.length > 1) {
-            displayRole = 'Mixed';
-          }
-        }
-      }
-      
-      return {
-        id: member.user_id || member.id,
-        name: fullName,
-        email: member.email,
-        role: displayRole,
-        status: 'Active',
-        projectCount: projectCount || member.projectCount || 0,
-        showAllProjects: member.showAllProjects || false
-      };
-    });
-
-  const pendingMembersFromState: ProjectMember[] = pendingInvites.map(invite => ({
-    id: `pending-${invite.email}`,
-    name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
-    email: invite.email,
-    role: invite.role,
-    status: 'Invited',
-    projectCount: 0,
-    showAllProjects: invite.role.includes('Organisation'),
-  }));
-  
-  const allMappedMembers = [...pendingMembersFromState, ...mappedMembers];
-  
   const visibleNav = allSettingsNav.filter(item => {
     if (item.id === 'organisation') {
       return permissions.canManageOrgSettings(orgId)
@@ -638,7 +658,7 @@ export function SettingsOrganizationScreen() {
   return (
     <div className="min-h-screen bg-neutral-50">
       <div className="max-w-[1440px] mx-auto px-6 py-6">
-        <div className="mb-8">
+      <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
             Manage settings for {orgName}.
@@ -646,7 +666,7 @@ export function SettingsOrganizationScreen() {
         </div>
         
         <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
-          <nav className="md:w-56">
+        <nav className="md:w-56">
             <div className="sticky top-24 space-y-1">
               {visibleNav.map((item) => (
                 <a
@@ -683,6 +703,7 @@ export function SettingsOrganizationScreen() {
                 onCancelOwnerChange={handleCancelOwnerChange}
                 canManageSettings={permissions.canManageOrgSettings(orgId)}
                 canTransferOwnership={permissions.canTransferOrgOwnership(orgId)}
+                loading={membersQuery.isLoading}
               />
             )}
             
@@ -691,6 +712,7 @@ export function SettingsOrganizationScreen() {
                 activeMembers={mappedMembers}
                 pendingInvitations={pendingMembersFromState}
                 saving={false}
+                loading={membersQuery.isLoading}
                 onInviteMembers={handleInviteMembers}
                 onManageMember={handleManageMember}
                 onDeleteMember={handleDeleteMember}

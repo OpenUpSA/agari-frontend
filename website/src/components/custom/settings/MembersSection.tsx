@@ -5,6 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { DeleteOrgMemberDialog } from './DeleteOrgMemberDialog';
 import type { OrganisationMember } from '@/services/organisationService';
+import { Spinner } from '@/components/custom';
 
 export type OrgMember = {
   id: string;
@@ -21,6 +22,7 @@ interface MembersSectionProps {
   activeMembers: OrgMember[];
   pendingInvitations: OrgMember[];
   saving: boolean;
+  loading?: boolean;
   onInviteMembers: () => void;
   onManageMember?: (member: OrgMember) => void;
   onDeleteMember?: (member: OrgMember) => void;
@@ -40,6 +42,7 @@ export function MembersSection({
   activeMembers,
   pendingInvitations,
   saving, 
+  loading = false,
   onInviteMembers,
   onManageMember,
   onDeleteMember,
@@ -388,71 +391,121 @@ export function MembersSection({
 
   return (
     <section id="members" className="scroll-mt-24">
-      <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
-        <div className="flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-800">
-          <h3 className="text-2xl font-semibold leading-none tracking-tight">Members</h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Manage who has access to this organisation.</p>
-        </div>
+      <div className="relative">
+        {/* Skeleton Content */}
+        <div className="border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900">
+          <div className="flex flex-col space-y-1.5 p-6 border-b border-gray-200 dark:border-gray-800">
+            <h3 className="text-2xl font-semibold leading-none tracking-tight">Members</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Manage who has access to this organisation.</p>
+          </div>
 
-        <div className="p-6 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
-              <div>
-                <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite to specific projects</h4>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  To grant a user access to one or more specific projects, go to the Projects section and add them from within a project's settings.
-                </p>
-              </div>
-              <Button 
-                variant="default" 
-                className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
-                onClick={handleGoToProjects}
-              >
-                <ArrowRight className="mr-2 h-4 w-4" />
-                Go to Projects
-              </Button>
-            </div>
-
-            <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
-              <div>
-                <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite members with organisation-wide access</h4>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  Invite Organisation Admins, Contributors, or Viewers who require access to all current and future projects.
-                </p>
-              </div>
-              {canManageMembers && (
+          <div className="p-6 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
+                <div>
+                  <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite to specific projects</h4>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    To grant a user access to one or more specific projects, go to the Projects section and add them from within a project's settings.
+                  </p>
+                </div>
                 <Button 
                   variant="default" 
                   className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
-                  onClick={onInviteMembers}
-                  disabled={saving}
+                  onClick={handleGoToProjects}
                 >
-                  <Plus className="mr-2 h-4 w-4" />
-                  Invite Organisation Member
+                  <ArrowRight className="mr-2 h-4 w-4" />
+                  Go to Projects
                 </Button>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {/* All Members Section */}
-          <div>
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-visible">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-200 dark:border-gray-800">
-                    <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Name</th>
-                    <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Role</th>
-                    <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Status</th>
-                    <th className="h-12 px-4 text-right align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-                  {[...pendingInvitations, ...activeMembers].map(renderMemberRow)}
-                </tbody>
-              </table>
+              <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
+                <div>
+                  <h4 className="font-semibold text-gray-900 dark:text-gray-50">Invite members with organisation-wide access</h4>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    Invite Organisation Admins, Contributors, or Viewers who require access to all current and future projects.
+                  </p>
+                </div>
+                {canManageMembers && (
+                  <Button 
+                    variant="default" 
+                    className="bg-green-800 hover:bg-green-900 text-white mt-6 w-fit"
+                    onClick={onInviteMembers}
+                    disabled={saving}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Invite Organisation Member
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* All Members Section */}
+            <div>
+              <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-visible">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-200 dark:border-gray-800">
+                      <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Name</th>
+                      <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Role</th>
+                      <th className="h-12 px-4 text-left align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Status</th>
+                      <th className="h-12 px-4 text-right align-middle text-sm font-medium text-gray-500 dark:text-gray-400">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+                    {loading ? (
+                      Array.from({ length: 5 }).map((_, index) => (
+                        <tr key={`loading-${index}`} className="animate-pulse">
+                          <td className="px-6 py-4">
+                            <div className="flex items-center space-x-3">
+                              <div className="w-10 h-10 bg-gray-300 dark:bg-gray-600 rounded-full"></div>
+                              <div className="space-y-2 flex-1">
+                                <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-32"></div>
+                                <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-48"></div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-4">
+                            <div className="flex items-center space-x-2">
+                              <div className="w-4 h-4 bg-gray-300 dark:bg-gray-600 rounded"></div>
+                              <div className="space-y-2 flex-1">
+                                <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-24"></div>
+                                <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-20"></div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-4">
+                            <div className="h-6 bg-gray-300 dark:bg-gray-600 rounded-full w-16"></div>
+                          </td>
+                          <td className="p-4 text-right">
+                            <div className="h-8 w-8 bg-gray-300 dark:bg-gray-600 rounded ml-auto"></div>
+                          </td>
+                        </tr>
+                      ))
+                    ) : [...pendingInvitations, ...activeMembers].length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                          No members found
+                        </td>
+                      </tr>
+                    ) : (
+                      [...pendingInvitations, ...activeMembers].map(renderMemberRow)
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
+
+        {/* Spinner Overlay */}
+        {loading && (
+          <div className="absolute inset-0 bg-white/60 dark:bg-slate-950/60 backdrop-blur-[2px] z-50 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-4">
+              <Spinner size="lg" />
+              <p className="text-lg font-medium text-gray-900 dark:text-gray-100">Loading members...</p>
+            </div>
+          </div>
+        )}
       </div>
 
       <DeleteOrgMemberDialog

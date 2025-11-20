@@ -152,7 +152,7 @@ class AnalysisService {
   }
 
   async publishAnalysis(studyId: string, analysisId: string) {
-    const response = await songApi.publishAnalysis(studyId, analysisId);
+    const response = await folioApi.publishSubmission2(studyId, analysisId);
     
     if (!response.ok) {
       let errorMessage = `Failed to publish analysis: ${response.status} ${response.statusText}`;
@@ -172,7 +172,22 @@ class AnalysisService {
   }
 
   async unpublishAnalysis(studyId: string, analysisId: string) {
-    const response = await songApi.unpublishAnalysis(studyId, analysisId);
+    const response = await folioApi.unpublishSubmission2(studyId, analysisId);
+    
+    if (!response.ok) {
+      let errorMessage = `Failed to unpublish analysis: ${response.status} ${response.statusText}`;
+      try {
+        const errorData = await response.json();
+        if (errorData.message || errorData.error) {
+          errorMessage = errorData.message || errorData.error;
+        }
+      } catch (parseError) {}
+      
+      const error = new Error(errorMessage);
+      (error as any).status = response.status;
+      throw error;
+    }
+    
     return await response.json();
   }
 

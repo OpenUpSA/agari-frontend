@@ -428,8 +428,10 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
 
   const pendingMembersFromState: ProjectMember[] = pendingInvites.map(invite => ({
     id: `pending-${invite.email}`,
-    name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
-    email: invite.email,
+    name: invite.email && typeof invite.email === 'string' ? 
+      invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1) : 
+      'Unknown User',
+    email: invite.email || '',
     role: invite.role as any,
     status: 'Invited',
   }));

@@ -136,18 +136,38 @@ class InviteService {
       
       const validInvites = parsed.filter((invite: any) => 
         invite.invitedAt > thirtyDaysAgo
-      ).map((invite: any) => ({
-        id: `project_${projectId}_${invite.email}`,
-        email: invite.email,
-        role: invite.role,
-        type: 'project' as const,
-        project_id: projectId,
-        invited_at: new Date(invite.invitedAt).toISOString(),
-        expires_at: new Date(invite.invitedAt + (30 * 24 * 60 * 60 * 1000)).toISOString(),
-        status: 'pending' as const
-      }));
+      ).map((invite: any) => {
+        let emailStr = '';
+        let roleStr = '';
+        
+        if (typeof invite.email === 'string') {
+          emailStr = invite.email;
+        } else if (invite.email && typeof invite.email === 'object' && invite.email.email) {
+          emailStr = invite.email.email;
+          roleStr = invite.email.role || invite.role || 'Viewer';
+        }
+        
+        if (typeof invite.role === 'string') {
+          roleStr = invite.role;
+        }
+        
+        if (!roleStr) {
+          roleStr = 'Viewer';
+        }
+        
+        return {
+          id: `project_${projectId}_${emailStr}`,
+          email: emailStr,
+          role: roleStr,
+          type: 'project' as const,
+          project_id: projectId,
+          invited_at: new Date(invite.invitedAt).toISOString(),
+          expires_at: new Date(invite.invitedAt + (30 * 24 * 60 * 60 * 1000)).toISOString(),
+          status: 'pending' as const
+        };
+      });
       
-      if (validInvites.length !== parsed.length) {
+      if (validInvites.length !== parsed.length || validInvites.length > 0) {
         localStorage.setItem(storageKey, JSON.stringify(
           validInvites.map((inv: PendingInvite) => ({
             email: inv.email,
@@ -176,18 +196,38 @@ class InviteService {
       
       const validInvites = parsed.filter((invite: any) => 
         invite.invitedAt > thirtyDaysAgo
-      ).map((invite: any) => ({
-        id: `org_${organisationId}_${invite.email}`,
-        email: invite.email,
-        role: invite.role,
-        type: 'organisation' as const,
-        organisation_id: organisationId,
-        invited_at: new Date(invite.invitedAt).toISOString(),
-        expires_at: new Date(invite.invitedAt + (30 * 24 * 60 * 60 * 1000)).toISOString(),
-        status: 'pending' as const
-      }));
+      ).map((invite: any) => {
+        let emailStr = '';
+        let roleStr = '';
+        
+        if (typeof invite.email === 'string') {
+          emailStr = invite.email;
+        } else if (invite.email && typeof invite.email === 'object' && invite.email.email) {
+          emailStr = invite.email.email;
+          roleStr = invite.email.role || invite.role || 'Viewer';
+        }
+        
+        if (typeof invite.role === 'string') {
+          roleStr = invite.role;
+        }
+        
+        if (!roleStr) {
+          roleStr = 'Viewer';
+        }
+        
+        return {
+          id: `org_${organisationId}_${emailStr}`,
+          email: emailStr,
+          role: roleStr,
+          type: 'organisation' as const,
+          organisation_id: organisationId,
+          invited_at: new Date(invite.invitedAt).toISOString(),
+          expires_at: new Date(invite.invitedAt + (30 * 24 * 60 * 60 * 1000)).toISOString(),
+          status: 'pending' as const
+        };
+      });
       
-      if (validInvites.length !== parsed.length) {
+      if (validInvites.length !== parsed.length || validInvites.length > 0) {
         localStorage.setItem(storageKey, JSON.stringify(
           validInvites.map((inv: PendingInvite) => ({
             email: inv.email,

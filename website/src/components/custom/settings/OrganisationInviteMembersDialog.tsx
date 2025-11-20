@@ -85,14 +85,13 @@ export function OrganisationInviteMembersDialog({
         }
       }
 
-      if (errors.length > 0 && results.length === 0) {
+      if (errors.length > 0) {
         throw new Error(`Failed to send all invitations:\n${errors.join('\n')}`)
       }
       
       return { 
         success: true, 
         invited: results,
-        errors: errors.length > 0 ? errors : undefined,
         role: payload.role
       }
     },
@@ -102,12 +101,7 @@ export function OrganisationInviteMembersDialog({
         handleClose(false)
         
         setTimeout(() => {
-          if (data.errors && data.errors.length > 0) {
-            toast.warning(`${data.invited.length} invitation${data.invited.length > 1 ? 's' : ''} sent successfully, ${data.errors.length} failed`)
-          } else {
-            toast.success('Success\n\nInvitations sent successfully.')
-          }
-          
+          toast.success('Success\n\nInvitations sent successfully.')
           onSuccess?.(data.invited, data.role)
         }, 300)
       }
@@ -273,4 +267,3 @@ export function OrganisationInviteMembersDialog({
     </Dialog>
   )
 }
-

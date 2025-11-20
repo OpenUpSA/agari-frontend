@@ -95,7 +95,7 @@ export const FullScreenLoader: React.FC<{ message?: string }> = ({
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
       <div className="text-center">
-        <Spinner size="xl" color="primary" />
+        <Spinner size="lg" color="primary" />
         <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">{message}</p>
       </div>
     </div>

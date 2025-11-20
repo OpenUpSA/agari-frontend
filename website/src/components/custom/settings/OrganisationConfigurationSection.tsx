@@ -35,6 +35,7 @@ interface OrganisationConfigurationSectionProps {
   onCancelOwnerChange?: () => void;
   canManageSettings?: boolean;
   canTransferOwnership?: boolean;
+  loading?: boolean;
 }
 
 const isOwnerRole = (role: string) => {
@@ -54,7 +55,8 @@ export function OrganisationConfigurationSection({
   onAssignNewOwner,
   onCancelOwnerChange,
   canManageSettings = false,
-  canTransferOwnership = false
+  canTransferOwnership = false,
+  loading = false
 }: OrganisationConfigurationSectionProps) {
   const [isNameDialogOpen, setIsNameDialogOpen] = useState(false);
   const [isAbbreviationDialogOpen, setIsAbbreviationDialogOpen] = useState(false);
@@ -249,7 +251,20 @@ export function OrganisationConfigurationSection({
                     Transfer ownership to another member of this workspace. This action is permanent and cannot be undone.
                   </p>
                 </div>
-                {pendingNewOwnerEmail ? (
+                {loading ? (
+                  <div className="border-t border-gray-200 bg-slate-50 dark:border-gray-700 dark:bg-slate-800/50">
+                    <div className="flex flex-col items-start justify-between gap-4 p-4 sm:flex-row sm:items-center">
+                      <div className="flex items-center space-x-4">
+                        <div className="relative w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse"></div>
+                        <div>
+                          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-32 mb-2"></div>
+                          <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-48"></div>
+                        </div>
+                      </div>
+                      <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-32 sm:ml-auto"></div>
+                    </div>
+                  </div>
+                ) : pendingNewOwnerEmail ? (
                   <div className="p-4 border-t border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-900/30">
                     <h4 className="font-semibold text-yellow-800 dark:text-yellow-200">Ownership Transfer Pending</h4>
                     <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">

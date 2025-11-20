@@ -46,14 +46,12 @@ class OrganisationService {
       
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('Failed to list organisations:', errorText);
         return [];
       }
       
       const data = await response.json();
       return Array.isArray(data) ? data : data.organisations || data.data || [];
     } catch (error) {
-      console.error('Error listing organisations:', error);
       return [];
     }
   }
@@ -70,7 +68,6 @@ class OrganisationService {
       const data = await response.json();
       return data.organisation || data;
     } catch (error) {
-      console.error('Error creating organisation:', error);
       throw error;
     }
   }
@@ -93,7 +90,6 @@ class OrganisationService {
       const data = await response.json();
       return data;
     } catch (error) {
-      console.error('Error fetching organisation:', error);
       throw error;
     }
   }
@@ -113,7 +109,6 @@ class OrganisationService {
       const data = await response.json();
       return data.organisation || data;
     } catch (error) {
-      console.error('Error updating organisation:', error);
       throw error;
     }
   }
@@ -127,7 +122,6 @@ class OrganisationService {
         throw new Error(`Failed to delete organisation: ${response.status} ${errorText}`);
       }
     } catch (error) {
-      console.error('Error deleting organisation:', error);
       throw error;
     }
   }
@@ -138,7 +132,6 @@ class OrganisationService {
       
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('Failed to list organisation members:', errorText);
         return [];
       }
       
@@ -164,7 +157,6 @@ class OrganisationService {
       
       return mappedMembers;
     } catch (error) {
-      console.error('Error listing organisation members:', error);
       return [];
     }
   }
@@ -202,7 +194,6 @@ class OrganisationService {
         throw new Error(`Failed to invite member: ${errorText}`);
       }
     } catch (error) {
-      console.error('Error inviting organisation member:', error);
       throw error;
     }
   }
@@ -232,7 +223,6 @@ class OrganisationService {
         throw new Error(`Failed to update member role: ${response.status} ${errorText}`);
       }
     } catch (error) {
-      console.error('Error updating organisation member role:', error);
       throw error;
     }
   }
@@ -261,7 +251,6 @@ class OrganisationService {
         throw new Error(`Failed to change organisation ownership: ${response.status} ${errorText}`);
       }
     } catch (error) {
-      console.error('Error changing organisation ownership:', error);
       throw error;
     }
   }
@@ -282,7 +271,6 @@ class OrganisationService {
         throw new Error(`Failed to remove member: ${response.status} ${errorText}`);
       }
     } catch (error) {
-      console.error('Error removing organisation member:', error);
       throw error;
     }
   }

@@ -20,6 +20,7 @@ export type FrontendActivityLogEntry = {
   userName: string;
   userEmail: string;
   description: string;
+  submissionId?: string;
 }
 
 function parseLogEntry(logEntry: string): Record<string, any> {
@@ -46,50 +47,95 @@ function parseLogEntry(logEntry: string): Record<string, any> {
   }
 }
 
-export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendActivityLogEntry {
+export function deduplicateActivityLogEntries(entries: FrontendActivityLogEntry[]): FrontendActivityLogEntry[] {
+  const seen = new Map<string, FrontendActivityLogEntry>();
+  const uploadGroups = new Map<string, FrontendActivityLogEntry[]>();
+  
+  entries.forEach(entry => {
+    if (entry.action === 'Uploaded') {
+      const uploadKey = `${entry.timestamp}-${entry.userName}-${entry.action}`;
+      if (!uploadGroups.has(uploadKey)) {
+        uploadGroups.set(uploadKey, []);
+      }
+      uploadGroups.get(uploadKey)!.push(entry);
+    } else {
+      const key = `${entry.timestamp}-${entry.userName}-${entry.action}-${entry.description}`;
+      if (!seen.has(key)) {
+        seen.set(key, entry);
+      }
+    }
+  });
+  
+  uploadGroups.forEach((group, key) => {
+    if (group.length > 0) {
+      const combinedEntry = { ...group[0] };
+      const filenames = group
+        .map(entry => entry.description)
+        .filter(desc => desc && desc.trim() !== '')
+        .join(', ');
+      
+      combinedEntry.description = filenames;
+      seen.set(key, combinedEntry);
+    }
+  });
+  
+  return Array.from(seen.values());
+}
+
+export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendActivityLogEntry | null {
+  if (backendLog.log_type === 'data_uploaded') {
+    return null;
+  }
+  
   const actionMap: Record<string, { action: string; actionType: FrontendActivityLogEntry['actionType'] }> = {
     // Project events
-    'project_created': { action: 'created project', actionType: 'project' },
-    'project_deleted': { action: 'deleted project', actionType: 'project' },
+    'project_created': { action: 'Created project', actionType: 'project' },
+    'project_deleted': { action: 'Deleted project', actionType: 'project' },
     
     // User events (project-level)
     'user_added': { action: 'added user', actionType: 'user' },
     'user_invited': { action: 'invited user', actionType: 'user' },
     'user_accepted': { action: 'accepted invitation', actionType: 'user' },
-    'user_removed': { action: 'removed user', actionType: 'user' },
-    'user_role_updated': { action: 'updated user role', actionType: 'user' },
     'project_user_deleted': { action: 'removed user', actionType: 'user' },
     
     // User events (organization-level)
-    'org_user_added': { action: 'added user to organization', actionType: 'organization' },
-    'org_user_invited': { action: 'invited user to organization', actionType: 'organization' },
-    'org_user_accepted': { action: 'accepted organization invitation', actionType: 'organization' },
-    'org_user_removed': { action: 'removed user from organization', actionType: 'organization' },
-    'org_user_deleted': { action: 'deleted user', actionType: 'organization' },
-    'user_deleted': { action: 'deleted user', actionType: 'user' },
+    'org_user_added': { action: 'Added user to organization', actionType: 'organization' },
+    'org_user_invited': { action: 'Invited user to organization', actionType: 'organization' },
+    'org_user_accepted': { action: 'Accepted organization invitation', actionType: 'organization' },
     
     // Submission events
-    'submission_created': { action: 'created submission', actionType: 'submission' },
-    'submission_validated': { action: 'validated submission', actionType: 'submission' },
-    'submission_published': { action: 'published submission', actionType: 'submission' },
-    'submission_unpublished': { action: 'unpublished submission', actionType: 'submission' },
-    'submission_deleted': { action: 'deleted submission', actionType: 'submission' },
-    'submission_finalised': { action: 'finalized submission', actionType: 'submission' },
-    'submission_finalized': { action: 'finalized submission', actionType: 'submission' },
+    'submission_created': { action: 'Created this submission', actionType: 'submission' },
+    'submission_published': { action: 'Published submission', actionType: 'submission' },
+    'submission_unpublished': { action: 'Unpublished submission', actionType: 'submission' },
+    'submission_finalised': { action: 'Finalized submission', actionType: 'submission' },
     
     // File events
-    'file_uploaded': { action: 'uploaded files', actionType: 'file' },
-    'data_uploaded': { action: 'uploaded data', actionType: 'file' },
-    'data_downloaded': { action: 'downloaded data', actionType: 'file' },
-    'data_download': { action: 'downloaded data', actionType: 'file' },
+    'file_uploaded': { action: 'Uploaded', actionType: 'file' },
+    'data_download': { action: 'Downloaded data', actionType: 'file' },
   };
 
-  const mapped = actionMap[backendLog.log_type] || { 
+  let mapped = actionMap[backendLog.log_type] || { 
     action: backendLog.log_type.replace(/_/g, ' '), 
     actionType: 'project' as const 
   };
 
   const logData = parseLogEntry(backendLog.log_entry);
+
+
+  if (backendLog.log_type === 'project_user_deleted') {
+    let action = 'Removed User';
+    
+    if (logData.action_type === 'delete' || logData.delete_type === 'permanent' || logData.is_delete === true) {
+      action = 'Deleted User';
+    } else if (logData.action_type === 'disable' || logData.disable_user === true || logData.is_disabled === true) {
+      action = 'Disabled User';
+    }
+    
+    mapped = {
+      action: action,
+      actionType: 'user' as const
+    };
+  }
 
   let actorName = 'Unknown User';
   let actorEmail = '';
@@ -97,42 +143,33 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
   if (backendLog.actor_name) {
     actorName = backendLog.actor_name;
     actorEmail = backendLog.actor_email || '';
-  } else if (backendLog.user_name) {
+  } 
+  else if (backendLog.user_name) {
     actorName = backendLog.user_name;
     actorEmail = backendLog.user_email || '';
-  } else if (logData.action_name) {
+  }
+  else if (logData.action_name) {
     actorName = logData.action_name;
     actorEmail = logData.action_email || '';
   } else if (logData.actor_name) {
     actorName = logData.actor_name;
     actorEmail = logData.actor_email || '';
-  } else if (logData.user_name && !isInvitationOrProjectEvent(backendLog.log_type)) {
-    actorName = logData.user_name;
-    actorEmail = logData.user_email || '';
-  } else {
-    const isInvitationEvent = backendLog.log_type.includes('invited') || 
-                             backendLog.log_type.includes('invite');
-    
-    const isProjectEvent = backendLog.log_type === 'project_created' || 
-                          backendLog.log_type === 'project_deleted';
-    
-    if (isInvitationEvent) {
-      actorName = 'Team Member';
-      actorEmail = '';
-    } else if (isProjectEvent) {
-      actorName = 'Unknown User';
-      actorEmail = '';
-    } else if (logData.email && !logData.target_email) {
-      actorEmail = logData.email;
-      actorName = logData.email.split('@')[0];
-    } else if (logData.name && !logData.project_name) {
-      actorName = logData.name;
-    } else if (logData.message && !logData.project_name) {
-      actorName = logData.message;
+  }
+  
+  if (actorName === 'Unknown User' && !actorEmail) {
+    const availableEmail = backendLog.actor_email || backendLog.user_email || logData.action_email || logData.actor_email || logData.email || logData.user_email;
+    if (availableEmail) {
+      actorName = availableEmail;
+      actorEmail = availableEmail;
     }
   }
 
   let description = buildDescription(backendLog.log_type, logData, actorName, mapped.action);
+  
+  let submissionId: string | undefined;
+  if (mapped.actionType === 'submission' || mapped.actionType === 'file') {
+    submissionId = logData.submission_id || logData.submissionId || logData.id || backendLog.resource_id;
+  }
 
   return {
     id: backendLog.id,
@@ -142,14 +179,26 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     userName: actorName,
     userEmail: actorEmail,
     description: description,
+    submissionId: submissionId,
   };
 }
 
-function isInvitationOrProjectEvent(logType: string): boolean {
-  return logType.includes('invited') || 
-         logType.includes('invite') ||
-         logType === 'project_created' ||
-         logType === 'project_deleted';
+function formatRoleForDisplay(role: string): string {
+  const roleMap: Record<string, string> = {
+    'org-admin': 'Organisation Admin',
+    'org-contributor': 'Organisation Contributor',
+    'org-viewer': 'Organisation Viewer',
+    'org-owner': 'Organisation Owner',
+    
+    'project-admin': 'Admin',
+    'project-contributor': 'Contributor', 
+    'project-viewer': 'Viewer',
+    'admin': 'Admin',
+    'contributor': 'Contributor',
+    'viewer': 'Viewer',
+  };
+  
+  return roleMap[role] || role;
 }
 
 function buildDescription(
@@ -164,9 +213,9 @@ function buildDescription(
       
       if (projectName) {
         projectName = projectName.replace(/^["']|["']$/g, '');
-        return `Project: "${projectName}"`;
+        return projectName;
       }
-      return 'Created a project';
+      return '';
 
     case 'project_deleted':
       let deletedProjectName = logData.project_name || logData.name || logData.message;
@@ -177,25 +226,39 @@ function buildDescription(
       }
       return 'Deleted a project';
 
-    case 'data_uploaded':
     case 'file_uploaded':
+      if (logData.files && typeof logData.files === 'object' && !Array.isArray(logData.files) && logData.files.filename) {
+        return logData.files.filename;
+      }
+      else if (logData.files && Array.isArray(logData.files) && logData.files.length > 0) {
+        return logData.files.map((file: any) => file.filename || file).join(', ');
+      } 
+      else if (logData.filenames && Array.isArray(logData.filenames) && logData.filenames.length > 0) {
+        return logData.filenames.join(', ');
+      } 
+      else if (logData.file_names) {
+        return logData.file_names;
+      } else if (logData.filename) {
+        return logData.filename;
+      } else if (logData.file_count) {
+        return `${logData.file_count} file(s)`;
+      }
+      return '';
+
+    case 'submission_created':
       const parts: string[] = [];
       
-      if (logData.submission_id || logData.submissionId) {
-        parts.push(`Submission ID: ${logData.submission_id || logData.submissionId}`);
+      if (logData.record_count || logData.recordCount || logData.total_records) {
+        const recordCount = logData.record_count || logData.recordCount || logData.total_records;
+        parts.push(`with ${recordCount} record${recordCount !== 1 ? 's' : ''}`);
       }
       
-      if (logData.files && Array.isArray(logData.files)) {
-        parts.push(`Files: ${logData.files.join(', ')}`);
-      } else if (logData.file_names) {
-        parts.push(`Files: ${logData.file_names}`);
-      } else if (logData.file_count) {
-        parts.push(`${logData.file_count} file(s)`);
+      if (logData.sequence_count !== undefined || logData.sequenceCount !== undefined || logData.with_sequence !== undefined) {
+        const sequenceCount = logData.sequence_count ?? logData.sequenceCount ?? logData.with_sequence ?? 0;
+        parts.push(`${sequenceCount} of which have genomic sequence data`);
       }
       
-      return parts.length > 0 
-        ? `Uploaded data: ${parts.join(', ')}` 
-        : `${actorName} uploaded files`;
+      return parts.length > 0 ? parts.join(', ') : '';
 
     case 'submission_published':
       const publishParts: string[] = [];
@@ -224,7 +287,6 @@ function buildDescription(
       return `${actorName} unpublished a submission`;
 
     case 'submission_finalised':
-    case 'submission_finalized':
       const finalisedParts: string[] = [];
       
       if (logData.submission_name || logData.name) {
@@ -240,7 +302,6 @@ function buildDescription(
         ? `Finalized submission: ${finalisedParts.join(', ')}` 
         : `${actorName} finalized a submission`;
 
-    case 'data_downloaded':
     case 'data_download':
       const downloadParts: string[] = [];
       
@@ -268,20 +329,22 @@ function buildDescription(
       const actionVerb = isInvited ? 'Invited' : 'Added';
       
       if (role) {
-        return `${actionVerb} ${targetUser} as ${role}`;
+        const displayRole = formatRoleForDisplay(role);
+        return `${actionVerb} ${targetUser} as ${displayRole}`;
       }
       return `${actionVerb} ${targetUser}`;
 
-    case 'user_removed':
-    case 'org_user_removed':
-      const removedUser = logData.target_email || logData.email || logData.user_email || 'a user';
-      return `Removed ${removedUser}`;
-
-    case 'user_deleted':
-    case 'org_user_deleted':
     case 'project_user_deleted':
-      const deletedUser = logData.target_email || logData.email || logData.user_email || 'a user';
-      return `Deleted ${deletedUser}`;
+      const affectedUser = logData.target_email || logData.email || logData.user_email || 'a user';
+      let userActionVerb = 'Removed';
+      
+      if (logData.action_type === 'delete' || logData.delete_type === 'permanent' || logData.is_delete === true) {
+        userActionVerb = 'Deleted';
+      } else if (logData.action_type === 'disable' || logData.disable_user === true || logData.is_disabled === true) {
+        userActionVerb = 'Disabled';
+      }
+      
+      return `${userActionVerb} ${affectedUser}`;
 
     case 'user_accepted':
     case 'org_user_accepted':
@@ -289,18 +352,6 @@ function buildDescription(
         return `${logData.email || logData.user_email} accepted invitation`;
       }
       return `${actorName} accepted invitation`;
-
-    case 'user_role_updated':
-      const updatedUser = logData.target_email || logData.email || logData.user_email;
-      const newRole = logData.new_role || logData.role;
-      const oldRole = logData.old_role;
-      
-      if (updatedUser && newRole && oldRole) {
-        return `Changed ${updatedUser} from ${oldRole} to ${newRole}`;
-      } else if (updatedUser && newRole) {
-        return `Changed ${updatedUser} to ${newRole}`;
-      }
-      return `${actorName} updated user role`;
 
     default:
       if (Object.keys(logData).length > 0 && !logData.message) {

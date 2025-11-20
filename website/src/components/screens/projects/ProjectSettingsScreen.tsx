@@ -6,12 +6,11 @@ import {
   type ProjectData, 
   type ActivityLogEntry
 } from '@/components/custom/project/ProjectSettingsPanel';
-import { type ProjectMember } from '@/components/custom/project/ProjectMembersTable';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { projectService } from '@/services/projectService';
 import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
-import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton';
+import { ProjectSettingsSkeleton } from '@/components/custom/project/ProjectSettingsSkeleton';
 
 const ErrorMessage = React.memo(({ message }: { message: string }) => (
   <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
@@ -59,6 +58,18 @@ export function ProjectSettingsScreen() {
       navigate({ to: '/projects/$id', params: { id: studyId } });
     }
   }, [permissions.ready, projectQuery.data, permissions, navigate, studyId]);
+
+  const [showExtendedSkeleton, setShowExtendedSkeleton] = React.useState(true);
+  
+  React.useEffect(() => {
+    if (projectQuery.data && permissions.ready) {
+      const timer = setTimeout(() => {
+        setShowExtendedSkeleton(false);
+      }, 500);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [projectQuery.data, permissions.ready]);
 
   const activityLogQuery = useQuery({
     queryKey: ['project', studyId, 'activity-log'],
@@ -165,11 +176,11 @@ export function ProjectSettingsScreen() {
     return <ErrorMessage message="Failed to load project data. Please check if the study exists and try again." />;
   }
   
-  if (projectQuery.isLoading || !permissions.ready) {
+  if (projectQuery.isLoading || showExtendedSkeleton || !permissions.ready) {
     return (
       <div className="min-h-screen bg-neutral-50">
         <div className="pl-0 pr-6 py-2">
-          <SettingsSkeleton loading={projectQuery.isLoading} delay={250} />
+          <ProjectSettingsSkeleton loading={projectQuery.isLoading || showExtendedSkeleton} delay={250} />
         </div>
       </div>
     );
