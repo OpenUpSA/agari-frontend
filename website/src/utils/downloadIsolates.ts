@@ -8,7 +8,8 @@ export async function downloadIsolatesForRows(selectedRows: PathogenCaseRow[]) {
   const isolateIds = Array.from(
     new Set(
       selectedRows
-        .map((row) => (row.isolate_id || row.id || '').toString().trim())
+        // .map((row) => (row.isolate_id || row.id || '').toString().trim())
+        .map((row) => (row.id || '').toString().trim())
         .filter(Boolean)
     )
   )

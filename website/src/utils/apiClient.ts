@@ -96,6 +96,10 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
   const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
   const isOrganisationMembersEndpoint = url.includes('/organisations/') && url.includes('/members');
+  const isSubmissionFileUploadEndpoint =
+    options.method === 'POST' &&
+    url.includes('/upload2') &&
+    options.body instanceof FormData;
 
   let timeout = 5000;
   let maxRetries = 1;
@@ -117,14 +121,29 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     timeout = 15000;
     maxRetries = 2;
     retryDelay = 2000;
+  } else if (isSubmissionFileUploadEndpoint) {
+    timeout = Number.POSITIVE_INFINITY; // uploads can take a long time, so disable timeout
+    maxRetries = 1;
+    retryDelay = 0;
   }
   
   const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      return fetch(url, options);
+    }
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<Response>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('Request timeout')), timeoutMs);
+    });
+
     return Promise.race([
-      fetch(url, options),
-      new Promise<Response>((_, reject) =>
-        setTimeout(() => reject(new Error('Request timeout')), timeoutMs)  // Line 121
-      )
+      fetch(url, options).finally(() => {
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+        }
+      }),
+      timeoutPromise
     ]);
   };
 

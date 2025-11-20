@@ -76,7 +76,7 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
           </Link>
 
             <div className="flex gap-1">
-              <DropdownMenu>
+              {currentUser && (<DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className={tabClass(isPathogenRoute)}>
                     <div className="flex items-center px-1">
@@ -92,7 +92,7 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>)}
 
               {currentUser && (
                 <Link to="/projects">

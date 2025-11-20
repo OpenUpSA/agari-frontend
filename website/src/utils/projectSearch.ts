@@ -111,6 +111,10 @@ export interface CaseFieldBoundsOptions extends Omit<ProjectCaseSearchOptions, '
 
 export type CaseFieldBoundsResult = Record<string, { min: number; max: number }>
 
+export interface CaseBucketCountsOptions extends ProjectCaseSearchOptions {
+  buckets: Record<string, Array<Record<string, unknown>>>
+}
+
 const defaultSearchPageSize = 500
 const clampPageSize = (size?: number) => Math.min(Math.max(size ?? defaultSearchPageSize, 1), 1000)
 
@@ -278,26 +282,33 @@ const transformSearchHitToCaseRow = (
     isolateData[field] ?? (source as Record<string, unknown>)[field]
   const caseId = resolveSampleId(hit)
 
-  const record: PathogenCaseRow = {
+  // const record: PathogenCaseRow = {
+  //   ...source,
+  //   id: caseId,
+  //   pathogenType: (source.pathogenType as string) || fallbackPathogenType || 'sarscov2',
+  //   specimen_collector_sample_id: coerceString(getIsolateValue('specimen_collector_sample_id')),
+  //   biosample_accession: coerceString(getIsolateValue('biosample_accession')),
+  //   sample_collected_by: coerceString(getIsolateValue('sample_collected_by')),
+  //   sample_collection_date: coerceString(getIsolateValue('sample_collection_date')),
+  //   purpose_of_sampling: coerceString(getIsolateValue('purpose_of_sampling')),
+  //   geo_loc_name_country: coerceString(getIsolateValue('geo_loc_name_country')),
+  //   geo_loc_name_state_province_territory: coerceString(
+  //     getIsolateValue('geo_loc_name_state_province_territory')
+  //   ),
+  //   isolate_id: coerceString(getIsolateValue('isolate_id')) || caseId,
+  //   fasta_header_name: coerceString(getIsolateValue('fasta_header_name')),
+  //   fasta_file_name: coerceString(getIsolateValue('fasta_file_name')),
+  //   purpose_of_sequencing: coerceString(getIsolateValue('purpose_of_sequencing')),
+  //   sequencing_date: coerceString(getIsolateValue('sequencing_date')),
+  //   sequencing_instrument: coerceString(getIsolateValue('sequencing_instrument')),
+  //   reference_genome_accession: coerceString(getIsolateValue('reference_genome_accession')),
+  // }
+
+  const record:PathogenCaseRow = {
     ...source,
+    ...source?.isolate_data,
     id: caseId,
     pathogenType: (source.pathogenType as string) || fallbackPathogenType || 'sarscov2',
-    specimen_collector_sample_id: coerceString(getIsolateValue('specimen_collector_sample_id')),
-    biosample_accession: coerceString(getIsolateValue('biosample_accession')),
-    sample_collected_by: coerceString(getIsolateValue('sample_collected_by')),
-    sample_collection_date: coerceString(getIsolateValue('sample_collection_date')),
-    purpose_of_sampling: coerceString(getIsolateValue('purpose_of_sampling')),
-    geo_loc_name_country: coerceString(getIsolateValue('geo_loc_name_country')),
-    geo_loc_name_state_province_territory: coerceString(
-      getIsolateValue('geo_loc_name_state_province_territory')
-    ),
-    isolate_id: coerceString(getIsolateValue('isolate_id')) || caseId,
-    fasta_header_name: coerceString(getIsolateValue('fasta_header_name')),
-    fasta_file_name: coerceString(getIsolateValue('fasta_file_name')),
-    purpose_of_sequencing: coerceString(getIsolateValue('purpose_of_sequencing')),
-    sequencing_date: coerceString(getIsolateValue('sequencing_date')),
-    sequencing_instrument: coerceString(getIsolateValue('sequencing_instrument')),
-    reference_genome_accession: coerceString(getIsolateValue('reference_genome_accession')),
   }
 
   const projectIdentifier = coerceString(source.project_id || source.projectId)
@@ -384,6 +395,44 @@ export const searchProjectCasesPage = async (options: ProjectCaseSearchOptions):
     page,
     pageSize,
   }
+}
+
+export const countProjectCasesByBuckets = async (
+  options: CaseBucketCountsOptions
+): Promise<Record<string, number>> => {
+  const payload = buildSearchPayload(options, { from: 0, size: 0 })
+  payload.size = 0
+
+  const aggregations = Object.entries(options.buckets || {}).reduce(
+    (acc, [bucketName, clauses]) => {
+      const effectiveClauses = Array.isArray(clauses) ? clauses.filter(Boolean) : []
+      if (effectiveClauses.length > 0) {
+        acc[bucketName] = { filter: { bool: { must: effectiveClauses } } }
+      } else {
+        acc[bucketName] = { filter: { match_all: {} } }
+      }
+      return acc
+    },
+    {} as Record<string, unknown>
+  )
+
+  if (Object.keys(aggregations).length > 0) {
+    payload.aggs = aggregations
+  }
+
+  const response = await executeSearch<ProjectSampleDocument>(payload)
+  const counts: Record<string, number> = {}
+
+  if (response.aggregations) {
+    Object.entries(response.aggregations).forEach(([bucketName, value]) => {
+      const docCount = (value as { doc_count?: number } | undefined)?.doc_count
+      if (typeof docCount === 'number') {
+        counts[bucketName] = docCount
+      }
+    })
+  }
+
+  return counts
 }
 
 export const aggregateCaseFieldValues = async (options: CaseFieldAggregationOptions): Promise<string[]> => {

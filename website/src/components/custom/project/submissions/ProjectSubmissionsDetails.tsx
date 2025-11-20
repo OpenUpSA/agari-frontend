@@ -199,8 +199,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
   const [activityLog, setActivityLog] = React.useState<FrontendActivityLogEntry[]>([])
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
-  const [validGridCount, setValidGridCount] = React.useState(0)
-  const [invalidGridCount, setInvalidGridCount] = React.useState(0)
+  const [validGridCount, setValidGridCount] = React.useState<number | null>(null)
+  const [invalidGridCount, setInvalidGridCount] = React.useState<number | null>(null)
   const [orgMembers, setOrgMembers] = React.useState<Map<string, any>>(new Map())
 
   const pathogensQuery = useQuery({
@@ -406,6 +406,12 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const totalRecords = analyses.length
 
+  const formatTabCount = React.useCallback((count?: number | null, showZero: boolean = false) => {
+    if (typeof count !== 'number') return ''
+    if (!showZero && count <= 0) return ''
+    return ` (${count})`
+  }, [])
+
   const isDraft = submission?.status === 'Draft'
   const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
   const canDelete = true
@@ -453,6 +459,52 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     ],
     []
   )
+
+  React.useEffect(() => {
+    let isCancelled = false
+
+    const fetchTabCounts = async () => {
+      if (!projectId || !submissionId || !gridPathogenType) return
+
+      try {
+        const counts = await projectService.countProjectCasesByBuckets({
+          projectId,
+          pathogenId: project?.info?.pathogenId,
+          pathogenType: gridPathogenType,
+          submissionId,
+          publishedOnly: false,
+          buckets: {
+            valid: validIsolateClauses,
+            missingFasta: invalidIsolateClauses,
+          },
+        })
+
+        if (!isCancelled) {
+          setValidGridCount(typeof counts.valid === 'number' ? counts.valid : 0)
+          setInvalidGridCount(typeof counts.missingFasta === 'number' ? counts.missingFasta : 0)
+        }
+      } catch (error) {
+        if (!isCancelled) {
+          console.error('Failed to fetch submission tab counts:', error)
+          setValidGridCount(0)
+          setInvalidGridCount(0)
+        }
+      }
+    }
+
+    fetchTabCounts()
+
+    return () => {
+      isCancelled = true
+    }
+  }, [
+    projectId,
+    submissionId,
+    project?.info?.pathogenId,
+    gridPathogenType,
+    validIsolateClauses,
+    invalidIsolateClauses,
+  ])
 
   React.useEffect(() => {
     const fetchSubmissionData = async () => {
@@ -1033,13 +1085,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             <div className="px-6 pt-4">
               <TabsList>
                 <TabsTrigger value="valid">
-                  {isDraft ? 'Eligible for publishing' : 'Published'} ({validGridCount})
+                  {isDraft ? 'Eligible for publishing' : 'Published'}
+                  {formatTabCount(validGridCount ?? undefined)}
                 </TabsTrigger>
                 <TabsTrigger value="missingFasta">
-                  Missing sequence data ({invalidGridCount})
+                  Missing sequence data
+                  {formatTabCount(invalidGridCount ?? undefined)}
                 </TabsTrigger>
                 <TabsTrigger value="errors">
-                  Errors ({displayableErrors.length})
+                  Errors
+                  {formatTabCount(displayableErrors.length, true)}
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -1055,7 +1110,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   showRowSelection={true}
                   additionalMust={validIsolateClauses}
                   submissionOnly
-                  onDataChange={({ total }) => setValidGridCount(total)}
+                  onDataChange={({ total, loading }) => {
+                    if (loading) return
+                    setValidGridCount(total)
+                  }}
                 />
               ) : (
                 <div className="text-center text-gray-500 dark:text-gray-400 py-8">
@@ -1075,7 +1133,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   showRowSelection={true}
                   additionalMust={invalidIsolateClauses}
                   submissionOnly
-                  onDataChange={({ total }) => setInvalidGridCount(total)}
+                  onDataChange={({ total, loading }) => {
+                    if (loading) return
+                    setInvalidGridCount(total)
+                  }}
                 />
               ) : (
                 <div className="text-center py-12">

@@ -104,6 +104,32 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
     initialPageSize: 10,
     initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
   })
+  React.useEffect(() => {
+    if (process.env.NODE_ENV === 'production') return
+    if (!columns.length) return
+    const sampleRow = serverData.rows[0] as (PathogenCaseRow & { isolate_data?: Record<string, unknown> }) | undefined
+    if (!sampleRow) return
+    const isolateData = (sampleRow.isolate_data ?? {}) as Record<string, unknown>
+    const columnSources = columns.map((column) => {
+      const sourceKey = (column.key as string | undefined) ?? column.id
+      const hasTopLevelValue = Object.prototype.hasOwnProperty.call(sampleRow, sourceKey)
+      const hasIsolateDataValue = Object.prototype.hasOwnProperty.call(isolateData, sourceKey)
+      return {
+        id: column.id,
+        sourceKey,
+        usesAccessor: typeof column.accessor === 'function',
+        hasTopLevelValue,
+        hasIsolateDataValue,
+      }
+    })
+    // console.log('[PathogenPanel] column source keys', {
+    //   pathogenType,
+    //   sampleRowId: sampleRow.id,
+    //   sampleRowKeys: Object.keys(sampleRow),
+    //   isolateDataKeys: Object.keys(isolateData),
+    //   columnSources,
+    // })
+  }, [columns, pathogenType, serverData.rows])
 
   const isFiltered = registry.isFiltered()
   const showPlaceholderRows = serverData.isLoading && serverData.rows.length === 0

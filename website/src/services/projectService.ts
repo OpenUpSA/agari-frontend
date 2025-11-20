@@ -5,6 +5,7 @@ import {
   aggregateCaseFieldValues as aggregateCaseFieldValuesUtil,
   aggregateCaseFieldValuesBatch as aggregateCaseFieldValuesBatchUtil,
   aggregateCaseFieldBounds as aggregateCaseFieldBoundsUtil,
+  countProjectCasesByBuckets as countProjectCasesByBucketsUtil,
   type ProjectCaseSearchOptions,
   type ProjectCaseSearchResult,
   type CaseFieldAggregationOptions,
@@ -12,7 +13,8 @@ import {
   type CaseFieldAggregationsOptions,
   type CaseFieldAggregationsResult,
   type CaseFieldBoundsOptions,
-  type CaseFieldBoundsResult
+  type CaseFieldBoundsResult,
+  type CaseBucketCountsOptions
 } from '@/utils/projectSearch';
 import { analysisService } from './analysisService';
 import { authService } from './authService';
@@ -146,6 +148,10 @@ class ProjectService {
 
   async aggregateCaseFieldBounds(options: CaseFieldBoundsOptions): Promise<CaseFieldBoundsResult> {
     return aggregateCaseFieldBoundsUtil(options);
+  }
+
+  async countProjectCasesByBuckets(options: CaseBucketCountsOptions): Promise<Record<string, number>> {
+    return countProjectCasesByBucketsUtil(options);
   }
 
   async downloadIsolates(isolateIds: string[]): Promise<IsolateDownloadResponse> {
