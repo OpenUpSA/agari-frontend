@@ -134,6 +134,10 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     timeout = 60000;
     maxRetries = 1;
     retryDelay = 0;
+  } else if (isProjectCreationEndpoint) {
+    timeout = 30000;
+    maxRetries = 1;
+    retryDelay = 2000;
   } else if (isInviteEndpoint) {
     timeout = 60000;
     maxRetries = 2;
