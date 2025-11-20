@@ -132,6 +132,23 @@ const getUserRoleForProject = (
   if (userInfo.user_id && userInfo.user_id === projectOwner) {
     return 'Admin';
   }
+  const isFromUserOrg = userOrganization && (
+    projectOrganization === userOrganization ||
+    (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+     userInfo.organisation_id.includes(projectOrganization))
+  );
+
+  if (isFromUserOrg && userInfo.roles && Array.isArray(userInfo.roles)) {
+    if (userInfo.roles.includes('agari-org-owner')) {
+      return 'Admin';
+    } else if (userInfo.roles.includes('agari-org-admin')) {
+      return 'Admin';
+    } else if (userInfo.roles.includes('agari-org-contributor')) {
+      return 'Contributor';
+    } else if (userInfo.roles.includes('agari-org-viewer')) {
+      return 'Viewer';
+    }
+  }
 
   if (userAttributes['project-admin'] && Array.isArray(userAttributes['project-admin'])) {
     if (userAttributes['project-admin'].includes(projectId)) {
@@ -151,12 +168,7 @@ const getUserRoleForProject = (
     }
   }
   
-  const isFromUserOrg = userOrganization && (
-    projectOrganization === userOrganization ||
-    (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
-     userInfo.organisation_id.includes(projectOrganization))
-  );
-  
+
   if (isFromUserOrg) {
     return 'Viewer';
   }
