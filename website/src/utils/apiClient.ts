@@ -96,28 +96,45 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
   const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
   const isOrganisationMembersEndpoint = url.includes('/organisations/') && url.includes('/members');
+  const isProjectCreationEndpoint = url.includes('/projects/') && options.method === 'POST' && !url.match(/\/projects\/[^/]+\//);
+  const isProjectUsersEndpoint = url.includes('/projects/') && url.includes('/users') && (!options.method || options.method === 'GET');
+  const isInviteEndpoint = (url.includes('/projects/') && url.includes('/users') && options.method === 'POST') || 
+                           (url.includes('/organisations/') && url.includes('/members') && options.method === 'POST');
 
-  let timeout = 5000;
-  let maxRetries = 1;
-  let retryDelay = 2000;
-  
-  if (isFinalizeEndpoint) {
-    timeout = 60000;
-    maxRetries = 3;
-    retryDelay = 5000;
-  } else if (isPartFinalizeEndpoint) {
-    timeout = 30000;
-    maxRetries = 3;
-    retryDelay = 3000;
-  } else if (isPublishEndpoint) {
-    timeout = 45000;
-    maxRetries = 2;
-    retryDelay = 3000;
-  } else if (isOrganisationMembersEndpoint) {
-    timeout = 15000;
-    maxRetries = 2;
-    retryDelay = 2000;
-  }
+
+let timeout = 5000;
+let maxRetries = 1;
+let retryDelay = 2000;
+
+if (isFinalizeEndpoint) {
+  timeout = 60000;
+  maxRetries = 3;
+  retryDelay = 5000;
+} else if (isPartFinalizeEndpoint) {
+  timeout = 30000;
+  maxRetries = 3;
+  retryDelay = 3000;
+} else if (isPublishEndpoint) {
+  timeout = 45000;
+  maxRetries = 2;
+  retryDelay = 3000;
+} else if (isProjectCreationEndpoint) {
+  timeout = 30000;
+  maxRetries = 2;
+  retryDelay = 3000;
+} else if (isOrganisationMembersEndpoint) {
+  timeout = 45000;
+  maxRetries = 1;
+  retryDelay = 0;
+} else if (isProjectUsersEndpoint) {
+  timeout = 60000;
+  maxRetries = 1;
+  retryDelay = 0;
+} else if (isInviteEndpoint) {
+  timeout = 60000;
+  maxRetries = 2;
+  retryDelay = 3000;
+}
   
   const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {
     return Promise.race([

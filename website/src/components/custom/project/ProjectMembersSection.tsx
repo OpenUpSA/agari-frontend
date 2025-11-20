@@ -108,9 +108,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       }
     });
     
-    if (uncachedIds.length === 0) {
-      return cached;
-    }
+    if (uncachedIds.length === 0) return cached;
     
     const BATCH_SIZE = 3;
     const results: Array<{id: string; title: string}> = [];
@@ -125,9 +123,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             if (response.ok) {
               const projectData = await response.json();
               const project = { id: projectData.id, title: projectData.name || 'Untitled' };
-              
               setProjectCache(prev => new Map(prev).set(projectId, project));
-              
               return project;
             }
           } catch (error) {
@@ -259,7 +255,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   React.useEffect(() => {
     if (members.length > 0 && pendingInvites.length > 0) {
       const memberEmails = new Set(members.map(m => m.email?.toLowerCase()).filter(Boolean));
-      
       setPendingInvites(prev => 
         prev.filter(invite => invite.email && !memberEmails.has(invite.email.toLowerCase()))
       );
@@ -272,108 +267,192 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
         setLoading(false);
         return;
       }
-
-      if (!organizationId) {
-        setError('Organization ID is required to load members');
-        setLoading(false);
-        return;
-      }
-
+  
       try {
         setLoading(true);
         setError(null);
         
-        const [usersResponse, orgResponse] = await Promise.all([
-          folioApi.listProjectUsers(projectId),
-          folioApi.listOrganisationMembers(organizationId)
-        ]);
+        const usersResponse = await folioApi.listProjectUsers(projectId);
         
         let confirmedUsers: ProjectMember[] = [];
         
-        if (usersResponse.ok) {
-          const usersData = await usersResponse.json();
-          
-          let orgMembersData: any[] = [];
-          if (orgResponse.ok) {
-            const orgData = await orgResponse.json();
-            orgMembersData = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
-          }
-          
-          const orgMemberMap = new Map<string, any>();
-          orgMembersData.forEach((orgMember: any) => {
-            const key = `${orgMember.user_id}:${orgMember.email}`;
-            orgMemberMap.set(key, orgMember);
-          });
-        
-          const mapUserWithEnhancedData = (user: any, projectRole: 'Admin' | 'Contributor' | 'Viewer') => {
-            const userId = user.id || user.user_id;
-            const key = `${userId}:${user.email}`;
-            const orgMember = orgMemberMap.get(key);
-            
-            let displayName = user.email?.split('@')[0] || 'Unknown User';
-            if (orgMember?.attributes) {
-              const firstName = orgMember.attributes.name?.[0] || '';
-              const lastName = orgMember.attributes.surname?.[0] || '';
-              const fullName = `${firstName} ${lastName}`.trim();
-              if (fullName) displayName = fullName;
-              else if (orgMember.username && orgMember.username !== orgMember.email) {
-                displayName = orgMember.username;
-              }
-            } else if (user.attributes) {
-              const firstName = user.attributes.name?.[0] || '';
-              const lastName = user.attributes.surname?.[0] || '';
-              const fullName = `${firstName} ${lastName}`.trim();
-              if (fullName) displayName = fullName;
-            }
-            
-
-            let roleInfo;
-            if (orgMember) {
-              roleInfo = getUserRoleInfo(orgMember);
-            } else if (user.attributes) {
-              roleInfo = getUserRoleInfo(user);
-            } else {
-              roleInfo = {
-                displayRole: projectRole,
-                projectCount: 1,
-                showAllProjects: false
-              };
-            }
-            
-            return {
-              id: userId,
-              name: displayName,
-              email: user.email,
-              role: roleInfo.displayRole,
-              status: 'Active' as const,
-              projectCount: roleInfo.projectCount,
-              showAllProjects: roleInfo.showAllProjects
-            };
-          };
-          
-          const admins = (usersData.project_admins || []).map((user: any) => mapUserWithEnhancedData(user, 'Admin'));
-          const contributors = (usersData.project_contributors || []).map((user: any) => mapUserWithEnhancedData(user, 'Contributor'));
-          const viewers = (usersData.project_viewers || []).map((user: any) => mapUserWithEnhancedData(user, 'Viewer'));
-          
-          confirmedUsers = [...admins, ...contributors, ...viewers];
+        if (!usersResponse.ok) {
+          throw new Error(`Failed to load project members: ${usersResponse.status}`);
         }
         
+        const usersData = await usersResponse.json();
+        
+        const mapUserData = (user: any, projectRole: 'Admin' | 'Contributor' | 'Viewer') => {
+          const userId = user.id || user.user_id;
+          
+          let displayName = user.email?.split('@')[0] || 'Unknown User';
+          if (user.attributes) {
+            const firstName = user.attributes.name?.[0] || '';
+            const lastName = user.attributes.surname?.[0] || '';
+            const fullName = `${firstName} ${lastName}`.trim();
+            if (fullName) displayName = fullName;
+          }
+          
+          let finalRole: ProjectMember['role'] = projectRole;
+          let projectCount = 1;
+          let showAllProjects = false;
+          
+          if (user.roles && Array.isArray(user.roles)) {
+            if (user.roles.includes('agari-org-owner')) {
+              finalRole = 'Owner';
+              showAllProjects = true;
+            } else if (user.roles.includes('agari-org-admin')) {
+              finalRole = 'Organisation Admin';
+              showAllProjects = true;
+            } else if (user.roles.includes('agari-org-contributor')) {
+              finalRole = 'Organisation Contributor';
+              showAllProjects = true;
+            } else if (user.roles.includes('agari-org-viewer')) {
+              finalRole = 'Organisation Viewer';
+              showAllProjects = true;
+            }
+          }
+          
+          if (!showAllProjects && user.attributes) {
+            const adminProjects = user.attributes['project-admin'] || [];
+            const contributorProjects = user.attributes['project-contributor'] || [];
+            const viewerProjects = user.attributes['project-viewer'] || [];
+            
+            const allProjects = new Set([
+              ...adminProjects,
+              ...contributorProjects,
+              ...viewerProjects
+            ]);
+            
+            projectCount = allProjects.size;
+            
+            if (projectCount > 1) {
+              const roleCount = 
+                (adminProjects.length > 0 ? 1 : 0) +
+                (contributorProjects.length > 0 ? 1 : 0) +
+                (viewerProjects.length > 0 ? 1 : 0);
+              
+              if (roleCount > 1) {
+                finalRole = 'Mixed';
+              }
+            }
+          }
+          
+          return {
+            id: userId,
+            name: displayName,
+            email: user.email,
+            role: finalRole,
+            status: 'Active' as const,
+            projectCount,
+            showAllProjects
+          };
+        };
+        
+        const admins = (usersData.project_admins || []).map((user: any) => mapUserData(user, 'Admin'));
+        const contributors = (usersData.project_contributors || []).map((user: any) => mapUserData(user, 'Contributor'));
+        const viewers = (usersData.project_viewers || []).map((user: any) => mapUserData(user, 'Viewer'));
+        
+        confirmedUsers = [...admins, ...contributors, ...viewers];
+        
         setMembers(confirmedUsers);
+        setLoading(false);
+
+        if (organizationId) {
+          setTimeout(async () => {
+            try {
+              const orgResponse = await folioApi.listOrganisationMembers(organizationId);
+              
+              if (orgResponse.ok) {
+                const orgData = await orgResponse.json();
+                const orgMembersData = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
+                
+                const orgMemberMap = new Map<string, any>();
+                orgMembersData.forEach((orgMember: any) => {
+                  const key = `${orgMember.user_id}:${orgMember.email}`;
+                  orgMemberMap.set(key, orgMember);
+                });
+                
+                const enrichUser = (user: any, projectRole: 'Admin' | 'Contributor' | 'Viewer') => {
+                  const userId = user.id || user.user_id;
+                  const key = `${userId}:${user.email}`;
+                  const orgMember = orgMemberMap.get(key);
+                  
+                  let displayName = user.email?.split('@')[0] || 'Unknown User';
+                  
+                  if (orgMember?.attributes) {
+                    const firstName = orgMember.attributes.name?.[0] || '';
+                    const lastName = orgMember.attributes.surname?.[0] || '';
+                    const fullName = `${firstName} ${lastName}`.trim();
+                    if (fullName) displayName = fullName;
+                  } else if (user.attributes) {
+                    const firstName = user.attributes.name?.[0] || '';
+                    const lastName = user.attributes.surname?.[0] || '';
+                    const fullName = `${firstName} ${lastName}`.trim();
+                    if (fullName) displayName = fullName;
+                  }
+                  
+                  let roleInfo;
+                  if (orgMember) {
+                    roleInfo = getUserRoleInfo(orgMember);
+                  } else {
+                    let finalRole: ProjectMember['role'] = projectRole;
+                    let projectCount = 1;
+                    let showAllProjects = false;
+                    
+                    if (user.roles && Array.isArray(user.roles)) {
+                      if (user.roles.includes('agari-org-owner')) {
+                        finalRole = 'Owner';
+                        showAllProjects = true;
+                      } else if (user.roles.includes('agari-org-admin')) {
+                        finalRole = 'Organisation Admin';
+                        showAllProjects = true;
+                      } else if (user.roles.includes('agari-org-contributor')) {
+                        finalRole = 'Organisation Contributor';
+                        showAllProjects = true;
+                      } else if (user.roles.includes('agari-org-viewer')) {
+                        finalRole = 'Organisation Viewer';
+                        showAllProjects = true;
+                      }
+                    }
+                    
+                    roleInfo = { displayRole: finalRole, projectCount, showAllProjects };
+                  }
+                  
+                  return {
+                    id: userId,
+                    name: displayName,
+                    email: user.email,
+                    role: roleInfo.displayRole,
+                    status: 'Active' as const,
+                    projectCount: roleInfo.projectCount,
+                    showAllProjects: roleInfo.showAllProjects
+                  };
+                };
+                
+                const enrichedAdmins = (usersData.project_admins || []).map((user: any) => enrichUser(user, 'Admin'));
+                const enrichedContributors = (usersData.project_contributors || []).map((user: any) => enrichUser(user, 'Contributor'));
+                const enrichedViewers = (usersData.project_viewers || []).map((user: any) => enrichUser(user, 'Viewer'));
+                
+                setMembers([...enrichedAdmins, ...enrichedContributors, ...enrichedViewers]);
+              }
+            } catch (orgError) {
+              console.warn('Failed to load org enrichment:', orgError);
+            }
+          }, 500);
+        }
         
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load members');
-      } finally {
         setLoading(false);
       }
     };
-
+  
     fetchMembers();
   }, [projectId, organizationId, refreshTrigger]);
 
   const handleManageRole = React.useCallback(async (member: ProjectMember) => {
-    if (member.role === 'Owner' || member.status === 'Invited') {
-      return;
-    }
+    if (member.role === 'Owner' || member.status === 'Invited') return;
     
     setLoadingRoles(true);
     
@@ -392,8 +471,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
               m.user_id === member.id && m.email === member.email
             );
           }
-        } catch (error) {
-        }
+        } catch (error) {}
       }
       
       if (!userData) {
@@ -444,9 +522,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
               return;
             }
           }
-        } catch (error) {
-          console.error('Failed to load project user data:', error);
-        }
+        } catch (error) {}
         
         const userRoles = [{ projectId: projectId!, role: member.role === 'Mixed' ? 'Admin' : member.role as 'Admin' | 'Contributor' | 'Viewer', active: true }];
         
@@ -457,8 +533,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             const projectData = await response.json();
             currentProject = { id: projectData.id, title: projectData.name || 'Current Project' };
           }
-        } catch (error) {
-        }
+        } catch (error) {}
         
         setManageRoleDialog({
           open: true,
@@ -550,8 +625,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                     projectRole.role,
                     true
                   );
-                } catch (error) {
-                }
+                } catch (error) {}
               }
             })
           );
@@ -597,7 +671,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
     }
   }, [manageRoleDialog.member, projectId]);
-
 
   const handleRemoveFromProject = async (member: ProjectMember) => {
     if (!projectId) return;
@@ -651,12 +724,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       setMembers(prevMembers => 
         prevMembers.map(m => 
           m.id === member.id 
-            ? { 
-                ...m, 
-                role: 'Disabled' as const,
-                originalRole: m.role,
-                status: 'Active' as const 
-              } 
+            ? { ...m, role: 'Disabled' as const, originalRole: m.role, status: 'Active' as const } 
             : m
         )
       );
@@ -680,12 +748,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       setMembers(prevMembers => 
         prevMembers.map(m => 
           m.id === member.id 
-            ? { 
-                ...m, 
-                role: (m.originalRole || 'Viewer') as any,
-                originalRole: undefined,
-                status: 'Active' as const 
-              } 
+            ? { ...m, role: (m.originalRole || 'Viewer') as any, originalRole: undefined, status: 'Active' as const } 
             : m
         )
       );
@@ -699,7 +762,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
 
     if (member.id.startsWith('pending-')) {
       inviteService.removePendingInvite('project', projectId, member.email);
-      
       setPendingInvites(prev => 
         prev.filter(invite => invite.email !== member.email)
       );
@@ -719,12 +781,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       setMembers(prevMembers => 
         prevMembers.map(m => 
           m.id === member.id 
-            ? { 
-                ...m, 
-                role: 'Disabled' as const,
-                originalRole: m.role,
-                status: 'Active' as const 
-              } 
+            ? { ...m, role: 'Disabled' as const, originalRole: m.role, status: 'Active' as const } 
             : m
         )
       );
@@ -798,8 +855,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   };
 
-
-
   if (error) {
     return (
       <Card className="w-full">
@@ -828,7 +883,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   return (
     <>
       <div className="relative">
-        {/* Skeleton Content */}
         <Card className="w-full">
           <CardHeader>
             <div className="flex justify-between items-start">
@@ -1003,7 +1057,6 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           </CardContent>
         </Card>
 
-        {/* Spinner Overlay */}
         {loading && (
           <div className="absolute inset-0 bg-white/60 dark:bg-slate-950/60 backdrop-blur-[2px] z-50 flex items-center justify-center">
             <div className="flex flex-col items-center gap-4">
