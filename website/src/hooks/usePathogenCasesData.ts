@@ -57,7 +57,7 @@ export function usePathogenCasesData({
 
   React.useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }))
-  }, [filterSignature, scope.projectId, scope.pathogenId])
+  }, [filterSignature, scope.projectId, scope.pathogenId, scope.submissionId])
 
   const sortClause = React.useMemo(() => {
     if (!sorting) return undefined
@@ -104,7 +104,7 @@ export function usePathogenCasesData({
         sort: sortClause ? [sortClause] : undefined,
       })
     },
-    enabled: enabled && (!!scope.projectId || !!scope.pathogenId),
+    enabled: enabled && (!!scope.projectId || !!scope.pathogenId || !!scope.submissionId),
     keepPreviousData: true,
   })
 

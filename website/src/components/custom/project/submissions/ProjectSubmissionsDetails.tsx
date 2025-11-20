@@ -981,6 +981,7 @@ React.useEffect(() => {
                   publishedOnly={false}
                   showRowSelection={true}
                   additionalMust={validIsolateClauses}
+                  submissionOnly
                   onDataChange={({ total }) => setValidGridCount(total)}
                 />
               ) : (
@@ -1000,6 +1001,7 @@ React.useEffect(() => {
                   publishedOnly={false}
                   showRowSelection={true}
                   additionalMust={invalidIsolateClauses}
+                  submissionOnly
                   onDataChange={({ total }) => setInvalidGridCount(total)}
                 />
               ) : (

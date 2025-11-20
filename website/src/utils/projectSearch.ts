@@ -156,19 +156,19 @@ const buildSearchPayload = (
   const filterClauses: Record<string, unknown>[] = []
 
   if (options.projectId) {
-    filterClauses.push({ term: { 'projectId.keyword': options.projectId } })
+    filterClauses.push({ term: { 'project_id.keyword': options.projectId } })
   }
   if (options.pathogenId) {
-    filterClauses.push({ term: { 'pathogenId.keyword': options.pathogenId } })
+    filterClauses.push({ term: { 'pathogen_id.keyword': options.pathogenId } })
   }
   if (options.submissionId) {
     const submissionFields = [
-      'submissionId.keyword',
+      // 'submissionId.keyword',
       'submission_id.keyword',
-      'uploadId.keyword',
-      'upload_id.keyword',
-      'analysisId.keyword',
-      'analysis_id.keyword',
+      // 'uploadId.keyword',
+      // 'upload_id.keyword',
+      // 'analysisId.keyword',
+      // 'analysis_id.keyword',
     ]
     filterClauses.push({
       bool: {
@@ -178,7 +178,7 @@ const buildSearchPayload = (
     })
   }
   if (options.publishedOnly !== false) {
-    filterClauses.push({ term: { 'analysisState.keyword': 'PUBLISHED' } })
+    filterClauses.push({ term: { 'status.keyword': 'published' } })
   }
   if (options.filters) {
     options.filters.forEach((filter) => {

@@ -21,6 +21,7 @@ export interface PathogenGridProps {
   showDownload?: boolean
   showRowSelection?: boolean
   publishedOnly?: boolean
+  submissionOnly?: boolean
 }
 
 /**
@@ -42,6 +43,7 @@ export function PathogenGrid({
   showDownload = true,
   showRowSelection = false,
   publishedOnly = false,
+  submissionOnly = false,
 }: PathogenGridProps) {
   const columns = React.useMemo(
     () => getColumnsForPathogen<PathogenCaseRow>(pathogenType),
@@ -52,15 +54,19 @@ export function PathogenGrid({
     [pathogenType]
   )
 
+  const effectiveProjectId = submissionOnly ? undefined : projectId
+  const effectivePathogenId = submissionOnly ? undefined : pathogenId
+  const hasServerScope = !!effectiveProjectId || !!effectivePathogenId || !!submissionId
+
   const scope = React.useMemo(
     () => ({
-      projectId,
-      pathogenId,
+      projectId: effectiveProjectId,
+      pathogenId: effectivePathogenId,
       pathogenType,
       submissionId,
       publishedOnly,
     }),
-    [projectId, pathogenId, pathogenType, submissionId, publishedOnly]
+    [effectiveProjectId, effectivePathogenId, pathogenType, submissionId, publishedOnly]
   )
 
   const hasClientRows = Array.isArray(rows) && rows.length > 0
@@ -68,7 +74,7 @@ export function PathogenGrid({
   const { optionsById, boundsById } = useFilterDataSources<PathogenCaseRow>(
     specs,
     scope,
-    !!projectId && !hasClientRows
+    hasServerScope && !hasClientRows
   )
 
   const registry = useFilterRegistry<PathogenCaseRow>(hasClientRows && rows ? rows : [], specs, {
@@ -94,7 +100,7 @@ export function PathogenGrid({
     registry,
     columns,
     scope,
-    enabled: !!projectId && !hasClientRows,
+    enabled: hasServerScope && !hasClientRows,
     initialPageSize: pageSize,
     initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
     additionalMust,
@@ -152,8 +158,8 @@ export function PathogenGrid({
           setColumnVisibility={setVisibility}
         />
 
-      {!projectId && !hasClientRows ? (
-        <div className="text-sm text-gray-600 dark:text-gray-300">Project context missing.</div>
+      {!hasServerScope && !hasClientRows ? (
+        <div className="text-sm text-gray-600 dark:text-gray-300">Context missing for loading samples.</div>
       ) : loading ? (
         <div className="text-sm text-gray-600 dark:text-gray-300">Loading samples…</div>
       ) : (hasClientRows ? clientRows.length === 0 : serverData.rows.length === 0) ? (

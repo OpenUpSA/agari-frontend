@@ -40,7 +40,8 @@ export function useFilterDataSources<T>(
     [specs]
   )
 
-  const baseEnabled = enabled && (!!scope.projectId || !!scope.pathogenId)
+  const hasScope = !!scope.projectId || !!scope.pathogenId || !!scope.submissionId
+  const baseEnabled = enabled && hasScope
 
   const optionsQuery = useQuery({
     queryKey: [
