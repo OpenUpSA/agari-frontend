@@ -158,7 +158,7 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
   const handleDownloadLog = () => {
     if (filteredEntries.length === 0) return;
     
-    const headers = ['Date', 'User', 'Email', 'Action', 'Description'];
+    const headers = ['Date', 'User', 'Email', 'Action', 'Submission ID', 'Description'];
     const csvContent = [
       headers.join(','),
       ...filteredEntries.map(entry => {
@@ -175,6 +175,7 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
           sanitize(entry.userName),
           sanitize(entry.userEmail),
           sanitize(entry.action),
+          sanitize(entry.submissionId || ''),
           sanitize(entry.description),
         ].join(',');
       })
@@ -188,7 +189,6 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
-    // Safety check before removing child
     if (document.body.contains(link)) {
       document.body.removeChild(link);
     }
@@ -301,6 +301,11 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
                             <div className="text-sm text-gray-900 dark:text-gray-100">
                               {toTitleCase(entry.action)}
                             </div>
+                            {entry.submissionId && (entry.actionType === 'submission' || entry.actionType === 'file') && (
+                              <div className="text-sm text-gray-500 dark:text-gray-400 break-words">
+                                Submission ID: {entry.submissionId}
+                              </div>
+                            )}
                             {entry.description && entry.description !== `${entry.userName} ${entry.action}` && (
                               <div className="text-sm text-gray-500 dark:text-gray-400 break-words">
                                 {entry.description}

@@ -20,6 +20,7 @@ export type FrontendActivityLogEntry = {
   userName: string;
   userEmail: string;
   description: string;
+  submissionId?: string;
 }
 
 function parseLogEntry(logEntry: string): Record<string, any> {
@@ -113,12 +114,28 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     'data_download': { action: 'Downloaded data', actionType: 'file' },
   };
 
-  const mapped = actionMap[backendLog.log_type] || { 
+  let mapped = actionMap[backendLog.log_type] || { 
     action: backendLog.log_type.replace(/_/g, ' '), 
     actionType: 'project' as const 
   };
 
   const logData = parseLogEntry(backendLog.log_entry);
+
+
+  if (backendLog.log_type === 'project_user_deleted') {
+    let action = 'Removed User';
+    
+    if (logData.action_type === 'delete' || logData.delete_type === 'permanent' || logData.is_delete === true) {
+      action = 'Deleted User';
+    } else if (logData.action_type === 'disable' || logData.disable_user === true || logData.is_disabled === true) {
+      action = 'Disabled User';
+    }
+    
+    mapped = {
+      action: action,
+      actionType: 'user' as const
+    };
+  }
 
   let actorName = 'Unknown User';
   let actorEmail = '';
@@ -138,8 +155,21 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     actorName = logData.actor_name;
     actorEmail = logData.actor_email || '';
   }
+  
+  if (actorName === 'Unknown User' && !actorEmail) {
+    const availableEmail = backendLog.actor_email || backendLog.user_email || logData.action_email || logData.actor_email || logData.email || logData.user_email;
+    if (availableEmail) {
+      actorName = availableEmail;
+      actorEmail = availableEmail;
+    }
+  }
 
   let description = buildDescription(backendLog.log_type, logData, actorName, mapped.action);
+  
+  let submissionId: string | undefined;
+  if (mapped.actionType === 'submission' || mapped.actionType === 'file') {
+    submissionId = logData.submission_id || logData.submissionId || logData.id || backendLog.resource_id;
+  }
 
   return {
     id: backendLog.id,
@@ -149,6 +179,7 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     userName: actorName,
     userEmail: actorEmail,
     description: description,
+    submissionId: submissionId,
   };
 }
 
@@ -304,8 +335,16 @@ function buildDescription(
       return `${actionVerb} ${targetUser}`;
 
     case 'project_user_deleted':
-      const deletedUser = logData.target_email || logData.email || logData.user_email || 'a user';
-      return `Deleted ${deletedUser}`;
+      const affectedUser = logData.target_email || logData.email || logData.user_email || 'a user';
+      let userActionVerb = 'Removed';
+      
+      if (logData.action_type === 'delete' || logData.delete_type === 'permanent' || logData.is_delete === true) {
+        userActionVerb = 'Deleted';
+      } else if (logData.action_type === 'disable' || logData.disable_user === true || logData.is_disabled === true) {
+        userActionVerb = 'Disabled';
+      }
+      
+      return `${userActionVerb} ${affectedUser}`;
 
     case 'user_accepted':
     case 'org_user_accepted':
