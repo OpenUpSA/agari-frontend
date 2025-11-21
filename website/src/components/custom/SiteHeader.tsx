@@ -13,7 +13,7 @@ const pathogenLinks: Record<string, string> = {
   Mpox: '/pathogen/mpox',
   Klebsiella: '/pathogen/klebsiella',
   Cholera: '/pathogen/cholera',
-  'Covid 19': '/pathogen/covid-19',
+  'COVID-19': '/pathogen/covid-19',
   'Malaria Human': '/pathogen/malaria-human',
   'Malaria Vector': '/pathogen/malaria-vector',
 }

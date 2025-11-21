@@ -1,5 +1,6 @@
 import { projectService } from '@/services/projectService'
 import type { PathogenCaseRow } from '@/components/custom/grid/pathogenColumns/types'
+import JSZip from 'jszip'
 
 /**
  * Downloads isolate TSV metadata plus associated files for the given rows.
@@ -26,47 +27,87 @@ export async function downloadIsolatesForRows(selectedRows: PathogenCaseRow[]) {
     window.URL.revokeObjectURL(url)
   }
 
-  const triggerUrlDownload = (url: string, filename?: string) => {
-    const link = document.createElement('a')
-    link.href = url
-    if (filename) link.download = filename
-    link.target = '_blank'
-    link.rel = 'noopener noreferrer'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
+  const preferredDate = new Date().toISOString().split('T')[0]
 
   const result = await projectService.downloadIsolates(isolateIds)
   if (typeof window === 'undefined') return
 
-  if (result?.tsv_data) {
-    const tsvBlob = new Blob([result.tsv_data], {
-      type: 'text/tab-separated-values;charset=utf-8;',
-    })
-    triggerBlobDownload(
-      tsvBlob,
-      `agari_data_export_${new Date().toISOString().split('T')[0]}.tsv`
-    )
+  const zip = new JSZip()
+  const usedNames = new Set<string>()
+
+  const ensureUniqueFilename = (filename: string) => {
+    if (!usedNames.has(filename)) {
+      usedNames.add(filename)
+      return filename
+    }
+
+    const dotIndex = filename.lastIndexOf('.')
+    const base = dotIndex > -1 ? filename.slice(0, dotIndex) : filename
+    const ext = dotIndex > -1 ? filename.slice(dotIndex) : ''
+
+    let counter = 1
+    let candidate = `${base} (${counter})${ext}`
+    while (usedNames.has(candidate)) {
+      counter += 1
+      candidate = `${base} (${counter})${ext}`
+    }
+    usedNames.add(candidate)
+    return candidate
   }
 
-  result?.download_links?.forEach((link, index) => {
+  const filenameFromContentDisposition = (headerValue?: string | null) => {
+    if (!headerValue) return null
+    const match = headerValue.match(/filename\*?=(?:UTF-8'')?\"?([^\";]+)/i)
+    if (match?.[1]) return decodeURIComponent(match[1])
+    return null
+  }
+
+  const deriveFilename = (downloadUrl: string, fallback: string) => {
+    try {
+      const parsed = new URL(downloadUrl)
+      const lastSegment = parsed.pathname.split('/').filter(Boolean).pop()
+      if (lastSegment) return decodeURIComponent(lastSegment)
+    } catch {
+      // ignore parsing errors and use fallback
+    }
+    return fallback
+  }
+
+  const downloads = result?.download_links?.map(async (link, index) => {
     if (!link || !link.download_url) return
 
     const fallbackName =
       link.project_name && link.isolate_id
-        ? `${link.project_name}_${link.isolate_id}`
-        : `isolate_${link.isolate_id || index + 1}`
+        ? `${link.project_name}_${link.isolate_id}.fasta`
+        : `isolate_${link.isolate_id || index + 1}.fasta`
 
-    let derivedName = fallbackName
     try {
-      const parsed = new URL(link.download_url)
-      const lastSegment = parsed.pathname.split('/').filter(Boolean).pop()
-      if (lastSegment) derivedName = decodeURIComponent(lastSegment)
-    } catch {
-      // ignore parsing errors and use fallbackName
-    }
+      const response = await fetch(link.download_url)
+      if (!response.ok) throw new Error(`Failed to fetch ${link.download_url}`)
 
-    triggerUrlDownload(link.download_url, derivedName)
-  })
+      const blob = await response.blob()
+      const headerFilename = filenameFromContentDisposition(
+        response.headers.get('content-disposition')
+      )
+      const derivedName = deriveFilename(link.download_url, fallbackName)
+      const filename = ensureUniqueFilename(headerFilename || derivedName)
+
+      zip.file(filename, blob)
+    } catch {
+      // Keep the rest of the bundle available even if one file fails
+      console.error('Failed to fetch isolate file', link)
+    }
+  }) || []
+
+  if (result?.tsv_data) {
+    zip.file(
+      ensureUniqueFilename(`agari_data_export_${preferredDate}.tsv`),
+      result.tsv_data
+    )
+  }
+
+  await Promise.all(downloads)
+
+  const archiveBlob = await zip.generateAsync({ type: 'blob' })
+  triggerBlobDownload(archiveBlob, `agari_isolate_bundle_${preferredDate}.zip`)
 }

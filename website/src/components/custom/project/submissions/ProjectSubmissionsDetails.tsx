@@ -413,7 +413,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [])
 
   const isDraft = submission?.status === 'Draft'
-  const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
+  const validIsolateCount = validGridCount ?? 0
+  const missingSequenceCount = invalidGridCount ?? 0
+  const totalIsolateCount = validIsolateCount + missingSequenceCount
+  const hasValidationErrors = displayableErrors.length > 0
+  const hasMissingSequenceData = missingSequenceCount > 0
+  const isPublishable =
+    validIsolateCount > 0 &&
+    hasUploadedFastaFiles &&
+    !hasValidationErrors &&
+    !hasMissingSequenceData
   const canDelete = true
 
   const canPublishAnyDraft = permissions.canPublishAnyDraft(projectId, project?.organization)
@@ -749,7 +758,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           </div>
           <div className="ml-3 flex-1">
             <p className="text-sm font-semibold">Published</p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">{validSamples.length} of {totalRecords} isolates in '{submission.title}' have been published.</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{totalIsolateCount || validIsolateCount} isolates in '{submission.title}' have been published.</p>
           </div>
         </div>
       )
@@ -989,7 +998,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const getPublishButtonTooltip = () => {
     if (!canPublishThisSubmission) return "You don't have permission to publish this submission"
     if (!hasUploadedFastaFiles) return "FASTA files must be uploaded to storage before publishing"
-    if (!validSamples.length) return "No valid samples to publish"
+    if (hasValidationErrors) return "Resolve all validation errors before publishing"
+    if (hasMissingSequenceData) return "All isolates must include sequence data before publishing"
+    if (!validIsolateCount) return "No isolates to publish"
     return ""
   }
 
@@ -1053,7 +1064,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
               >
                 <Rocket className="mr-2 h-4 w-4" />
-                Publish {validSamples.length} of {totalRecords} isolates
+                {/* Publish {totalIsolateCount || validIsolateCount} isolates */}
+                Publish
               </Button>
             ) : (
               canPublishThisSubmission && (
@@ -1085,7 +1097,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             <div className="px-6 pt-4">
               <TabsList>
                 <TabsTrigger value="valid">
-                  {isDraft ? 'Eligible for publishing' : 'Published'}
+                  {'Correct'}
+                  {/* {isDraft ? 'Eligible for publishing' : 'Published'} */}
                   {formatTabCount(validGridCount ?? undefined)}
                 </TabsTrigger>
                 <TabsTrigger value="missingFasta">
@@ -1107,13 +1120,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   submissionId={submissionId}
                   pathogenType={gridPathogenType}
                   publishedOnly={false}
-                  showRowSelection={true}
+                  
+                  showDownload={false}
+                  // showRowSelection={true}
+                  showRowSelection={false}
+                  
                   additionalMust={validIsolateClauses}
                   submissionOnly
-                  onDataChange={({ total, loading }) => {
-                    if (loading) return
-                    setValidGridCount(total)
-                  }}
                 />
               ) : (
                 <div className="text-center text-gray-500 dark:text-gray-400 py-8">
@@ -1130,13 +1143,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   submissionId={submissionId}
                   pathogenType={gridPathogenType}
                   publishedOnly={false}
-                  showRowSelection={true}
+
+                  showDownload={false}
+                  // showRowSelection={true}
+                  showRowSelection={false}
+
                   additionalMust={invalidIsolateClauses}
                   submissionOnly
-                  onDataChange={({ total, loading }) => {
-                    if (loading) return
-                    setInvalidGridCount(total)
-                  }}
                 />
               ) : (
                 <div className="text-center py-12">

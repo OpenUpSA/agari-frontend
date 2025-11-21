@@ -27,7 +27,8 @@ export async function createServer(
   hmrPort?: number,
 ) {
 
-  const logger = (!isTest && !isProd) ? { level: 'info', stream: loggerStream } : undefined
+  const logger = (!isTest) ? { level: 'info', stream: loggerStream } : undefined
+  // const logger = (!isTest && !isProd) ? { level: 'info', stream: loggerStream } : undefined
   
   const fastify = Fastify({ logger })
 
@@ -51,10 +52,10 @@ export async function createServer(
       brotliOptions: { flush: zlib.constants.BROTLI_OPERATION_FLUSH },
       zlibOptions: { flush: zlib.constants.Z_SYNC_FLUSH }
     })
-
     await fastify.register(import('@fastify/static'), {
       root: path.join(root, 'dist/client'),
       prefix: '/',
+      wildcard: false,
     })
   }
 
@@ -91,7 +92,6 @@ export async function createServer(
         }
       })()
 
-      console.info('Rendering: ', url, '...')
       await entry.render({ request, reply, head: viteHead })
     } catch (e: any) {
       if (!isProd && vite) {
