@@ -6,7 +6,7 @@ import type { PathogenCaseRow, PathogenType } from '@/components/custom/grid/pat
 import type { ColumnDef } from '@/components/custom/grid/useDataGrid'
 import type { DataGridSorting, GridPaginationState } from '@/components/custom/grid/DataGrid'
 
-const SORTING_ENABLED = false
+const SORTING_ENABLED = true
 
 interface UsePathogenCasesDataScope {
   projectId?: string

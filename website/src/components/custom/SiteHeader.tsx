@@ -105,19 +105,19 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
                   </button>
                 </Link>
               )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:block">
               <Link to="/guides">
-                <button
-                  className={tabClass(isGuidesRoute)}
-                >
+                <button className={tabClass(isGuidesRoute)}>
                   <div className="flex items-center px-1">
                     <span className="text-sm font-medium text-green-600">Guides</span>
                   </div>
                 </button>
               </Link>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
             {currentUser ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
