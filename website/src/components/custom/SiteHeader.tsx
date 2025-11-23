@@ -30,11 +30,13 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
 
   const [isPathogenRoute, setIsPathogenRoute] = useState(pathname.startsWith('/pathogen/'))
   const [isProjectsRoute, setIsProjectsRoute] = useState(pathname === '/projects')
+  const [isDashboardRoute, setIsDashboardRoute] = useState(pathname === '/dashboard')
   const [isGuidesRoute, setIsGuidesRoute] = useState(pathname.startsWith('/guides'))
 
   useEffect(() => {
     setIsPathogenRoute(pathname.startsWith('/pathogen/'))
     setIsProjectsRoute(pathname === '/projects')
+    setIsDashboardRoute(pathname === '/dashboard')
     setIsGuidesRoute(pathname.startsWith('/guides'))
   }, [pathname])
 
@@ -76,6 +78,14 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
           </Link>
 
             <div className="flex gap-1">
+              <Link to="/dashboard">
+                <button className={tabClass(isDashboardRoute)}>
+                  <div className="flex items-center px-1">
+                    <span className="text-sm font-medium">Dashboard</span>
+                  </div>
+                </button>
+              </Link>
+
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className={tabClass(isPathogenRoute)}>
@@ -218,6 +228,18 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
       {isMobileMenuOpen && (
         <nav className="sm:hidden border-t border-gray-200 dark:border-gray-800" id="mobile-menu">
           <div className="px-2 pt-2 pb-3 space-y-1">
+            <Link
+              to="/dashboard"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={`block rounded-md px-3 py-2 text-base font-medium ${
+                isDashboardRoute
+                  ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-50'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80'
+              }`}
+            >
+              Dashboard
+            </Link>
+            
             <div className="text-sm font-semibold text-gray-500 dark:text-gray-400 px-3 py-2">
               Pathogens
             </div>
