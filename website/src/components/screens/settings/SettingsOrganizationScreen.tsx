@@ -15,6 +15,8 @@ import { OrganisationActivityLogSection } from '@/components/custom/settings/Org
 import { OrganisationInviteMembersDialog, type OrganisationInviteRole } from '@/components/custom/settings/OrganisationInviteMembersDialog'
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useUser } from '@/components/providers/UserProvider'
+import { getPendingOrgInvitesFromActivityLog, type PendingInvite } from '@/utils/invitationHelpers'
 
 export type OrgForm = {
   name: string
@@ -71,6 +73,7 @@ export function SettingsOrganizationScreen() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const permissions = usePermissions()
+  const { currentUser } = useUser()
   const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false)
   const [isManageRoleDialogOpen, setIsManageRoleDialogOpen] = useState(false)
   const [selectedMember, setSelectedMember] = useState<ProjectMember | null>(null)
@@ -79,14 +82,7 @@ export function SettingsOrganizationScreen() {
     availableProjects: Array<{id: string; title: string}>;
   }>({ projectRoles: [], availableProjects: [] })
   const [pendingNewOwnerEmail, setPendingNewOwnerEmail] = useState<string>('')
-  
-  const [pendingInvites, setPendingInvites] = useState<Array<{
-    email: string;
-    role: string;
-    invitedAt: number;
-  }>>([])
 
-  // Simple delay to extend skeleton visibility for smooth transition - MOVED TO TOP
   const [showExtendedSkeleton, setShowExtendedSkeleton] = React.useState(true);
 
   const userQuery = useQuery({
@@ -123,54 +119,23 @@ export function SettingsOrganizationScreen() {
     gcTime: 15 * 60 * 1000,
   })
 
-  React.useEffect(() => {
-    if (orgId) {
-      const storageKey = `agari_pending_invites_${orgId}`;
-      const saved = localStorage.getItem(storageKey);
-      
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          
-          const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
-          const validInvites = parsed.filter((invite: any) => 
-            invite.invitedAt > thirtyDaysAgo
-          );
-          
-          setPendingInvites(validInvites);
-          
-          if (validInvites.length !== parsed.length) {
-            localStorage.setItem(storageKey, JSON.stringify(validInvites));
-          }
-        } catch (error) {
-          console.error('Failed to load pending invites from localStorage:', error);
-          localStorage.removeItem(storageKey);
-        }
-      }
-    }
-  }, [orgId]);
+  const orgActivityLogQuery = useQuery({
+    queryKey: ['activity-log', orgId],
+    queryFn: async () => {
+      if (!orgId) throw new Error('No organisation found');
+      const response = await folioApi.getActivityLog(orgId);
+      if (!response.ok) throw new Error('Failed to fetch activity log');
+      return await response.json();
+    },
+    enabled: !!orgId,
+    refetchInterval: 30000,
+    staleTime: 10000,
+  });
 
-  React.useEffect(() => {
-    if (orgId && pendingInvites.length >= 0) {
-      const storageKey = `agari_pending_invites_${orgId}`;
-      
-      if (pendingInvites.length === 0) {
-        localStorage.removeItem(storageKey);
-      } else {
-        localStorage.setItem(storageKey, JSON.stringify(pendingInvites));
-      }
-    }
-  }, [pendingInvites, orgId]);
-
-  React.useEffect(() => {
-    if (membersQuery.data) {
-      const memberEmails = new Set(membersQuery.data.map((m: any) => m.email.toLowerCase()));
-      
-      setPendingInvites(prev => 
-        prev.filter(invite => !memberEmails.has(invite.email.toLowerCase()))
-      );
-    }
-  }, [membersQuery.data]);
+  const pendingOrgInvites = React.useMemo(() => {
+    if (!orgActivityLogQuery.data) return [];
+    return getPendingOrgInvitesFromActivityLog(orgActivityLogQuery.data);
+  }, [orgActivityLogQuery.data]);
 
   useEffect(() => {
     if (permissions.ready && orgId) {
@@ -270,6 +235,7 @@ export function SettingsOrganizationScreen() {
       
       if (orgId) {
         queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] })
+        queryClient.invalidateQueries({ queryKey: ['activity-log', orgId] })
       }
     },
     onError: (err: any) => {
@@ -293,15 +259,9 @@ export function SettingsOrganizationScreen() {
     saveMutation.mutate(data)
   }
 
-  const handleMembersInvited = (invitedEmails: string[], selectedRole: OrganisationInviteRole) => {
-    const newPendingInvites = invitedEmails.map(email => ({
-      email,
-      role: selectedRole,
-      invitedAt: Date.now()
-    }));
-    
-    setPendingInvites(prev => [...prev, ...newPendingInvites]);
+  const handleMembersInvited = () => {
     if (orgId) {
+      queryClient.invalidateQueries({ queryKey: ['activity-log', orgId] })
       queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] })
     }
   }
@@ -310,21 +270,29 @@ export function SettingsOrganizationScreen() {
     setIsInviteDialogOpen(true)
   }
 
-  const handleManageMember = async (member: ProjectMember) => {
+  const handleMemberUpdated = React.useCallback(() => {
+    if (orgId) {
+      queryClient.refetchQueries({ queryKey: ['organisation-members', orgId] });
+    }
+  }, [orgId, queryClient]);
+
+  const handleManageMember = React.useCallback(async (member: ProjectMember) => {
     if (member.role === 'Owner') {
       return;
     }
     
-    setSelectedMember(member);
+    if (currentUser && (
+      member.id === currentUser.id || 
+      (member.email && currentUser.email && 
+       member.email.toLowerCase() === currentUser.email.toLowerCase())
+    )) {
+      return;
+    }
     
     try {
       let userData: any = null;
       
       try {
-        if (!orgId) {
-          return;
-        }
-        
         const orgResponse = await folioApi.listOrganisationMembers(orgId);
         
         if (orgResponse.ok) {
@@ -336,6 +304,7 @@ export function SettingsOrganizationScreen() {
           );
         }
       } catch (error) {
+        console.warn('Failed to get user from organization endpoint:', error);
       }
       
       if (!userData) {
@@ -375,19 +344,35 @@ export function SettingsOrganizationScreen() {
               
               if (response.ok) {
                 const projectData = await response.json();
-                return { id: projectData.id, title: projectData.name || 'Untitled' };
+                
+                const projectTitle = projectData.name || 
+                                   projectData.title || 
+                                   projectData.display_name || 
+                                   projectData.project_name ||
+                                   projectData.displayName ||
+                                   projectData.projectName ||
+                                   'Untitled Project';
+                                   
+                return { id: projectData.id || projectId, title: projectTitle };
+              } else {
+                return { id: projectId, title: `Project ${projectId}` };
               }
             } catch (error) {
+              return { id: projectId, title: `Project ${projectId}` };
             }
-            return null;
           })
         );
         
         const validResults = results
-          .filter((r): r is PromiseFulfilledResult<{id: string; title: string} | null> => 
-            r.status === 'fulfilled' && r.value !== null)
-          .map(r => r.value!);
-        
+          .map((r, index) => {
+            if (r.status === 'fulfilled' && r.value !== null) {
+              return r.value;
+            } else {
+              const projectId = userAssignedProjectIds[index];
+              return { id: projectId, title: `Project ${projectId}` };
+            }
+          })
+          .filter(project => project !== null);
         userAssignedProjects.push(...validResults);
       }
       
@@ -396,12 +381,14 @@ export function SettingsOrganizationScreen() {
         availableProjects: userAssignedProjects
       });
       
+      setSelectedMember(member);
       setIsManageRoleDialogOpen(true);
       
     } catch (error) {
+      console.error('Failed to fetch user project roles:', error);
       toast.error('Failed to load user project roles');
     }
-  }
+  }, [orgId, currentUser]);
 
   const handleRoleSave = async (newRole: string, _isActive: boolean, _projectRoles?: any[]) => {
     if (!selectedMember) return;
@@ -449,10 +436,7 @@ export function SettingsOrganizationScreen() {
     if (!orgId) return
 
     if (member.id.startsWith('pending-')) {
-      setPendingInvites(prev => 
-        prev.filter(invite => invite.email !== member.email)
-      );
-      toast.success(`Removed pending invitation for ${member.email}`);
+      toast.error('Cannot delete pending invitations. They will expire automatically or be removed when accepted.');
       return;
     }
 
@@ -564,33 +548,51 @@ export function SettingsOrganizationScreen() {
           }
         }
         
+        const userId = member.user_id || member.id;
+        
         return {
-          id: member.user_id || member.id,
+          id: userId,
           name: fullName,
           email: member.email,
           role: displayRole,
           status: 'Active',
           projectCount: projectCount || member.projectCount || 0,
-          showAllProjects: member.showAllProjects || false
+          showAllProjects: member.showAllProjects || false,
         };
       });
   }, [membersQuery.data]);
 
-  const pendingMembersFromState: ProjectMember[] = React.useMemo(() => {
-    return pendingInvites.map(invite => ({
-      id: `pending-${invite.email}`,
-      name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
-      email: invite.email,
-      role: invite.role,
-      status: 'Invited',
-      projectCount: 0,
-      showAllProjects: invite.role.includes('Organisation'),
-    }));
-  }, [pendingInvites]);
+  const pendingMembersFromActivityLog: ProjectMember[] = React.useMemo(() => {
+    return pendingOrgInvites.map((invite: PendingInvite) => {
+      const roleMap: Record<string, string> = {
+        'org-admin': 'Organisation Admin',
+        'org-contributor': 'Organisation Contributor',
+        'org-viewer': 'Organisation Viewer',
+        'Admin': 'Organisation Admin',
+        'Contributor': 'Organisation Contributor',
+        'viewer': 'Organisation Viewer',
+        'Viewer': 'Organisation Viewer',
+      };
+  
+      const displayRole = roleMap[invite.role] || invite.role;
+  
+      return {
+        id: `pending-${invite.email}`,
+        name: invite.email.split('@')[0].charAt(0).toUpperCase() + invite.email.split('@')[0].slice(1),
+        email: invite.email,
+        role: displayRole,
+        status: 'Invited',
+        projectCount: 0,
+        showAllProjects: displayRole.includes('Admin') || 
+                        displayRole.includes('Contributor') ||
+                        displayRole.includes('Viewer'),
+      };
+    });
+  }, [pendingOrgInvites]);
   
   const allMappedMembers = React.useMemo(() => {
-    return [...pendingMembersFromState, ...mappedMembers];
-  }, [pendingMembersFromState, mappedMembers]);
+    return [...pendingMembersFromActivityLog, ...mappedMembers];
+  }, [pendingMembersFromActivityLog, mappedMembers]);
 
   if (userQuery.isLoading || orgQuery.isLoading || showExtendedSkeleton) {
     return (
@@ -658,7 +660,7 @@ export function SettingsOrganizationScreen() {
   return (
     <div className="min-h-screen bg-neutral-50">
       <div className="max-w-[1440px] mx-auto px-6 py-6">
-      <div className="mb-8">
+        <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">Settings</h1>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
             Manage settings for {orgName}.
@@ -666,7 +668,7 @@ export function SettingsOrganizationScreen() {
         </div>
         
         <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
-        <nav className="md:w-56">
+          <nav className="md:w-56">
             <div className="sticky top-24 space-y-1">
               {visibleNav.map((item) => (
                 <a
@@ -710,12 +712,13 @@ export function SettingsOrganizationScreen() {
             {permissions.canManageOrgMembers(orgId) && (
               <MembersSection
                 activeMembers={mappedMembers}
-                pendingInvitations={pendingMembersFromState}
+                pendingInvitations={pendingMembersFromActivityLog}
                 saving={false}
                 loading={membersQuery.isLoading}
                 onInviteMembers={handleInviteMembers}
                 onManageMember={handleManageMember}
                 onDeleteMember={handleDeleteMember}
+                onMemberUpdated={handleMemberUpdated}
                 organisationId={orgId}
                 canManageMembers={permissions.canManageOrgMembers(orgId)}
               />

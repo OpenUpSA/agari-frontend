@@ -16,6 +16,7 @@ import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as AcceptInviteProjectRouteImport } from './routes/accept-invite-project'
 import { Route as AcceptInviteOrgRouteImport } from './routes/accept-invite-org'
 import { Route as IndexRouteImport } from './routes/index'
@@ -70,6 +71,11 @@ const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInviteProjectRoute = AcceptInviteProjectRouteImport.update({
@@ -191,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/profile': typeof ProfileRoute
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/profile': typeof ProfileRoute
@@ -248,6 +256,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/profile': typeof ProfileRoute
@@ -281,6 +290,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/dashboard'
     | '/login'
     | '/privacy-policy'
     | '/profile'
@@ -310,6 +320,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/dashboard'
     | '/login'
     | '/privacy-policy'
     | '/profile'
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/dashboard'
     | '/login'
     | '/privacy-policy'
     | '/profile'
@@ -369,6 +381,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcceptInviteOrgRoute: typeof AcceptInviteOrgRoute
   AcceptInviteProjectRoute: typeof AcceptInviteProjectRoute
+  DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   ProfileRoute: typeof ProfileRoute
@@ -426,6 +439,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accept-invite-project': {
@@ -642,6 +662,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcceptInviteOrgRoute: AcceptInviteOrgRoute,
   AcceptInviteProjectRoute: AcceptInviteProjectRoute,
+  DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   ProfileRoute: ProfileRoute,

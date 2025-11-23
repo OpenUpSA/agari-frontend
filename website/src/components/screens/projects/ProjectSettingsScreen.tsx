@@ -11,6 +11,8 @@ import { projectService } from '@/services/projectService';
 import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 import { ProjectSettingsSkeleton } from '@/components/custom/project/ProjectSettingsSkeleton';
+import { folioApi } from '@/utils/apiClient';
+import { getPendingProjectInvitesFromActivityLog } from '@/utils/invitationHelpers';
 
 const ErrorMessage = React.memo(({ message }: { message: string }) => (
   <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
@@ -72,31 +74,21 @@ export function ProjectSettingsScreen() {
   }, [projectQuery.data, permissions.ready]);
 
   const activityLogQuery = useQuery({
-    queryKey: ['project', studyId, 'activity-log'],
-    queryFn: async (): Promise<ActivityLogEntry[]> => {
-      try {
-        const analyses = await projectService.getProjectAnalyses(studyId);
-        return analyses.map((analysis: any, index: number) => ({
-          id: analysis.analysisId || `activity-${index}`,
-          timestamp: analysis.createdAt || new Date().toISOString(),
-          action: analysis.status === 'published' ? 'Published' : 'Uploaded',
-          userName: analysis.info?.submittedBy || 'System User',
-          userEmail: '',
-          projectId: studyId,
-          projectTitle: projectQuery.data?.title || 'Unknown Project',
-          submissionId: analysis.analysisId,
-          uploadedFiles: analysis.files?.map((f: any) => f.fileName) || []
-        }));
-      } catch (error) {
-        return [];
-      }
+    queryKey: ['activity-log', studyId],
+    queryFn: async () => {
+      const response = await folioApi.getActivityLog(studyId);
+      if (!response.ok) throw new Error('Failed to fetch activity log');
+      return await response.json();
     },
     enabled: !!studyId,
-    staleTime: 10 * 60 * 1000,
-    gcTime: 20 * 60 * 1000,
-    retry: 1,
-    refetchOnWindowFocus: false,
+    refetchInterval: 30000,
+    staleTime: 10000,
   });
+
+  const pendingProjectInvites = React.useMemo(() => {
+    if (!activityLogQuery.data) return [];
+    return getPendingProjectInvitesFromActivityLog(activityLogQuery.data);
+  }, [activityLogQuery.data]);
 
   const displayToast = React.useCallback((message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'success') {
@@ -169,8 +161,9 @@ export function ProjectSettingsScreen() {
   }, [projectQuery.data, queryClient, studyId, displayToast]);
 
   const handleMembersInvited = React.useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['activity-log', studyId] });
     activityLogQuery.refetch();
-  }, [activityLogQuery]);
+  }, [activityLogQuery, queryClient, studyId]);
 
   if (projectQuery.error) {
     return <ErrorMessage message="Failed to load project data. Please check if the study exists and try again." />;
@@ -195,6 +188,7 @@ export function ProjectSettingsScreen() {
           project={projectQuery.data}
           members={[]}
           activityLog={activityLogQuery.data || []}
+          pendingInvites={pendingProjectInvites}
           onSaveProject={handleSaveProject}
           onSavePolicy={handleSavePolicy}
           onMembersInvited={handleMembersInvited}

@@ -83,13 +83,9 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   const [hoveredStatus, setHoveredStatus] = useState<string | null>(null);
   const [loadingRoles, setLoadingRoles] = useState(false);
   
-  const [pendingInvites, setPendingInvites] = useState<Array<{
-    email: string;
-    role: string;
-    invitedAt: number;
-  }>>([]);
-
   const [enrichedPendingMembers, setEnrichedPendingMembers] = useState<ProjectMember[]>([]);
+  
+  const [activityLog, setActivityLog] = useState<any[]>([]);
 
   const [projectCache, setProjectCache] = useState<Map<string, {id: string; title: string}>>(new Map());
 
@@ -162,21 +158,73 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
   }, [permissions.ready, organizationId, permissions]);
 
   React.useEffect(() => {
-    const loadAndEnrichInvites = async () => {
+    const loadActivityLog = async () => {
       if (!projectId) return;
       
       try {
-        const invites = inviteService.getPendingProjectInvites(projectId);
+        const response = await folioApi.getActivityLog(projectId);
+        if (!response.ok) {
+          console.warn('Failed to fetch activity log');
+          return;
+        }
         
-        const formattedInvites = invites.map(invite => ({
-          email: String(invite.email || ''),
-          role: String(invite.role || 'Viewer'),
-          invitedAt: new Date(invite.invited_at).getTime()
-        }));
+        const data = await response.json();
+        setActivityLog(data);
+      } catch (error) {
+        console.error('Failed to load activity log:', error);
+      }
+    };
+    
+    loadActivityLog();
+    
+    const interval = setInterval(loadActivityLog, 30000);
+    return () => clearInterval(interval);
+  }, [projectId, refreshTrigger]);
+
+  React.useEffect(() => {
+    const loadAndEnrichInvites = async () => {
+      if (!projectId || !activityLog.length) return;
+      
+      try {
+        const invitedUsers = new Map<string, any>();
+        const acceptedEmails = new Set<string>();
+
+        activityLog.forEach(entry => {
+          if (entry.log_type === 'user_accepted' || entry.log_type === 'user_added') {
+            try {
+              const logData = JSON.parse(entry.log_entry);
+              const email = logData.email || logData.user_email || logData.target_email;
+              if (email) {
+                acceptedEmails.add(email.toLowerCase());
+              }
+            } catch (error) {}
+          }
+        });
+
+        activityLog.forEach(entry => {
+          if (entry.log_type === 'user_invited') {
+            try {
+              const logData = JSON.parse(entry.log_entry);
+              const email = logData.email || logData.target_email || logData.user_email;
+              const role = logData.role || 'Viewer';
+
+              if (email && !acceptedEmails.has(email.toLowerCase())) {
+                const existingInvite = invitedUsers.get(email.toLowerCase());
+                if (!existingInvite || new Date(entry.created_at) > new Date(existingInvite.invitedAt)) {
+                  invitedUsers.set(email.toLowerCase(), {
+                    email,
+                    role,
+                    invitedAt: entry.created_at
+                  });
+                }
+              }
+            } catch (error) {}
+          }
+        });
+
+        const pendingInvites = Array.from(invitedUsers.values());
         
-        setPendingInvites(formattedInvites);
-        
-        if (organizationId) {
+        if (organizationId && pendingInvites.length > 0) {
           try {
             const orgResponse = await folioApi.listOrganisationMembers(organizationId);
             
@@ -184,7 +232,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
               const orgData = await orgResponse.json();
               const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
               
-              const enrichedMembers = formattedInvites.map((invite, index) => {
+              const enrichedMembers = pendingInvites.map((invite, index) => {
                 const emailStr = String(invite.email || '');
                 const roleStr = String(invite.role || 'Viewer');
                 
@@ -207,7 +255,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                 }
                 
                 return {
-                  id: `pending-${emailStr}-${invite.invitedAt}-${index}`,
+                  id: `pending-${emailStr}-${new Date(invite.invitedAt).getTime()}-${index}`,
                   name: displayName,
                   email: emailStr,
                   role: roleStr as ProjectMember['role'],
@@ -225,12 +273,12 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           }
         }
         
-        const basicMembers = formattedInvites.map((invite, index) => {
+        const basicMembers = pendingInvites.map((invite, index) => {
           const emailStr = String(invite.email || '');
           const roleStr = String(invite.role || 'Viewer');
           
           return {
-            id: `pending-${emailStr}-${invite.invitedAt}-${index}`,
+            id: `pending-${emailStr}-${new Date(invite.invitedAt).getTime()}-${index}`,
             name: emailStr ? 
               emailStr.split('@')[0].charAt(0).toUpperCase() + emailStr.split('@')[0].slice(1) : 
               'Unknown User',
@@ -250,18 +298,9 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     };
     
     loadAndEnrichInvites();
-  }, [projectId, organizationId, refreshTrigger]);
+  }, [projectId, organizationId, activityLog, refreshTrigger]);
 
-  React.useEffect(() => {
-    if (members.length > 0 && pendingInvites.length > 0) {
-      const memberEmails = new Set(members.map(m => m.email?.toLowerCase()).filter(Boolean));
-      setPendingInvites(prev => 
-        prev.filter(invite => invite.email && !memberEmails.has(invite.email.toLowerCase()))
-      );
-    }
-  }, [members]);
-
-  useEffect(() => {
+useEffect(() => {
     const fetchMembers = async () => {
       if (!projectId) {
         setLoading(false);
@@ -327,12 +366,12 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             projectCount = allProjects.size;
             
             if (projectCount > 1) {
-              const roleCount = 
-                (adminProjects.length > 0 ? 1 : 0) +
-                (contributorProjects.length > 0 ? 1 : 0) +
-                (viewerProjects.length > 0 ? 1 : 0);
+              const rolesInProjects = [];
+              if (adminProjects.length > 0) rolesInProjects.push('Admin');
+              if (contributorProjects.length > 0) rolesInProjects.push('Contributor');
+              if (viewerProjects.length > 0) rolesInProjects.push('Viewer');
               
-              if (roleCount > 1) {
+              if (rolesInProjects.length > 1) {
                 finalRole = 'Mixed';
               }
             }
@@ -709,84 +748,12 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     }
   };
 
-  const handleDisableUser = async (member: ProjectMember) => {
-    if (!member.id) return;
-
-    try {
-      const response = await folioApi.disableUser(member.id);
-      
-      if (!response.ok) {
-        throw new Error(`Failed to disable user: ${response.status}`);
-      }
-      
-      toast.success(`Successfully disabled ${member.name}.`);
-      
-      setMembers(prevMembers => 
-        prevMembers.map(m => 
-          m.id === member.id 
-            ? { ...m, role: 'Disabled' as const, originalRole: m.role, status: 'Active' as const } 
-            : m
-        )
-      );
-    } catch (error) {
-      toast.error(`Failed to disable ${member.name}`);
-    }
-  };
-
-  const handleEnableUser = async (member: ProjectMember) => {
-    if (!member.id) return;
-
-    try {
-      const response = await folioApi.enableUser(member.id);
-      
-      if (!response.ok) {
-        throw new Error(`Failed to enable user: ${response.status}`);
-      }
-      
-      toast.success(`Successfully enabled ${member.name}.`);
-      
-      setMembers(prevMembers => 
-        prevMembers.map(m => 
-          m.id === member.id 
-            ? { ...m, role: (m.originalRole || 'Viewer') as any, originalRole: undefined, status: 'Active' as const } 
-            : m
-        )
-      );
-    } catch (error) {
-      toast.error(`Failed to enable ${member.name}`);
-    }
-  };
-
   const handleDeleteMember = async (member: ProjectMember) => {
     if (!projectId) return;
 
     if (member.id.startsWith('pending-')) {
-      inviteService.removePendingInvite('project', projectId, member.email);
-      setPendingInvites(prev => 
-        prev.filter(invite => invite.email !== member.email)
-      );
-      toast.success(`Removed pending invitation for ${member.email}`);
+      toast.error('Cannot revoke pending invitations. They will expire automatically or be removed when accepted.');
       return;
-    }
-
-    try {
-      const response = await folioApi.disableUser(member.id);
-      
-      if (!response.ok) {
-        throw new Error(`Failed to delete user: ${response.status}`);
-      }
-      
-      toast.success(`Successfully deleted ${member.name} from the platform.`);
-      
-      setMembers(prevMembers => 
-        prevMembers.map(m => 
-          m.id === member.id 
-            ? { ...m, role: 'Disabled' as const, originalRole: m.role, status: 'Active' as const } 
-            : m
-        )
-      );
-    } catch (error) {
-      toast.error(`Failed to delete ${member.name}`);
     }
   };
 
@@ -974,7 +941,9 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                                 <div className="text-sm text-gray-500 dark:text-gray-400">
                                   {member.showAllProjects 
                                     ? 'All projects'
-                                    : `${member.projectCount || 1} project${(member.projectCount || 1) !== 1 ? 's' : ''}`}
+                                    : (member.projectCount && member.projectCount > 1) 
+                                      ? `${member.projectCount} projects` 
+                                      : null}
                                 </div>
                               )}
                             </div>
@@ -1004,35 +973,10 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                                   </DropdownMenuItem>
                                   <DropdownMenuItem 
                                     onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
-                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer'}
+                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400 text-red-600' : 'cursor-pointer text-red-600'}
                                     disabled={member.role === 'Owner' || isCurrentUser(member)}
                                   >
                                     Remove from project
-                                  </DropdownMenuItem>
-                                  <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
-                                  {member.role === 'Disabled' ? (
-                                    <DropdownMenuItem 
-                                      onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleEnableUser(member)} 
-                                      className={isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-green-600'}
-                                      disabled={isCurrentUser(member) || !canDisableUser()}
-                                    >
-                                      Enable user
-                                    </DropdownMenuItem>
-                                  ) : (
-                                    <DropdownMenuItem 
-                                      onClick={isCurrentUser(member) || !canDisableUser() ? undefined : () => handleDisableUser(member)} 
-                                      className={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser() ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                      disabled={member.role === 'Owner' || isCurrentUser(member) || !canDisableUser()}
-                                    >
-                                      Disable user
-                                    </DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuItem 
-                                    onClick={isCurrentUser(member) ? undefined : () => handleDeleteMember(member)} 
-                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-red-600'}
-                                    disabled={member.role === 'Owner' || isCurrentUser(member)}
-                                  >
-                                    Delete user
                                   </DropdownMenuItem>
                                 </>
                               )}

@@ -1,173 +1,117 @@
-export interface InvitationStatus {
-  isPending: boolean;
-  inviteOrgId?: string;
-  inviteType?: 'organisation' | 'project' | 'none';
-  pendingProjects?: string[];
+type ActivityLogEntry = {
+  log_type: string;
+  log_entry: string;
+  created_at: string;
+  resource_id: string;
 }
 
-export interface UserWithInvitationStatus {
-  user_id: string;
+export type PendingInvite = {
   email: string;
-  name?: string;
-  surname?: string;
-  username?: string;
-  role?: string;
-  joined_at?: string;
-  projectCount?: number;
-  isMixed?: boolean;
-  showAllProjects?: boolean;
-  invitationStatus: InvitationStatus;
+  role: string;
+  invitedAt: string;
+  invitedBy?: string;
 }
 
-export function getInvitationStatus(user: any, currentOrgId?: string): InvitationStatus {
-  const inviteOrgId = user.attributes?.['invite_org_id']?.[0] || 
-                      user.invite_org_id || 
-                      user.attributes?.invite_org_id;
+export function getPendingProjectInvitesFromActivityLog(
+  activityLog: ActivityLogEntry[]
+): PendingInvite[] {
+  const invitedUsers = new Map<string, PendingInvite>();
+  const acceptedEmails = new Set<string>();
 
-  if (inviteOrgId) {
-    const isOrgInvitePending = currentOrgId ? inviteOrgId === currentOrgId : true;
-    return {
-      isPending: isOrgInvitePending,
-      inviteOrgId,
-      inviteType: 'organisation'
-    };
-  }
-
-  const projectAdminIds = user.attributes?.['project-admin'] || [];
-  const projectContributorIds = user.attributes?.['project-contributor'] || [];
-  const projectViewerIds = user.attributes?.['project-viewer'] || [];
-  
-  const hasProjectRoles = projectAdminIds.length > 0 || 
-                         projectContributorIds.length > 0 || 
-                         projectViewerIds.length > 0;
-
-  if (hasProjectRoles) {
-    const hasOrgRoles = user.roles && user.roles.some((role: string) => 
-      role.includes('agari-org-') || role.includes('org-')
-    );
-
-    if (!hasOrgRoles) {
-      const hasCompletedProfile = user.attributes?.name?.[0] && user.attributes?.surname?.[0];
-      
-      if (!hasCompletedProfile) {
-        const allProjectIds = [...projectAdminIds, ...projectContributorIds, ...projectViewerIds];
-        return {
-          isPending: true,
-          inviteType: 'project',
-          pendingProjects: allProjectIds
-        };
+  activityLog.forEach(entry => {
+    if (entry.log_type === 'user_accepted' || entry.log_type === 'user_added') {
+      try {
+        const logData = JSON.parse(entry.log_entry);
+        const email = logData.email || logData.user_email || logData.target_email;
+        if (email) {
+          acceptedEmails.add(email.toLowerCase());
+        }
+      } catch (error) {
+        console.warn('Failed to parse log entry:', entry);
       }
     }
-  }
+  });
 
-  return { 
-    isPending: false, 
-    inviteType: 'none' 
-  };
+  activityLog.forEach(entry => {
+    if (entry.log_type === 'user_invited') {
+      try {
+        const logData = JSON.parse(entry.log_entry);
+        const email = logData.email || logData.target_email || logData.user_email;
+        const role = logData.role || 'Unknown';
+        const invitedBy = logData.action_name || logData.actor_name;
+
+        if (email && !acceptedEmails.has(email.toLowerCase())) {
+          const existingInvite = invitedUsers.get(email.toLowerCase());
+          if (!existingInvite || new Date(entry.created_at) > new Date(existingInvite.invitedAt)) {
+            invitedUsers.set(email.toLowerCase(), {
+              email,
+              role,
+              invitedAt: entry.created_at,
+              invitedBy
+            });
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to parse log entry:', entry);
+      }
+    }
+  });
+
+  return Array.from(invitedUsers.values());
 }
 
-export function getPendingInvitations(users: any[], currentOrgId?: string): UserWithInvitationStatus[] {
-  return users
-    .map(user => ({
-      ...user,
-      invitationStatus: getInvitationStatus(user, currentOrgId)
-    }))
-    .filter(user => user.invitationStatus.isPending);
+export function getPendingOrgInvitesFromActivityLog(
+  activityLog: ActivityLogEntry[]
+): PendingInvite[] {
+  const invitedUsers = new Map<string, PendingInvite>();
+  const acceptedEmails = new Set<string>();
+
+  activityLog.forEach(entry => {
+    if (entry.log_type === 'org_user_accepted' || entry.log_type === 'org_user_added') {
+      try {
+        const logData = JSON.parse(entry.log_entry);
+        const email = logData.email || logData.user_email || logData.target_email;
+        if (email) {
+          acceptedEmails.add(email.toLowerCase());
+        }
+      } catch (error) {
+        console.warn('Failed to parse log entry:', error);
+      }
+    }
+  });
+
+  activityLog.forEach(entry => {
+    if (entry.log_type === 'org_user_invited') {
+      try {
+        const logData = JSON.parse(entry.log_entry);
+        const email = logData.email || logData.target_email || logData.user_email;
+        const role = logData.role || 'Unknown';
+        const invitedBy = logData.action_name || logData.actor_name;
+
+        if (email && !acceptedEmails.has(email.toLowerCase())) {
+          const existingInvite = invitedUsers.get(email.toLowerCase());
+          if (!existingInvite || new Date(entry.created_at) > new Date(existingInvite.invitedAt)) {
+            invitedUsers.set(email.toLowerCase(), {
+              email,
+              role,
+              invitedAt: entry.created_at,
+              invitedBy
+            });
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to parse log entry:', error);
+      }
+    }
+  });
+
+  return Array.from(invitedUsers.values());
 }
 
-export function separateActiveAndPendingUsers(users: any[], currentOrgId?: string): {
-  activeMembers: UserWithInvitationStatus[];
-  pendingInvitations: UserWithInvitationStatus[];
-} {
-  const usersWithStatus = users.map(user => ({
-    ...user,
-    invitationStatus: getInvitationStatus(user, currentOrgId)
-  }));
-
-  const activeMembers = usersWithStatus.filter(user => !user.invitationStatus.isPending);
-  const pendingInvitations = usersWithStatus.filter(user => user.invitationStatus.isPending);
-
-  return { activeMembers, pendingInvitations };
+export function getProjectInviteCount(activityLog: ActivityLogEntry[]): number {
+  return getPendingProjectInvitesFromActivityLog(activityLog).length;
 }
 
-export function getUserRoleInfoWithInvitation(user: any, currentOrgId?: string) {
-  const invitationStatus = getInvitationStatus(user, currentOrgId);
-  
-  if (invitationStatus.isPending) {
-    if (invitationStatus.inviteType === 'organisation') {
-      return {
-        displayRole: 'Pending Organisation Invitation',
-        projectCount: 0,
-        showAllProjects: false,
-        invitationStatus
-      };
-    } else if (invitationStatus.inviteType === 'project') {
-      const projectCount = invitationStatus.pendingProjects?.length || 0;
-      return {
-        displayRole: `Pending Project Invitation${projectCount > 1 ? 's' : ''}`,
-        projectCount,
-        showAllProjects: false,
-        invitationStatus
-      };
-    }
-  }
-
-  const orgRoles = user.roles || [];
-  const projectAdminIds = user.attributes?.['project-admin'] || [];
-  const projectContributorIds = user.attributes?.['project-contributor'] || [];
-  const projectViewerIds = user.attributes?.['project-viewer'] || [];
-
-  const hasOrgOwner = orgRoles.includes('agari-org-owner');
-  const hasOrgAdmin = orgRoles.includes('agari-org-admin');
-  const hasOrgContributor = orgRoles.includes('agari-org-contributor');
-  const hasOrgViewer = orgRoles.includes('agari-org-viewer');
-  
-  const hasAnyOrgRole = hasOrgOwner || hasOrgAdmin || hasOrgContributor || hasOrgViewer;
-
-  if (hasAnyOrgRole) {
-    if (hasOrgOwner) {
-      return { displayRole: 'Owner', projectCount: 0, showAllProjects: true, invitationStatus };
-    }
-    if (hasOrgAdmin) {
-      return { displayRole: 'Organisation Admin', projectCount: 0, showAllProjects: true, invitationStatus };
-    }
-    if (hasOrgContributor) {
-      return { displayRole: 'Organisation Contributor', projectCount: 0, showAllProjects: true, invitationStatus };
-    }
-    if (hasOrgViewer) {
-      return { displayRole: 'Organisation Viewer', projectCount: 0, showAllProjects: true, invitationStatus };
-    }
-  }
-
-  const allProjectIds = new Set([
-    ...projectAdminIds,
-    ...projectContributorIds,
-    ...projectViewerIds
-  ]);
-  const projectCount = allProjectIds.size;
-
-  const hasProjectAdmin = projectAdminIds.length > 0;
-  const hasProjectContributor = projectContributorIds.length > 0;
-  const hasProjectViewer = projectViewerIds.length > 0;
-
-  const projectRoleTypes = [hasProjectAdmin, hasProjectContributor, hasProjectViewer].filter(Boolean).length;
-
-  if (projectRoleTypes > 1) {
-    return { displayRole: 'Mixed', projectCount, showAllProjects: false, invitationStatus };
-  }
-  if (hasProjectAdmin) {
-    return { displayRole: 'Project Admin', projectCount, showAllProjects: false, invitationStatus };
-  }
-  if (hasProjectContributor) {
-    return { displayRole: 'Project Contributor', projectCount, showAllProjects: false, invitationStatus };
-  }
-  if (hasProjectViewer) {
-    return { displayRole: 'Project Viewer', projectCount, showAllProjects: false, invitationStatus };
-  }
-
-  return { displayRole: 'No Role', projectCount: 0, showAllProjects: false, invitationStatus };
-}
-
-export function hasPendingInvitation(user: any, currentOrgId?: string): boolean {
-  return getInvitationStatus(user, currentOrgId).isPending;
+export function getOrgInviteCount(activityLog: ActivityLogEntry[]): number {
+  return getPendingOrgInvitesFromActivityLog(activityLog).length;
 }

@@ -5,6 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { usePermissions } from '@/hooks/usePermissions';
+import { folioApi } from '@/utils/apiClient';
+import { toast } from 'sonner';
+import { useNavigate } from '@tanstack/react-router';
 
 export type ProjectData = {
   id: string;
@@ -26,10 +29,12 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   onDeleteProject
 }) => {
   const permissions = usePermissions();
+  const navigate = useNavigate();
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [viewInDialog, setViewInDialog] = useState<'edit' | 'delete'>('edit');
   const [tempTitle, setTempTitle] = useState(project?.title || '');
   const [tempDescription, setTempDescription] = useState(project?.description || '');
+  const [deleting, setDeleting] = useState(false);
 
   const canDeleteProject = permissions.canDeleteProject(
     project?.id || '',
@@ -65,9 +70,44 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
     setViewInDialog('delete');
   };
 
-  const handleDeleteProject = () => {
-    onDeleteProject?.();
-    setIsDetailsDialogOpen(false);
+  const handleDeleteProject = async () => {
+    if (!project?.id) return;
+
+    setDeleting(true);
+    try {
+      const response = await folioApi.deleteProject(project.id);
+      
+      if (!response.ok) {
+        throw new Error('Failed to delete project');
+      }
+
+      toast(
+        <div className="flex items-start">
+          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <path d="m9 11 3 3L22 4"></path>
+            </svg>
+          </div>
+          <div className="ml-3 flex-1">
+            <p className="text-sm font-semibold">Project "{project.title}" has been successfully deleted.</p>
+          </div>
+        </div>
+      );
+
+      setIsDetailsDialogOpen(false);
+      
+      navigate({ to: '/projects' });
+
+      if (onDeleteProject) {
+        onDeleteProject();
+      }
+    } catch (error) {
+      console.error('Failed to delete project:', error);
+      toast.error('Failed to delete project. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -180,11 +220,21 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setViewInDialog('edit')}>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setViewInDialog('edit')}
+                disabled={deleting}
+              >
                 Cancel
               </Button>
-              <Button type="button" variant="destructive" onClick={handleDeleteProject}>
-                Confirm Delete
+              <Button 
+                type="button" 
+                variant="destructive" 
+                onClick={handleDeleteProject}
+                disabled={deleting}
+              >
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
               </Button>
             </DialogFooter>
           </>
