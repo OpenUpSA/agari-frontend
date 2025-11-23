@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Plus, ArrowRight, Eye } from 'lucide-react';
+import { useUser } from '@/components/providers/UserProvider';
 
 export type OrgMember = {
   id: string;
@@ -67,9 +68,22 @@ export function OrganizationMembersTable({
   onInviteMembers,
   onManageMember 
 }: OrganizationMembersTableProps) {
+  const { currentUser } = useUser();
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
+  const isCurrentUser = React.useCallback((member: OrgMember): boolean => {
+    if (!currentUser) return false;
+    
+    const idMatch = member.id === currentUser.id;
+    const emailMatch = member.email && 
+                       currentUser.email && 
+                       typeof member.email === 'string' && 
+                       typeof currentUser.email === 'string' && 
+                       member.email.toLowerCase() === currentUser.email.toLowerCase();
+    
+    return idMatch || Boolean(emailMatch);
+  }, [currentUser]);
 
   useEffect(() => {
     const handleClickOutside = () => setOpenDropdown(null);
@@ -86,7 +100,7 @@ export function OrganizationMembersTable({
 
   const handleManageRole = (member: OrgMember) => {
     setOpenDropdown(null);
-    if (isOwnerRole(member.role)) {
+    if (isOwnerRole(member.role) || isCurrentUser(member)) {
       return;
     }
     onManageMember?.(member);
@@ -94,7 +108,7 @@ export function OrganizationMembersTable({
 
   const handleDisableUser = (member: OrgMember) => {
     setOpenDropdown(null);
-    if (isOwnerRole(member.role)) {
+    if (isOwnerRole(member.role) || isCurrentUser(member)) {
       return;
     }
     // TODO: Implement disable user logic
@@ -102,7 +116,7 @@ export function OrganizationMembersTable({
 
   const handleDeleteUser = (member: OrgMember) => {
     setOpenDropdown(null);
-    if (isOwnerRole(member.role)) {
+    if (isOwnerRole(member.role) || isCurrentUser(member)) {
       return;
     }
     // TODO: Implement delete user logic
@@ -213,12 +227,10 @@ export function OrganizationMembersTable({
                         <div className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg z-20">
                           <div className="py-1">
                             <button
-                              onClick={() => {
-                                handleManageRole(member);
-                              }}
-                              disabled={isOwnerRole(member.role)}
+                              onClick={() => handleManageRole(member)}
+                              disabled={isOwnerRole(member.role) || isCurrentUser(member)}
                               className={`w-full text-left px-4 py-2 text-sm ${
-                                isOwnerRole(member.role)
+                                isOwnerRole(member.role) || isCurrentUser(member)
                                   ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
                                   : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
                               }`}
@@ -227,9 +239,9 @@ export function OrganizationMembersTable({
                             </button>
                             <button
                               onClick={() => handleDisableUser(member)}
-                              disabled={isOwnerRole(member.role)}
+                              disabled={isOwnerRole(member.role) || isCurrentUser(member)}
                               className={`w-full text-left px-4 py-2 text-sm ${
-                                isOwnerRole(member.role)
+                                isOwnerRole(member.role) || isCurrentUser(member)
                                   ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
                                   : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
                               }`}
@@ -238,9 +250,9 @@ export function OrganizationMembersTable({
                             </button>
                             <button
                               onClick={() => handleDeleteUser(member)}
-                              disabled={isOwnerRole(member.role)}
+                              disabled={isOwnerRole(member.role) || isCurrentUser(member)}
                               className={`w-full text-left px-4 py-2 text-sm ${
-                                isOwnerRole(member.role)
+                                isOwnerRole(member.role) || isCurrentUser(member)
                                   ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
                                   : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
                               }`}

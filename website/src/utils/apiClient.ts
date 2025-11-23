@@ -378,6 +378,34 @@ export const folioApi = {
     return response.json();
   },
 
+  updateUserEmail: async (userId: string, data: { email: string }) => {
+    let redirectUri: string;
+    
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      redirectUri = 'http://localhost:3000';
+    } else if (window.location.hostname.includes('agari-staging.openup.org.za')) {
+      redirectUri = 'https://agari-staging.openup.org.za';
+    } else if (window.location.hostname.includes('agari.openup.org.za')) {
+      redirectUri = 'https://agari.openup.org.za';
+    } else {
+      redirectUri = window.location.origin;
+    }
+    
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/email`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        user_id: userId,
+        new_email: data.email,
+        redirect_uri: redirectUri,
+      }),
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to update user email: ${errorText}`);
+    }
+    return response.json();
+  },
+
   acceptTerms: async (userId: string) => {
     const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
       method: 'PUT',
