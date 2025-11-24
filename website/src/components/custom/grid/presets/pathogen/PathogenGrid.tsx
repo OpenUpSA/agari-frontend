@@ -7,6 +7,7 @@ import type { PathogenType, PathogenCaseRow } from '@/components/custom/grid/pat
 import { useFilterDataSources } from '@/hooks/useFilterDataSources'
 import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
 import { downloadIsolatesForRows } from '@/utils/downloadIsolates'
+import { toast } from 'sonner'
 
 export interface PathogenGridProps {
   projectId?: string
@@ -139,9 +140,15 @@ export function PathogenGrid({
       if (selectedRows.length === 0 || isDownloading) return
       try {
         setIsDownloading(true)
-        await downloadIsolatesForRows(selectedRows)
+        const result = await downloadIsolatesForRows(selectedRows)
+        if (result?.missingSequences?.length) {
+          toast.warning('Download complete with warnings', {
+            description: `${result.missingSequences.length} sequence(s) could not be found and were skipped.`,
+          })
+        }
       } catch (error) {
         console.error('Failed to download isolates', error)
+        toast.error('Failed to download isolates')
       } finally {
         setIsDownloading(false)
       }

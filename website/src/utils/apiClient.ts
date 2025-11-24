@@ -26,6 +26,65 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+type RequestPolicy = {
+  timeout: number;
+  maxRetries: number;
+  retryDelay: number;
+};
+
+const DEFAULT_REQUEST_POLICY: RequestPolicy = {
+  timeout: 15000,
+  maxRetries: 1,
+  retryDelay: 2000,
+};
+
+const REQUEST_POLICY_RULES: Array<{
+  matches: (url: string, options: RequestInit) => boolean;
+  policy: RequestPolicy;
+}> = [
+  {
+    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise'),
+    policy: { timeout: 60000, maxRetries: 3, retryDelay: 5000 },
+  },
+  {
+    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise-part'),
+    policy: { timeout: 30000, maxRetries: 3, retryDelay: 3000 },
+  },
+  {
+    matches: (url, options) =>
+      (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST',
+    policy: { timeout: 45000, maxRetries: 2, retryDelay: 3000 },
+  },
+  {
+    matches: (url) => url.includes('/organisations/') && url.includes('/members'),
+    policy: { timeout: 45000, maxRetries: 1, retryDelay: 2000 },
+  },
+  {
+    matches: (url, options) =>
+      options.method === 'POST' && url.includes('/upload2') && options.body instanceof FormData,
+    policy: { timeout: Number.POSITIVE_INFINITY, maxRetries: 1, retryDelay: 0 },
+  },
+  {
+    matches: (url, options) =>
+      url.includes('/projects/') && url.includes('/users') && (!options.method || options.method === 'GET'),
+    policy: { timeout: 60000, maxRetries: 1, retryDelay: 0 },
+  },
+  {
+    matches: (url, options) =>
+      options.method === 'POST' && url.includes('/projects/') && !url.match(/\/projects\/[^/]+\//),
+    policy: { timeout: 30000, maxRetries: 1, retryDelay: 2000 },
+  },
+  {
+    matches: (url, options) =>
+      (url.includes('/projects/') && url.includes('/users') && options.method === 'POST') ||
+      (url.includes('/organisations/') && url.includes('/members') && options.method === 'POST'),
+    policy: { timeout: 60000, maxRetries: 2, retryDelay: 3000 },
+  },
+];
+
+const resolveRequestPolicy = (url: string, options: RequestInit): RequestPolicy =>
+  REQUEST_POLICY_RULES.find((rule) => rule.matches(url, options))?.policy ?? DEFAULT_REQUEST_POLICY;
+
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
@@ -92,57 +151,7 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     headers['Content-Type'] = 'application/json';
   }
 
-  const isFinalizeEndpoint = url.includes('/upload/finalise') && options.method === 'POST';
-  const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
-  const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
-  const isOrganisationMembersEndpoint = url.includes('/organisations/') && url.includes('/members');
-  const isProjectCreationEndpoint = url.includes('/projects/') && options.method === 'POST' && !url.match(/\/projects\/[^/]+\//);
-  const isProjectUsersEndpoint = url.includes('/projects/') && url.includes('/users') && (!options.method || options.method === 'GET');
-  const isInviteEndpoint = (url.includes('/projects/') && url.includes('/users') && options.method === 'POST') || 
-                           (url.includes('/organisations/') && url.includes('/members') && options.method === 'POST');
-  const isSubmissionFileUploadEndpoint =
-    options.method === 'POST' &&
-    url.includes('/upload2') &&
-    options.body instanceof FormData;
-
-
-  let timeout = 15000;
-  let maxRetries = 1;
-  let retryDelay = 2000;
-  
-  if (isFinalizeEndpoint) {
-    timeout = 60000;
-    maxRetries = 3;
-    retryDelay = 5000;
-  } else if (isPartFinalizeEndpoint) {
-    timeout = 30000;
-    maxRetries = 3;
-    retryDelay = 3000;
-  } else if (isPublishEndpoint) {
-    timeout = 45000;
-    maxRetries = 2;
-    retryDelay = 3000;
-  } else if (isOrganisationMembersEndpoint) {
-    timeout = 45000;
-    maxRetries = 1;
-    retryDelay = 2000;
-  } else if (isSubmissionFileUploadEndpoint) {
-    timeout = Number.POSITIVE_INFINITY; // uploads can take a long time, so disable timeout
-    maxRetries = 1;
-    retryDelay = 0;
-  } else if (isProjectUsersEndpoint) {
-    timeout = 60000;
-    maxRetries = 1;
-    retryDelay = 0;
-  } else if (isProjectCreationEndpoint) {
-    timeout = 30000;
-    maxRetries = 1;
-    retryDelay = 2000;
-  } else if (isInviteEndpoint) {
-    timeout = 60000;
-    maxRetries = 2;
-    retryDelay = 3000;
-  }
+  const { timeout, maxRetries, retryDelay } = resolveRequestPolicy(url, options);
   
   const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -393,6 +402,34 @@ export const folioApi = {
     if (!response.ok) {
       const errorText = await response.text();
       throw new Error(`Failed to update user profile: ${errorText}`);
+    }
+    return response.json();
+  },
+
+  updateUserEmail: async (userId: string, data: { email: string }) => {
+    let redirectUri: string;
+    
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      redirectUri = 'http://localhost:3000';
+    } else if (window.location.hostname.includes('agari-staging.openup.org.za')) {
+      redirectUri = 'https://agari-staging.openup.org.za';
+    } else if (window.location.hostname.includes('agari.openup.org.za')) {
+      redirectUri = 'https://agari.openup.org.za';
+    } else {
+      redirectUri = window.location.origin;
+    }
+    
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/email`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        user_id: userId,
+        new_email: data.email,
+        redirect_uri: redirectUri,
+      }),
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to update user email: ${errorText}`);
     }
     return response.json();
   },

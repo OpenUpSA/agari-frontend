@@ -14,7 +14,7 @@ export async function downloadIsolatesForRows(selectedRows: PathogenCaseRow[]) {
         .filter(Boolean)
     )
   )
-  if (isolateIds.length === 0) return
+  if (isolateIds.length === 0) return { missingSequences: [] }
 
   const triggerBlobDownload = (blob: Blob, filename: string) => {
     const url = window.URL.createObjectURL(blob)
@@ -73,6 +73,8 @@ export async function downloadIsolatesForRows(selectedRows: PathogenCaseRow[]) {
     return fallback
   }
 
+  const missingSequences: string[] = []
+
   const downloads = result?.download_links?.map(async (link, index) => {
     if (!link || !link.download_url) return
 
@@ -83,19 +85,38 @@ export async function downloadIsolatesForRows(selectedRows: PathogenCaseRow[]) {
 
     try {
       const response = await fetch(link.download_url)
-      if (!response.ok) throw new Error(`Failed to fetch ${link.download_url}`)
+      if (!response.ok) {
+        if (response.status === 404) {
+          missingSequences.push(link.isolate_id || `Row ${index + 1}`)
+          return
+        }
+        throw new Error(`Failed to fetch ${link.download_url}`)
+      }
 
       const blob = await response.blob()
       const headerFilename = filenameFromContentDisposition(
         response.headers.get('content-disposition')
       )
       const derivedName = deriveFilename(link.download_url, fallbackName)
-      const filename = ensureUniqueFilename(headerFilename || derivedName)
+
+      let candidateName = headerFilename || derivedName
+      // Ensure .fasta extension
+      if (!candidateName.toLowerCase().endsWith('.fasta')) {
+        const lastDot = candidateName.lastIndexOf('.')
+        if (lastDot > -1) {
+          candidateName = candidateName.substring(0, lastDot) + '.fasta'
+        } else {
+          candidateName = candidateName + '.fasta'
+        }
+      }
+
+      const filename = ensureUniqueFilename(candidateName)
 
       zip.file(filename, blob)
-    } catch {
+    } catch (error) {
       // Keep the rest of the bundle available even if one file fails
-      console.error('Failed to fetch isolate file', link)
+      console.error('Failed to fetch isolate file', link, error)
+      missingSequences.push(link.isolate_id || `Row ${index + 1}`)
     }
   }) || []
 
@@ -110,4 +131,6 @@ export async function downloadIsolatesForRows(selectedRows: PathogenCaseRow[]) {
 
   const archiveBlob = await zip.generateAsync({ type: 'blob' })
   triggerBlobDownload(archiveBlob, `agari_isolate_bundle_${preferredDate}.zip`)
+
+  return { missingSequences }
 }

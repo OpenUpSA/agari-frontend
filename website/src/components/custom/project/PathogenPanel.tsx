@@ -204,9 +204,15 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
             )
             try {
               setIsDownloading(true)
-              await downloadIsolatesForRows(selectedRows)
+              const result = await downloadIsolatesForRows(selectedRows)
+              if (result?.missingSequences?.length) {
+                toast.warning('Download complete with warnings', {
+                  description: `${result.missingSequences.length} sequence(s) could not be found and were skipped.`,
+                })
+              }
             } catch (error) {
               console.error('Failed to download isolates', error)
+              toast.error('Failed to download isolates')
             } finally {
               setIsDownloading(false)
             }

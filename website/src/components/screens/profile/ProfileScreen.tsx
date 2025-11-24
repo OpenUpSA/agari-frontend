@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useUser } from '@/components/providers/UserProvider'
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { folioApi } from '@/utils/apiClient'
 import { projectService } from '@/services/projectService'
+import { organisationService } from '@/services/organisationService'
 import { getUserRoleInfo } from '@/utils/roleHelpers'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Crown, Shield, Eye, Pencil, Users } from 'lucide-react'
+import { Crown, Shield, Eye, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { ProfileScreenSkeleton } from './ProfileScreenSkeleton'
 
@@ -25,6 +27,28 @@ export function ProfileScreen() {
     name: currentUser?.name || '',
     email: currentUser?.email || '',
     about: ''
+  })
+
+  const userInfoQuery = useQuery({
+    queryKey: ['user-info'],
+    queryFn: async () => {
+      const response = await folioApi.getUserInfo()
+      if (!response.ok) throw new Error('Failed to fetch user info')
+      return await response.json()
+    },
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const orgId = userInfoQuery.data?.organisation_id?.[0]
+
+  const orgQuery = useQuery({
+    queryKey: ['organisation', orgId],
+    queryFn: async () => {
+      if (!orgId) throw new Error('No organisation found')
+      return await organisationService.getOrganisation(orgId)
+    },
+    enabled: !!orgId,
+    staleTime: 5 * 60 * 1000,
   })
 
   useEffect(() => {
@@ -72,8 +96,9 @@ export function ProfileScreen() {
     }
     
     setIsEditDialogOpen(false)
+    setIsSaving(true)
     
-    toast.loading('Saving profile...', { id: 'profile-save' })
+    const loadingToastId = toast.loading('Saving profile...')
     
     try {
       const nameParts = editForm.name.trim().split(' ')
@@ -91,15 +116,49 @@ export function ProfileScreen() {
         name: firstName,
         surname: surname,
         bio: editForm.about,
-        email: editForm.email
       })
+      
+      if (editForm.email !== currentUser.email) {
+        try {
+          await folioApi.updateUserEmail(currentUser.id, {
+            email: editForm.email
+          })
+        } catch (emailError) {
+          console.error('Email update error:', emailError)
+          toast.dismiss(loadingToastId)
+          toast.success('Profile updated successfully. Email update failed - please try again.', {
+            style: {
+              background: '#166534',
+              color: '#fff',
+              border: 'none',
+            },
+          })
+          setUserBio(editForm.about)
+          setIsSaving(false)
+          return
+        }
+      }
       
       setUserBio(editForm.about)
       
-      toast.success('Profile updated successfully', { id: 'profile-save' })
+      toast.dismiss(loadingToastId)
+      toast.success('Profile updated successfully!', {
+        style: {
+          background: '#166534',
+          color: '#fff',
+          border: 'none',
+        },
+      })
+
+      setTimeout(() => {
+        window.location.reload()
+      }, 1000)
     } catch (error) {
-      console.error('Failed to save profile:', error)
-      toast.error('Failed to update profile', { id: 'profile-save' })
+      console.error('Failed to save profile - Full error:', error)
+      console.error('Error details:', error instanceof Error ? error.message : 'Unknown error');
+      toast.dismiss(loadingToastId)
+      toast.error(`Failed to update profile: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      setIsSaving(false)
     }
   }
 
@@ -247,7 +306,7 @@ export function ProfileScreen() {
 
   return (
     <>
-      <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800">
+      <div className="bg-neutral-50 dark:bg-slate-950">
         <div className="max-w-[1440px] mx-auto px-6">
           <div className="py-6 flex justify-between items-start">
             <div>
@@ -263,28 +322,28 @@ export function ProfileScreen() {
           </div>
         </div>
       </div>
-      <div className="max-w-[1440px] mx-auto px-6 py-8">
+      <div className="max-w-[1440px] mx-auto px-6 py-8 bg-neutral-50 dark:bg-slate-950">
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-8">
           <div className="flex items-start gap-6">
-            <div className="w-32 h-32 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-base font-semibold text-gray-600 dark:text-gray-300 flex-shrink-0">
+            <div className="w-32 h-32 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-3xl font-semibold text-gray-600 dark:text-gray-300 flex-shrink-0">
               {getInitials(currentUser.name)}
             </div>
             <div className="flex-1">
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{currentUser.name}</h2>
                   <p className="text-gray-500 dark:text-gray-400 mt-1">{currentUser.email}</p>
                 </div>
                 
-                {currentUser.organizationName && (
+                {orgQuery.data && (
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                      {currentUser.organizationName}
+                    <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
+                      {orgQuery.data.name}
                     </h3>
                   </div>
                 )}
                 
-                {!isLoadingRoleInfo && userRoleInfo?.rawUserInfo && (
+                {!isLoadingRoleInfo && userRoleInfo?.rawUserInfo && getAllRoleBadges(userRoleInfo.rawUserInfo).length > 0 && (
                   <div className="flex items-center gap-2 flex-wrap">
                     {getAllRoleBadges(userRoleInfo.rawUserInfo).map((badge, index) => (
                       <span key={index}>{badge}</span>
@@ -293,7 +352,7 @@ export function ProfileScreen() {
                 )}
                 
                 <div className="pt-2">
-                  <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 mb-2">About</h4>
+                  <h4 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">About</h4>
                   <p className="text-sm text-gray-600 dark:text-gray-400 max-w-2xl">
                     {getAboutText()}
                   </p>

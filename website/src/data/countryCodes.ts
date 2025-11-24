@@ -12,7 +12,7 @@ export const countryNames: { [key: string]: string } = {
   "BJ": "Benin",
   "BF": "Burkina Faso", 
   "CV": "Cape Verde",
-  "CI": "Ivory Coast",
+  "CI": "Côte d'Ivoire",
   "GM": "Gambia",
   "GH": "Ghana",
   "GN": "Guinea",
@@ -72,18 +72,25 @@ export const countryCodes: { [key: string]: string } = {
   "Morocco": "ma",
   "Sudan": "sd",
   "South Sudan": "ss",
+  "South_Sudan": "ss",
   "Tunisia": "tn",
   
   // West Africa
   "Benin": "bj",
   "Burkina Faso": "bf",
+  "Burkina_Faso": "bf",
   "Cape Verde": "cv",
+  "Cape_Verde": "cv",
+  "Côte d'Ivoire": "ci",
+  "Cote d'Ivoire": "ci",
+  "Cote_d_Ivoire": "ci",
   "Ivory Coast": "ci",
-  "Cote d'Ivoire": "ci", // Alternative name
+  "Ivory_Coast": "ci",
   "Gambia": "gm",
   "Ghana": "gh",
   "Guinea": "gn", 
   "Guinea-Bissau": "gw",
+  "Guinea_Bissau": "gw",
   "Liberia": "lr",
   "Mali": "ml",
   "Mauritania": "mr",
@@ -91,21 +98,27 @@ export const countryCodes: { [key: string]: string } = {
   "Nigeria": "ng",
   "Senegal": "sn",
   "Sierra Leone": "sl",
+  "Sierra_Leone": "sl",
   "Togo": "tg",
   
   // Central Africa
   "Central African Republic": "cf",
+  "Central_African_Republic": "cf",
   "Chad": "td",
   "Cameroon": "cm",
-  "Equatorial Guinea": "gq", 
+  "Equatorial Guinea": "gq",
+  "Equatorial_Guinea": "gq",
   "Gabon": "ga",
   "Republic of the Congo": "cg",
-  "Congo": "cg", // Alternative name
+  "Republic_of_the_Congo": "cg",
+  "Congo": "cg",
   "Democratic Republic of the Congo": "cd",
+  "Democratic_Republic_of_the_Congo": "cd",
   "Democratic Republic of Congo": "cd",
-  "DR Congo": "cd", // Alternative name
-  "DRC": "cd", // Alternative name
+  "DR Congo": "cd",
+  "DRC": "cd",
   "Sao Tome and Principe": "st",
+  "Sao_Tome_and_Principe": "st",
   
   // East Africa
   "Burundi": "bi",
@@ -132,10 +145,7 @@ export const countryCodes: { [key: string]: string } = {
   "South Africa": "za",
   "South_Africa": "za",
   "Eswatini": "sz",
-  "Swaziland": "sz", // Alternative name
+  "Swaziland": "sz",
   "Zambia": "zm",
-  "Zimbabwe": "zw",
-  
-  "Democratic_Republic_of_Congo": "cd",
-  "Republic_of_the_Congo": "cg",
+  "Zimbabwe": "zw"
 };
