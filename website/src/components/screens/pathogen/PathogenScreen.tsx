@@ -459,7 +459,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     <Tabs defaultValue="map" value={activeTab} onValueChange={handleTabChange}>
       <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 sm:sticky sm:top-16 sm:z-30">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="py-6 flex flex-col gap-4">
+          <div className="pt-6 flex flex-col gap-4">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
               {title(pathogenSlug)}
             </h1>
@@ -503,7 +503,8 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
               />
             </div>
 
-            <div className="lg:sticky lg:top-[204px] lg:h-[calc(100vh-228px)] min-w-0">
+            {/* <div className="lg:sticky lg:top-[204px] lg:h-[calc(100vh-228px)] min-w-0"> */}
+            <div className="lg:sticky lg:top-[196px] lg:h-[calc(100vh-220px)] min-w-0">
               <div className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900 min-h-[600px] lg:min-h-[calc(100vh-228px)] lg:h-full overflow-hidden">
                 <LibreMap bounds={currentBounds ?? undefined} style={{ width: '100%', height: '100%' }} >
                   <MarkerSvgOverlay
