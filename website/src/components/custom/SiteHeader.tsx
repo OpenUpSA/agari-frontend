@@ -99,13 +99,13 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
             </Link>
 
             <div className="flex gap-1">
-              <Link to="/dashboard">
+              {currentUser && <Link to="/dashboard">
                 <button className={tabClass(isDashboardRoute)}>
                   <div className="flex items-center px-1">
                     <span className="text-sm font-medium">Dashboard</span>
                   </div>
                 </button>
-              </Link>
+              </Link>}
 
               {currentUser && (<DropdownMenu>
                 <DropdownMenuTrigger asChild>

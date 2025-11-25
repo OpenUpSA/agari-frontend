@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { countryCodes } from '@/data/countryCodes'
+import africaTree from '@/constants/provinces'
 
 type ProvinceNode = {
   name: string
