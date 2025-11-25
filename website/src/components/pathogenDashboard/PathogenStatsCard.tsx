@@ -39,7 +39,8 @@ export function PathogenStatsCard({
   }
 
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900 p-4">
+    // <div className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900 p-4">
+    <>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">{label}</p>
       <p className="text-3xl font-bold mb-4">{formatNumber(isolateCount)}</p>
       
@@ -63,6 +64,7 @@ export function PathogenStatsCard({
           <span>{endLabel}</span>
         </div>
       </div>
-    </div>
+    </>
+    // </div>
   );
 }

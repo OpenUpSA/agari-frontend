@@ -305,6 +305,8 @@ export function DataGrid<T>({
     })
   }
 
+  // console.log('pagerows', pageRows)
+
   return (
     <div className="space-y-4">
       <div className="rounded-md border border-gray-200 dark:border-gray-800">

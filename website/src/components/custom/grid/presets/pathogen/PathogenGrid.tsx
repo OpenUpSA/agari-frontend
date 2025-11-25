@@ -7,6 +7,7 @@ import type { PathogenType, PathogenCaseRow } from '@/components/custom/grid/pat
 import { useFilterDataSources } from '@/hooks/useFilterDataSources'
 import { usePathogenCasesData } from '@/hooks/usePathogenCasesData'
 import { downloadIsolatesForRows } from '@/utils/downloadIsolates'
+import { toast } from 'sonner'
 
 export interface PathogenGridProps {
   projectId?: string
@@ -21,14 +22,9 @@ export interface PathogenGridProps {
   showDownload?: boolean
   showRowSelection?: boolean
   publishedOnly?: boolean
+  submissionOnly?: boolean
 }
 
-/**
- * PathogenGrid replicates the prototype UX:
- * - Column Manager for selecting visible columns (grouped, searchable)
- * - Filters toolbar only shows controls for currently visible columns (gated)
- * - Default visible columns curated to a small, high-signal set (rest hidden by default)
- */
 export function PathogenGrid({
   projectId,
   pathogenId,
@@ -42,6 +38,7 @@ export function PathogenGrid({
   showDownload = true,
   showRowSelection = false,
   publishedOnly = false,
+  submissionOnly = false,
 }: PathogenGridProps) {
   const columns = React.useMemo(
     () => getColumnsForPathogen<PathogenCaseRow>(pathogenType),
@@ -52,15 +49,19 @@ export function PathogenGrid({
     [pathogenType]
   )
 
+  const effectiveProjectId = submissionOnly ? undefined : projectId
+  const effectivePathogenId = submissionOnly ? undefined : pathogenId
+  const hasServerScope = !!effectiveProjectId || !!effectivePathogenId || !!submissionId
+
   const scope = React.useMemo(
     () => ({
-      projectId,
-      pathogenId,
+      projectId: effectiveProjectId,
+      pathogenId: effectivePathogenId,
       pathogenType,
       submissionId,
       publishedOnly,
     }),
-    [projectId, pathogenId, pathogenType, submissionId, publishedOnly]
+    [effectiveProjectId, effectivePathogenId, pathogenType, submissionId, publishedOnly]
   )
 
   const hasClientRows = Array.isArray(rows) && rows.length > 0
@@ -68,7 +69,7 @@ export function PathogenGrid({
   const { optionsById, boundsById } = useFilterDataSources<PathogenCaseRow>(
     specs,
     scope,
-    !!projectId && !hasClientRows
+    hasServerScope && !hasClientRows
   )
 
   const registry = useFilterRegistry<PathogenCaseRow>(hasClientRows && rows ? rows : [], specs, {
@@ -94,7 +95,7 @@ export function PathogenGrid({
     registry,
     columns,
     scope,
-    enabled: !!projectId && !hasClientRows,
+    enabled: hasServerScope && !hasClientRows,
     initialPageSize: pageSize,
     initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
     additionalMust,
@@ -133,9 +134,15 @@ export function PathogenGrid({
       if (selectedRows.length === 0 || isDownloading) return
       try {
         setIsDownloading(true)
-        await downloadIsolatesForRows(selectedRows)
+        const result = await downloadIsolatesForRows(selectedRows)
+        if (result?.missingSequences?.length) {
+          toast.warning('Download complete with warnings', {
+            description: `${result.missingSequences.length} sequence(s) could not be found and were skipped.`,
+          })
+        }
       } catch (error) {
         console.error('Failed to download isolates', error)
+        toast.error('Failed to download isolates')
       } finally {
         setIsDownloading(false)
       }
@@ -152,8 +159,8 @@ export function PathogenGrid({
           setColumnVisibility={setVisibility}
         />
 
-      {!projectId && !hasClientRows ? (
-        <div className="text-sm text-gray-600 dark:text-gray-300">Project context missing.</div>
+      {!hasServerScope && !hasClientRows ? (
+        <div className="text-sm text-gray-600 dark:text-gray-300">Context missing for loading samples.</div>
       ) : loading ? (
         <div className="text-sm text-gray-600 dark:text-gray-300">Loading samples…</div>
       ) : (hasClientRows ? clientRows.length === 0 : serverData.rows.length === 0) ? (

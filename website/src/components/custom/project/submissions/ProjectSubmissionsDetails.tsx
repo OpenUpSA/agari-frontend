@@ -199,8 +199,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
   const [activityLog, setActivityLog] = React.useState<FrontendActivityLogEntry[]>([])
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
-  const [validGridCount, setValidGridCount] = React.useState(0)
-  const [invalidGridCount, setInvalidGridCount] = React.useState(0)
+  const [validGridCount, setValidGridCount] = React.useState<number | null>(null)
+  const [invalidGridCount, setInvalidGridCount] = React.useState<number | null>(null)
   const [orgMembers, setOrgMembers] = React.useState<Map<string, any>>(new Map())
 
   const pathogensQuery = useQuery({
@@ -406,8 +406,22 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const totalRecords = analyses.length
 
+  const formatTabCount = React.useCallback((count?: number | null) => {
+    if (count === null || count === undefined) return ''
+    return ` (${count})`
+  }, [])
+
   const isDraft = submission?.status === 'Draft'
-  const isPublishable = validSamples.length > 0 && hasUploadedFastaFiles
+  const validIsolateCount = validGridCount ?? 0
+  const missingSequenceCount = invalidGridCount ?? 0
+  const totalIsolateCount = validIsolateCount + missingSequenceCount
+  const hasValidationErrors = displayableErrors.length > 0
+  const hasMissingSequenceData = missingSequenceCount > 0
+  const isPublishable =
+    validIsolateCount > 0 &&
+    hasUploadedFastaFiles &&
+    !hasValidationErrors &&
+    !hasMissingSequenceData
   const canDelete = true
 
   const canPublishAnyDraft = permissions.canPublishAnyDraft(projectId, project?.organization)
@@ -453,6 +467,52 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     ],
     []
   )
+
+  React.useEffect(() => {
+    let isCancelled = false
+
+    const fetchTabCounts = async () => {
+      if (!projectId || !submissionId || !gridPathogenType) return
+
+      try {
+        const counts = await projectService.countProjectCasesByBuckets({
+          projectId,
+          pathogenId: project?.info?.pathogenId,
+          pathogenType: gridPathogenType,
+          submissionId,
+          publishedOnly: false,
+          buckets: {
+            valid: validIsolateClauses,
+            missingFasta: invalidIsolateClauses,
+          },
+        })
+
+        if (!isCancelled) {
+          setValidGridCount(typeof counts.valid === 'number' ? counts.valid : 0)
+          setInvalidGridCount(typeof counts.missingFasta === 'number' ? counts.missingFasta : 0)
+        }
+      } catch (error) {
+        if (!isCancelled) {
+          console.error('Failed to fetch submission tab counts:', error)
+          setValidGridCount(0)
+          setInvalidGridCount(0)
+        }
+      }
+    }
+
+    fetchTabCounts()
+
+    return () => {
+      isCancelled = true
+    }
+  }, [
+    projectId,
+    submissionId,
+    project?.info?.pathogenId,
+    gridPathogenType,
+    validIsolateClauses,
+    invalidIsolateClauses,
+  ])
 
   React.useEffect(() => {
     const fetchSubmissionData = async () => {
@@ -697,7 +757,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           </div>
           <div className="ml-3 flex-1">
             <p className="text-sm font-semibold">Published</p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">{validSamples.length} of {totalRecords} isolates in '{submission.title}' have been published.</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{totalIsolateCount || validIsolateCount} isolates in '{submission.title}' have been published.</p>
           </div>
         </div>
       )
@@ -937,7 +997,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const getPublishButtonTooltip = () => {
     if (!canPublishThisSubmission) return "You don't have permission to publish this submission"
     if (!hasUploadedFastaFiles) return "FASTA files must be uploaded to storage before publishing"
-    if (!validSamples.length) return "No valid samples to publish"
+    if (hasValidationErrors) return "Resolve all validation errors before publishing"
+    if (hasMissingSequenceData) return "All isolates must include sequence data before publishing"
+    if (!validIsolateCount) return "No isolates to publish"
     return ""
   }
 
@@ -1001,7 +1063,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
               >
                 <Rocket className="mr-2 h-4 w-4" />
-                Publish {validSamples.length} of {totalRecords} isolates
+                {/* Publish {totalIsolateCount || validIsolateCount} isolates */}
+                Publish
               </Button>
             ) : (
               canPublishThisSubmission && (
@@ -1033,13 +1096,17 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             <div className="px-6 pt-4">
               <TabsList>
                 <TabsTrigger value="valid">
-                  {isDraft ? 'Eligible for publishing' : 'Published'} ({validGridCount})
+                  {'Correct'}
+                  {/* {isDraft ? 'Eligible for publishing' : 'Published'} */}
+                  {formatTabCount(validGridCount ?? undefined)}
                 </TabsTrigger>
                 <TabsTrigger value="missingFasta">
-                  Missing sequence data ({invalidGridCount})
+                  Missing sequence data
+                  {formatTabCount(invalidGridCount ?? undefined)}
                 </TabsTrigger>
                 <TabsTrigger value="errors">
-                  Errors ({displayableErrors.length})
+                  Errors
+                  {formatTabCount(displayableErrors.length)}
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -1052,9 +1119,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   submissionId={submissionId}
                   pathogenType={gridPathogenType}
                   publishedOnly={false}
-                  showRowSelection={true}
+                  
+                  showDownload={false}
+                  // showRowSelection={true}
+                  showRowSelection={false}
+                  
                   additionalMust={validIsolateClauses}
-                  onDataChange={({ total }) => setValidGridCount(total)}
+                  submissionOnly
                 />
               ) : (
                 <div className="text-center text-gray-500 dark:text-gray-400 py-8">
@@ -1071,9 +1142,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                   submissionId={submissionId}
                   pathogenType={gridPathogenType}
                   publishedOnly={false}
-                  showRowSelection={true}
+
+                  showDownload={false}
+                  // showRowSelection={true}
+                  showRowSelection={false}
+
                   additionalMust={invalidIsolateClauses}
-                  onDataChange={({ total }) => setInvalidGridCount(total)}
+                  submissionOnly
                 />
               ) : (
                 <div className="text-center py-12">

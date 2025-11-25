@@ -177,6 +177,23 @@ export function PathogenMapSidebar({
         </CardContent>
       </Card>
 
+      {mapDisplayOption === 'lineages' && false && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base font-semibold">Lineage proportions</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-40 w-full rounded-lg border border-dashed border-gray-300 dark:border-gray-700 flex items-center justify-center">
+              <span className="text-sm text-gray-500 dark:text-gray-400">Lineage graph placeholder</span>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-3">
+              Lineage view will visualize lineage proportions over time. Placeholder shown while graph is under
+              construction.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Location Filter Card */}
       <Card>
         <CardHeader>

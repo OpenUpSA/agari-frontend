@@ -30,7 +30,7 @@ export const DateControlCard: React.FC<DateControlCardProps> = ({
   isNextMonthDisabled,
 }) => {
   return (
-    <Card className="max-w-xs">
+    <Card>
       <CardContent className="px-4 pt-6 pb-4 space-y-4">
         <h2 className="text-left text-xl font-semibold text-gray-900 dark:text-gray-100">{displayDateString}</h2>
         <Tabs value={timeframe} onValueChange={onTimeframeChange} defaultValue="12m">

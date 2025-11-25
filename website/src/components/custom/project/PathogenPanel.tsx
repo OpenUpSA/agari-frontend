@@ -104,6 +104,28 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
     initialPageSize: 10,
     initialSort: { columnId: 'sample_collection_date', direction: 'desc' },
   })
+  React.useEffect(() => {
+    if (process.env.NODE_ENV === 'production') return
+    if (!columns.length) return
+    const sampleRow = serverData.rows[0] as PathogenCaseRow | undefined
+    if (!sampleRow) return
+    const columnSources = columns.map((column) => {
+      const sourceKey = (column.key as string | undefined) ?? column.id
+      const hasTopLevelValue = Object.prototype.hasOwnProperty.call(sampleRow, sourceKey)
+      return {
+        id: column.id,
+        sourceKey,
+        usesAccessor: typeof column.accessor === 'function',
+        hasTopLevelValue,
+      }
+    })
+    // console.log('[PathogenPanel] column source keys', {
+    //   pathogenType,
+    //   sampleRowId: sampleRow.id,
+    //   sampleRowKeys: Object.keys(sampleRow),
+    //   columnSources,
+    // })
+  }, [columns, pathogenType, serverData.rows])
 
   const isFiltered = registry.isFiltered()
   const showPlaceholderRows = serverData.isLoading && serverData.rows.length === 0
@@ -182,9 +204,15 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
             )
             try {
               setIsDownloading(true)
-              await downloadIsolatesForRows(selectedRows)
+              const result = await downloadIsolatesForRows(selectedRows)
+              if (result?.missingSequences?.length) {
+                toast.warning('Download complete with warnings', {
+                  description: `${result.missingSequences.length} sequence(s) could not be found and were skipped.`,
+                })
+              }
             } catch (error) {
               console.error('Failed to download isolates', error)
+              toast.error('Failed to download isolates')
             } finally {
               setIsDownloading(false)
             }

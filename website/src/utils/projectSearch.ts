@@ -110,6 +110,10 @@ export interface CaseFieldBoundsOptions extends Omit<ProjectCaseSearchOptions, '
 
 export type CaseFieldBoundsResult = Record<string, { min: number; max: number }>
 
+export interface CaseBucketCountsOptions extends ProjectCaseSearchOptions {
+  buckets: Record<string, Array<Record<string, unknown>>>
+}
+
 const defaultSearchPageSize = 500
 const clampPageSize = (size?: number) => Math.min(Math.max(size ?? defaultSearchPageSize, 1), 1000)
 
@@ -121,10 +125,11 @@ const normalizeElasticTotal = (total?: ElasticTotal): number => {
   return 0
 }
 
-const resolveKeywordField = (field: string, keyword?: boolean): string => {
-  if (keyword === false) return field
-  if (field.includes('.')) return field
-  return `${field}.keyword`
+export const resolveKeywordField = (field: string, keyword?: boolean): string => {
+  const baseField = field
+  if (keyword === false) return baseField
+  if (field.includes('.')) return baseField
+  return `${baseField}.keyword`
 }
 
 const buildFilterClause = (filter: ProjectSearchFilter): Record<string, unknown> | null => {
@@ -156,19 +161,19 @@ const buildSearchPayload = (
   const filterClauses: Record<string, unknown>[] = []
 
   if (options.projectId) {
-    filterClauses.push({ term: { 'projectId.keyword': options.projectId } })
+    filterClauses.push({ term: { 'project_id.keyword': options.projectId } })
   }
   if (options.pathogenId) {
-    filterClauses.push({ term: { 'pathogenId.keyword': options.pathogenId } })
+    filterClauses.push({ term: { 'pathogen_id.keyword': options.pathogenId } })
   }
   if (options.submissionId) {
     const submissionFields = [
-      'submissionId.keyword',
+      // 'submissionId.keyword',
       'submission_id.keyword',
-      'uploadId.keyword',
-      'upload_id.keyword',
-      'analysisId.keyword',
-      'analysis_id.keyword',
+      // 'uploadId.keyword',
+      // 'upload_id.keyword',
+      // 'analysisId.keyword',
+      // 'analysis_id.keyword',
     ]
     filterClauses.push({
       bool: {
@@ -178,7 +183,7 @@ const buildSearchPayload = (
     })
   }
   if (options.publishedOnly !== false) {
-    filterClauses.push({ term: { 'analysisState.keyword': 'PUBLISHED' } })
+    filterClauses.push({ term: { 'status.keyword': 'published' } })
   }
   if (options.filters) {
     options.filters.forEach((filter) => {
@@ -266,20 +271,6 @@ const transformSearchHitToCaseRow = (
     ...source,
     id: caseId,
     pathogenType: (source.pathogenType as string) || fallbackPathogenType || 'sarscov2',
-    specimen_collector_sample_id: coerceString(source.specimen_collector_sample_id),
-    biosample_accession: coerceString(source.biosample_accession),
-    sample_collected_by: coerceString(source.sample_collected_by),
-    sample_collection_date: coerceString(source.sample_collection_date),
-    purpose_of_sampling: coerceString(source.purpose_of_sampling),
-    geo_loc_name_country: coerceString(source.geo_loc_name_country),
-    geo_loc_name_state_province_territory: coerceString(source.geo_loc_name_state_province_territory),
-    isolate_id: coerceString(source.isolate_id) || caseId,
-    fasta_header_name: coerceString(source.fasta_header_name),
-    fasta_file_name: coerceString(source.fasta_file_name),
-    purpose_of_sequencing: coerceString(source.purpose_of_sequencing),
-    sequencing_date: coerceString(source.sequencing_date),
-    sequencing_instrument: coerceString(source.sequencing_instrument),
-    reference_genome_accession: coerceString(source.reference_genome_accession),
   }
 
   const projectIdentifier = coerceString(source.project_id || source.projectId)
@@ -368,6 +359,44 @@ export const searchProjectCasesPage = async (options: ProjectCaseSearchOptions):
   }
 }
 
+export const countProjectCasesByBuckets = async (
+  options: CaseBucketCountsOptions
+): Promise<Record<string, number>> => {
+  const payload = buildSearchPayload(options, { from: 0, size: 0 })
+  payload.size = 0
+
+  const aggregations = Object.entries(options.buckets || {}).reduce(
+    (acc, [bucketName, clauses]) => {
+      const effectiveClauses = Array.isArray(clauses) ? clauses.filter(Boolean) : []
+      if (effectiveClauses.length > 0) {
+        acc[bucketName] = { filter: { bool: { must: effectiveClauses } } }
+      } else {
+        acc[bucketName] = { filter: { match_all: {} } }
+      }
+      return acc
+    },
+    {} as Record<string, unknown>
+  )
+
+  if (Object.keys(aggregations).length > 0) {
+    payload.aggs = aggregations
+  }
+
+  const response = await executeSearch<ProjectSampleDocument>(payload)
+  const counts: Record<string, number> = {}
+
+  if (response.aggregations) {
+    Object.entries(response.aggregations).forEach(([bucketName, value]) => {
+      const docCount = (value as { doc_count?: number } | undefined)?.doc_count
+      if (typeof docCount === 'number') {
+        counts[bucketName] = docCount
+      }
+    })
+  }
+
+  return counts
+}
+
 export const aggregateCaseFieldValues = async (options: CaseFieldAggregationOptions): Promise<string[]> => {
   const aggregationName = options.aggregationName || 'unique_values'
   try {
@@ -406,8 +435,9 @@ export const aggregateCaseFieldValuesBatch = async (options: CaseFieldAggregatio
     payload.aggs = {}
     options.fields.forEach((fieldConfig) => {
       const key = fieldConfig.aggregationName || fieldConfig.id
+      const aggKey = `${key}`
       const aggField = resolveKeywordField(fieldConfig.field, fieldConfig.keyword)
-      payload.aggs![key] = {
+      payload.aggs![aggKey] = {
         terms: {
           field: aggField,
           size: fieldConfig.size ?? 1000,
@@ -419,7 +449,8 @@ export const aggregateCaseFieldValuesBatch = async (options: CaseFieldAggregatio
     const results: CaseFieldAggregationsResult = {}
     options.fields.forEach((fieldConfig) => {
       const key = fieldConfig.aggregationName || fieldConfig.id
-      const buckets = (response.aggregations?.[key] as { buckets?: Array<{ key: string }> })?.buckets
+      const aggKey = `${key}`
+      const buckets = (response.aggregations?.[aggKey] as { buckets?: Array<{ key: string }> })?.buckets
       if (!Array.isArray(buckets)) {
         results[fieldConfig.id] = []
         return

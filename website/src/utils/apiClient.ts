@@ -26,6 +26,65 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+type RequestPolicy = {
+  timeout: number;
+  maxRetries: number;
+  retryDelay: number;
+};
+
+const DEFAULT_REQUEST_POLICY: RequestPolicy = {
+  timeout: 15000,
+  maxRetries: 1,
+  retryDelay: 2000,
+};
+
+const REQUEST_POLICY_RULES: Array<{
+  matches: (url: string, options: RequestInit) => boolean;
+  policy: RequestPolicy;
+}> = [
+  {
+    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise'),
+    policy: { timeout: 60000, maxRetries: 3, retryDelay: 5000 },
+  },
+  {
+    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise-part'),
+    policy: { timeout: 30000, maxRetries: 3, retryDelay: 3000 },
+  },
+  {
+    matches: (url, options) =>
+      (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST',
+    policy: { timeout: 45000, maxRetries: 2, retryDelay: 3000 },
+  },
+  {
+    matches: (url) => url.includes('/organisations/') && url.includes('/members'),
+    policy: { timeout: 45000, maxRetries: 1, retryDelay: 2000 },
+  },
+  {
+    matches: (url, options) =>
+      options.method === 'POST' && url.includes('/upload2') && options.body instanceof FormData,
+    policy: { timeout: Number.POSITIVE_INFINITY, maxRetries: 1, retryDelay: 0 },
+  },
+  {
+    matches: (url, options) =>
+      url.includes('/projects/') && url.includes('/users') && (!options.method || options.method === 'GET'),
+    policy: { timeout: 60000, maxRetries: 1, retryDelay: 0 },
+  },
+  {
+    matches: (url, options) =>
+      options.method === 'POST' && url.includes('/projects/') && !url.match(/\/projects\/[^/]+\//),
+    policy: { timeout: 30000, maxRetries: 1, retryDelay: 2000 },
+  },
+  {
+    matches: (url, options) =>
+      (url.includes('/projects/') && url.includes('/users') && options.method === 'POST') ||
+      (url.includes('/organisations/') && url.includes('/members') && options.method === 'POST'),
+    policy: { timeout: 60000, maxRetries: 2, retryDelay: 3000 },
+  },
+];
+
+const resolveRequestPolicy = (url: string, options: RequestInit): RequestPolicy =>
+  REQUEST_POLICY_RULES.find((rule) => rule.matches(url, options))?.policy ?? DEFAULT_REQUEST_POLICY;
+
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
@@ -92,56 +151,25 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     headers['Content-Type'] = 'application/json';
   }
 
-  const isFinalizeEndpoint = url.includes('/upload/finalise') && options.method === 'POST';
-  const isPartFinalizeEndpoint = url.includes('/upload/finalise-part') && options.method === 'POST';
-  const isPublishEndpoint = (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST';
-  const isOrganisationMembersEndpoint = url.includes('/organisations/') && url.includes('/members');
-  const isProjectCreationEndpoint = url.includes('/projects/') && options.method === 'POST' && !url.match(/\/projects\/[^/]+\//);
-  const isProjectUsersEndpoint = url.includes('/projects/') && url.includes('/users') && (!options.method || options.method === 'GET');
-  const isInviteEndpoint = (url.includes('/projects/') && url.includes('/users') && options.method === 'POST') || 
-                           (url.includes('/organisations/') && url.includes('/members') && options.method === 'POST');
-
-
-let timeout = 5000;
-let maxRetries = 1;
-let retryDelay = 2000;
-
-if (isFinalizeEndpoint) {
-  timeout = 60000;
-  maxRetries = 3;
-  retryDelay = 5000;
-} else if (isPartFinalizeEndpoint) {
-  timeout = 30000;
-  maxRetries = 3;
-  retryDelay = 3000;
-} else if (isPublishEndpoint) {
-  timeout = 45000;
-  maxRetries = 2;
-  retryDelay = 3000;
-} else if (isProjectCreationEndpoint) {
-  timeout = 30000;
-  maxRetries = 2;
-  retryDelay = 3000;
-} else if (isOrganisationMembersEndpoint) {
-  timeout = 45000;
-  maxRetries = 1;
-  retryDelay = 0;
-} else if (isProjectUsersEndpoint) {
-  timeout = 60000;
-  maxRetries = 1;
-  retryDelay = 0;
-} else if (isInviteEndpoint) {
-  timeout = 60000;
-  maxRetries = 2;
-  retryDelay = 3000;
-}
+  const { timeout, maxRetries, retryDelay } = resolveRequestPolicy(url, options);
   
   const fetchWithTimeout = (url: string, options: RequestInit, timeoutMs = timeout) => {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      return fetch(url, options);
+    }
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<Response>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('Request timeout')), timeoutMs);
+    });
+
     return Promise.race([
-      fetch(url, options),
-      new Promise<Response>((_, reject) =>
-        setTimeout(() => reject(new Error('Request timeout')), timeoutMs)  // Line 121
-      )
+      fetch(url, options).finally(() => {
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+        }
+      }),
+      timeoutPromise
     ]);
   };
 
@@ -629,12 +657,12 @@ export const folioApi = {
     }),
 
   publishSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/publish`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/publish2`, {
       method: 'POST',
     }),
 
   unpublishSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/unpublish`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/unpublish2`, {
       method: 'POST',
     }),
 

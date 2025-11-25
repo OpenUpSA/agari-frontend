@@ -66,7 +66,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
 
       {/* Geographic Filter */}
       {showGeographicFilter && (
-        <Card className="max-w-xs">
+        <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-lg">Geographic Filter</CardTitle>
             <CardDescription className="text-sm">

@@ -4,9 +4,10 @@ import { useEffect, useReducer, useRef, useState } from "react";
 interface LogoProps {
   className?: string;
   align?: "left" | "center" | "right";
+  themeOverride?: "light" | "dark";
 }
 
-export function Logo({ className = "", align = "center" }: LogoProps) {
+export function Logo({ className = "", align = "center", themeOverride }: LogoProps) {
   const alignmentClass = {
     left: "justify-start",
     center: "justify-center",
@@ -18,9 +19,10 @@ export function Logo({ className = "", align = "center" }: LogoProps) {
   const [bgUrl, setBgUrl] = useState('')
 
   useEffect(() => {
+    const theme = themeOverride ?? userPrefs.theme
     // bgUrl.current = userPrefs.theme === 'light' ? '/logo-horizontal.svg' : '/logo-horizontal-dark.svg'
-    setBgUrl(userPrefs.theme === 'light' ? '/logo-horizontal.svg' : '/logo-horizontal-dark.svg')
-  }, [userPrefs.theme])
+    setBgUrl(theme === 'light' ? '/logo-horizontal.svg' : '/logo-horizontal-dark.svg')
+  }, [themeOverride, userPrefs.theme])
 
   return (
     <div className={`flex ${alignmentClass} ${className}`}>

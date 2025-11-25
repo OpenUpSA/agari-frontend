@@ -176,7 +176,10 @@ export const BarGraph: React.FC<BarGraphProps> = ({
               >
                 <div
                   className={`w-full rounded-sm ${barClasses}`}
-                  style={{ height: `${barHeight}%` }}
+                  style={{
+                    height: value === 0 ? '1px' : `${barHeight}%`,
+                    transition: 'height 0.3s ease-in-out',
+                  }}
                 />
               </div>
             );

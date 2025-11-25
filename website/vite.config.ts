@@ -8,13 +8,34 @@ import { TanStackRouterVite } from '@tanstack/router-plugin/vite'
 import { resolve } from 'node:path'
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
+  appType: 'custom',
   plugins: [
     TanStackRouterVite({ autoCodeSplitting: true }),
     viteReact(),
     tailwindcss(),
     // autoprefixer(),
   ],
+  build: isSsrBuild
+    ? {
+      ssr: resolve(__dirname, 'src/entry-server.tsx'),
+      outDir: 'dist/server',
+      rollupOptions: {
+        input: resolve(__dirname, 'src/entry-server.tsx'),
+      },
+    }
+    : {
+      outDir: 'dist/client',
+      manifest: true,
+      rollupOptions: {
+        input: resolve(__dirname, 'src/entry-client.tsx'),
+        output: {
+          entryFileNames: 'static/entry-client.js',
+          chunkFileNames: 'static/[name]-[hash].js',
+          assetFileNames: 'static/[name]-[hash][extname]',
+        },
+      },
+    },
   test: {
     globals: true,
     environment: 'jsdom',
@@ -27,4 +48,4 @@ export default defineConfig({
   server: {
     allowedHosts: true
   }
-})
+}))

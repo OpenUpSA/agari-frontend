@@ -1,220 +1,271 @@
 import * as React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { DashboardSidebar } from '@/components/dashboard/DashboardSidebar';
 import { PathogenCard } from '@/components/dashboard/PathogenCard';
-import africaProvinces from '@/data/africa-provinces.json';
+import { useDashboardData, type PathogenMonthlyCountries } from '@/hooks/useDashboardData';
+import { pathogenService } from '@/services/pathogenService';
+import { getAfricanCountries } from '@/utils/provinceUtils';
 
 type Timeframe = 'monthly' | '12m';
 
-const MOCK_TODAY = new Date('2025-08-15T12:00:00Z');
-
-// MOCK DATA FOR NOW
-const MOCK_PATHOGEN_DATA = [
-  {
-    name: 'Cholera',
-    slug: 'cholera',
-    newIsolates: 36432,
-    newIsolatesLabel: 'New isolates in last 12 months',
-    trend: null,
-    trendPeriod: 'vs previous month',
-    graphData: [2800, 3100, 2900, 2700, 2850, 2950, 2800, 3200, 4100, 4200, 3800, 3950, 3600],
-    graphStartDate: '2024-08-01T00:00:00Z',
-    graphEndDate: '2025-08-15T00:00:00Z',
-    topAffectedCountries: [
-      { name: 'South Africa', count: 7051 },
-      { name: 'Nigeria', count: 1018 },
-      { name: 'Ghana', count: 976 },
-    ],
-    dominantLineages: [],
-  },
-  {
-    name: 'COVID-19',
-    slug: 'covid-19',
-    newIsolates: 98635,
-    newIsolatesLabel: 'New isolates in last 12 months',
-    trend: null,
-    trendPeriod: 'vs previous month',
-    graphData: [7200, 7850, 8100, 7900, 8200, 8500, 8900, 8300, 8000, 8700, 9100, 8500, 7900],
-    graphStartDate: '2024-08-01T00:00:00Z',
-    graphEndDate: '2025-08-15T00:00:00Z',
-    topAffectedCountries: [
-      { name: 'South Africa', count: 15403 },
-      { name: 'Uganda', count: 15017 },
-      { name: 'Nigeria', count: 13695 },
-    ],
-    dominantLineages: [],
-  },
-  {
-    name: 'Klebsiella pneumoniae',
-    slug: 'klebsiella',
-    newIsolates: 32212,
-    newIsolatesLabel: 'New isolates in last 12 months',
-    trend: null,
-    trendPeriod: 'vs previous month',
-    graphData: [2400, 2600, 2700, 2800, 3000, 3100, 2900, 2800, 2700, 2650, 2700, 2800, 2650],
-    graphStartDate: '2024-08-01T00:00:00Z',
-    graphEndDate: '2025-08-15T00:00:00Z',
-    topAffectedCountries: [
-      { name: 'South Africa', count: 8500 },
-      { name: 'Kenya', count: 6200 },
-      { name: 'Nigeria', count: 4800 },
-    ],
-    dominantLineages: [],
-  },
-  {
-    name: 'Malaria Human',
-    slug: 'malaria-human',
-    newIsolates: 60538,
-    newIsolatesLabel: 'New isolates in last 12 months',
-    trend: null,
-    trendPeriod: 'vs previous month',
-    graphData: [5200, 4800, 4600, 4400, 4200, 4500, 4800, 5100, 5400, 5600, 5800, 6000, 6100],
-    graphStartDate: '2024-08-01T00:00:00Z',
-    graphEndDate: '2025-08-15T00:00:00Z',
-    topAffectedCountries: [
-      { name: 'Nigeria', count: 18500 },
-      { name: 'Uganda', count: 12400 },
-      { name: 'Kenya', count: 10200 },
-    ],
-    dominantLineages: [],
-  },
-  {
-    name: 'Malaria Vector',
-    slug: 'malaria-vector',
-    newIsolates: 45210,
-    newIsolatesLabel: 'New isolates in last 12 months',
-    trend: null,
-    trendPeriod: 'vs previous month',
-    graphData: [3800, 3600, 3400, 3200, 3100, 3300, 3500, 3700, 3900, 4100, 4300, 4500, 4700],
-    graphStartDate: '2024-08-01T00:00:00Z',
-    graphEndDate: '2025-08-15T00:00:00Z',
-    topAffectedCountries: [
-      { name: 'Kenya', count: 14200 },
-      { name: 'Uganda', count: 11800 },
-      { name: 'Tanzania', count: 9600 },
-    ],
-    dominantLineages: [],
-  },
-  {
-    name: 'Mpox',
-    slug: 'mpox',
-    newIsolates: 18945,
-    newIsolatesLabel: 'New isolates in last 12 months',
-    trend: null,
-    trendPeriod: 'vs previous month',
-    graphData: [1400, 1500, 1600, 1550, 1450, 1500, 1550, 1600, 1650, 1550, 1500, 1450, 1590],
-    graphStartDate: '2024-08-01T00:00:00Z',
-    graphEndDate: '2025-08-15T00:00:00Z',
-    topAffectedCountries: [
-      { name: 'Nigeria', count: 6500 },
-      { name: 'Democratic Republic of the Congo', count: 5200 },
-      { name: 'Cameroon', count: 3100 },
-    ],
-    dominantLineages: [],
-  },
-];
-
-// Helper function to get provinces for a selected country
-const getProvincesForCountry = (country: string): string[] => {
-  return africaProvinces[country as keyof typeof africaProvinces] || [];
+const PATHOGEN_SLUGS: Record<string, string> = {
+  Mpox: 'mpox',
+  Cholera: 'cholera',
+  'COVID-19': 'covid-19',
+  'Klebsiella pneumoniae': 'klebsiella',
+  'Malaria Human': 'malaria-human',
+  'Malaria Vector': 'malaria-vector',
 };
 
+const slugify = (value: string): string =>
+  PATHOGEN_SLUGS[value] ||
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '') ||
+  'pathogen';
+
+const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`;
+const sameMonth = (a: Date, b: Date) =>
+  a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
+const startOfMonthDate = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
+const formatMonthLabel = (date: Date) =>
+  date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+
 export default function DashboardScreen() {
+  const today = React.useMemo(() => new Date(), []);
   const [timeframe, setTimeframe] = React.useState<Timeframe>('12m');
   const [selectedCountry, setSelectedCountry] = React.useState<string | null>(null);
-  const [displayMonth, setDisplayMonth] = React.useState<Date>(() => new Date(MOCK_TODAY));
+  const [displayMonth, setDisplayMonth] = React.useState<Date | null>(null);
 
-  const dashboardCountries = [
-    'Africa', // Shows all countries
-    'Algeria', 'Angola', 'Benin', 'Botswana', 'Burkina Faso', 'Burundi',
-    'Cameroon', 'Cape Verde', 'Central African Republic', 'Chad', 'Comoros',
-    'Democratic Republic of the Congo', 'Republic of the Congo', 'Djibouti',
-    'Egypt', 'Equatorial Guinea', 'Eritrea', 'Eswatini', 'Ethiopia',
-    'Gabon', 'Gambia', 'Ghana', 'Guinea', 'Guinea-Bissau',
-    'Ivory Coast', 'Kenya', 'Lesotho', 'Liberia', 'Libya',
-    'Madagascar', 'Malawi', 'Mali', 'Mauritania', 'Mauritius', 'Morocco', 'Mozambique',
-    'Namibia', 'Niger', 'Nigeria', 'Rwanda',
-    'São Tomé and Príncipe', 'Senegal', 'Seychelles', 'Sierra Leone', 'Somalia', 'South Africa',
-    'South Sudan', 'Sudan', 'Tanzania', 'Togo', 'Tunisia', 'Uganda',
-    'Zambia', 'Zimbabwe'
-  ];
+  const dashboardQuery = useDashboardData();
+  const pathogensQuery = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: () => pathogenService.getPathogens(),
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+  });
+
+  const aggData = React.useMemo(() => dashboardQuery.getAggDashData({ now: today }), [dashboardQuery, today]);
+  const monthlyMonths = React.useMemo(
+    () => aggData.months.filter((m) => m.month !== 0),
+    [aggData.months]
+  );
+  const totalIndex = React.useMemo(
+    () => aggData.months.findIndex((m) => m.month === 0),
+    [aggData.months]
+  );
+  const monthIndexMap = React.useMemo(() => {
+    const map = new Map<string, number>();
+    monthlyMonths.forEach((m, idx) => map.set(monthKey(m.year, m.month), idx));
+    return map;
+  }, [monthlyMonths]);
+
+  const latestMonthDate = React.useMemo(() => {
+    const latest = monthlyMonths[monthlyMonths.length - 1];
+    return latest ? startOfMonthDate(latest.year, latest.month) : today;
+  }, [monthlyMonths, today]);
+
+  React.useEffect(() => {
+    if (!monthlyMonths.length) return;
+    const currentKey = displayMonth
+      ? monthKey(displayMonth.getUTCFullYear(), displayMonth.getUTCMonth() + 1)
+      : null;
+    if (!currentKey || !monthIndexMap.has(currentKey)) {
+      const mostRecent = monthlyMonths[monthlyMonths.length - 1];
+      setDisplayMonth(startOfMonthDate(mostRecent.year, mostRecent.month));
+    }
+  }, [displayMonth, monthIndexMap, monthlyMonths]);
 
   const handleTimeframeChange = (value: string) => {
     const newTimeframe = value as Timeframe;
     setTimeframe(newTimeframe);
     if (newTimeframe === '12m') {
-      setDisplayMonth(new Date(MOCK_TODAY));
+      setDisplayMonth(latestMonthDate);
     }
   };
 
-  const handlePrevMonth = () => {
-    setDisplayMonth(current => {
-      const newDate = new Date(current);
-      newDate.setMonth(newDate.getMonth() - 1);
-      return newDate;
+  const changeMonth = (offset: number) => {
+    setDisplayMonth((current) => {
+      if (!current) return current;
+      const key = monthKey(current.getUTCFullYear(), current.getUTCMonth() + 1);
+      const index = monthIndexMap.get(key);
+      if (index === undefined) return current;
+      const target = monthlyMonths[index + offset];
+      if (!target) return current;
+      return startOfMonthDate(target.year, target.month);
     });
   };
 
-  const handleNextMonth = () => {
-    setDisplayMonth(current => {
-      const newDate = new Date(current);
-      newDate.setMonth(newDate.getMonth() + 1);
-      return newDate;
-    });
-  };
-
-  const handleGoToToday = () => {
-    setDisplayMonth(new Date(MOCK_TODAY));
-  };
+  const handlePrevMonth = () => changeMonth(-1);
+  const handleNextMonth = () => changeMonth(1);
+  const handleGoToToday = () => setDisplayMonth(latestMonthDate);
 
   const handleMonthClick = (date: Date) => {
+    const key = monthKey(date.getUTCFullYear(), date.getUTCMonth() + 1);
+    if (!monthIndexMap.has(key)) return;
     setTimeframe('monthly');
     setDisplayMonth(date);
   };
 
-  const isCurrentMonthSelected = 
-    displayMonth.getFullYear() === MOCK_TODAY.getFullYear() &&
-    displayMonth.getMonth() === MOCK_TODAY.getMonth();
+  const isCurrentMonthSelected =
+    !!displayMonth && sameMonth(displayMonth, latestMonthDate);
+  const isNextMonthDisabled = isCurrentMonthSelected || !monthlyMonths.length;
 
-  const isNextMonthDisabled = isCurrentMonthSelected;
+  const displayDateString =
+    timeframe === 'monthly'
+      ? isCurrentMonthSelected && displayMonth
+        ? today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+        : displayMonth
+        ? formatMonthLabel(displayMonth)
+        : formatMonthLabel(latestMonthDate)
+      : today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
-  const displayDateString = timeframe === 'monthly'
-    ? isCurrentMonthSelected
-      ? MOCK_TODAY.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-      : displayMonth.toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
-    : MOCK_TODAY.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-
-  const areDateNavButtonsDisabled = timeframe !== 'monthly';
+  const areDateNavButtonsDisabled = timeframe !== 'monthly' || !monthlyMonths.length;
 
   const handleClearCountryFilter = () => {
     setSelectedCountry(null);
   };
 
-  // Filter pathogen data based on selected country
-  const getFilteredPathogenData = () => {
-    // No country selected OR "Africa" selected - show regular country data
-    if (!selectedCountry || selectedCountry === 'Africa') {
-      return MOCK_PATHOGEN_DATA;
-    }
-
-    // Specific country is selected - show province data for that country
-    return MOCK_PATHOGEN_DATA.map(pathogen => {
-      const provinces = getProvincesForCountry(selectedCountry);
-      
-      // TODO: Replace this with actual API call to get province data
-      // Example: const provinceData = await fetchProvinceStats(selectedCountry, pathogen.slug, timeframe, displayMonth);
-      // For now, generate mock province data
-      const mockProvinceData = provinces.slice(0, 3).map((province) => ({
-        name: province,
-        count: Math.floor(Math.random() * 1000) + 100
-      }));
-
-      return {
-        ...pathogen,
-        topAffectedRegions: mockProvinceData, // This tells PathogenCard to show provinces
-        topAffectedCountries: [], // Clear the country data
-      };
+  const pathogenNamesById = React.useMemo(() => {
+    const map = new Map<string, string>();
+    (pathogensQuery.data ?? []).forEach((p: any) => {
+      if (p?.id && p?.name) {
+        map.set(p.id, p.name);
+      }
     });
-  };
+    return map;
+  }, [pathogensQuery.data]);
+
+  const filteredCountry = selectedCountry && selectedCountry !== 'Africa' ? selectedCountry : null;
+
+  const fallbackCountries = React.useMemo(() => getAfricanCountries(), []);
+
+  const availableCountries = React.useMemo(() => {
+    const countries = new Set<string>();
+    Object.values(aggData.byPathogen).forEach((pathogenMonths) => {
+      pathogenMonths.forEach((bucket) => {
+        Object.keys(bucket.countries || {}).forEach((country) => {
+          if (country) countries.add(country);
+        });
+      });
+    });
+    const fromData = Array.from(countries).sort();
+    const baseList = fromData.length ? fromData : fallbackCountries.slice(1);
+    return ['Africa', ...baseList];
+  }, [aggData.byPathogen, fallbackCountries]);
+
+  const buildBucketTotal = React.useCallback(
+    (bucket?: PathogenMonthlyCountries) => {
+      if (!bucket) return 0;
+      return Object.entries(bucket.countries || {}).reduce((total, [country, count]) => {
+        if (filteredCountry && country !== filteredCountry) return total;
+        return total + (count ?? 0);
+      }, 0);
+    },
+    [filteredCountry]
+  );
+
+  const buildTopCountries = React.useCallback(
+    (bucket?: PathogenMonthlyCountries) => {
+      if (!bucket) return [];
+      const entries = Object.entries(bucket.countries || {}).filter(([, count]) => count > 0);
+      return entries
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, count]) => ({ name, count }));
+    },
+    []
+  );
+
+  const pathogenCards = React.useMemo(() => {
+    if (!monthlyMonths.length) return [];
+
+    const selectedKey = displayMonth
+      ? monthKey(displayMonth.getUTCFullYear(), displayMonth.getUTCMonth() + 1)
+      : monthKey(latestMonthDate.getUTCFullYear(), latestMonthDate.getUTCMonth() + 1);
+    const selectedIndex = monthIndexMap.get(selectedKey) ?? monthlyMonths.length - 1;
+
+    return Object.entries(aggData.byPathogen)
+      .map(([pathogenId, buckets]) => {
+        const monthlyBuckets = buckets.slice(0, monthlyMonths.length);
+        const totalBucket = totalIndex >= 0 ? buckets[totalIndex] : undefined;
+        const activeBucket =
+          timeframe === 'monthly'
+            ? monthlyBuckets[selectedIndex] ?? monthlyBuckets[monthlyBuckets.length - 1]
+            : totalBucket ?? monthlyBuckets[monthlyBuckets.length - 1];
+
+        const pathogenName = pathogenNamesById.get(pathogenId) ?? pathogenId;
+        const slug = slugify(pathogenName);
+        const graphStart = monthlyMonths[0]
+          ? startOfMonthDate(monthlyMonths[0].year, monthlyMonths[0].month)
+          : latestMonthDate;
+
+        return {
+          name: pathogenName,
+          slug,
+          newIsolates: buildBucketTotal(activeBucket),
+          newIsolatesLabel:
+            timeframe === 'monthly'
+              ? `Isolates in ${formatMonthLabel(displayMonth ?? latestMonthDate)}`
+              : 'New isolates in last 12 months',
+          trend: null,
+          trendPeriod: 'vs previous month',
+          graphData: monthlyBuckets.map((bucket) => buildBucketTotal(bucket)),
+          graphStartDate: graphStart.toISOString(),
+          graphEndDate: today.toISOString(),
+          topAffectedCountries: buildTopCountries(activeBucket),
+          dominantLineages: [],
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [
+    aggData.byPathogen,
+    buildBucketTotal,
+    buildTopCountries,
+    displayMonth,
+    latestMonthDate,
+    monthIndexMap,
+    monthlyMonths,
+    pathogenNamesById,
+    timeframe,
+    today,
+    totalIndex,
+  ]);
+
+  const loadingPlaceholders = React.useMemo(() => {
+    const graphStart = monthlyMonths[0]
+      ? startOfMonthDate(monthlyMonths[0].year, monthlyMonths[0].month)
+      : today;
+    return Array.from({ length: 6 }).map((_, idx) => ({
+      name: `Loading ${idx + 1}`,
+      slug: `loading-${idx}`,
+      newIsolates: 0,
+      newIsolatesLabel:
+        timeframe === 'monthly'
+          ? `Isolates in ${formatMonthLabel(displayMonth ?? latestMonthDate)}`
+          : 'New isolates in last 12 months',
+      trend: null,
+      trendPeriod: 'vs previous month',
+      graphData: monthlyMonths.map(() => 0),
+      graphStartDate: graphStart.toISOString(),
+      graphEndDate: today.toISOString(),
+      topAffectedCountries: [],
+      dominantLineages: [],
+    }));
+  }, [displayMonth, latestMonthDate, monthlyMonths, timeframe, today]);
+
+  const isLoading = dashboardQuery.isLoading || pathogensQuery.isLoading;
+  const cardsToRender = pathogenCards.length ? pathogenCards : loadingPlaceholders;
+  const hasCurrentMonthData = monthlyMonths.length
+    ? sameMonth(
+        startOfMonthDate(
+          monthlyMonths[monthlyMonths.length - 1].year,
+          monthlyMonths[monthlyMonths.length - 1].month
+        ),
+        latestMonthDate
+      )
+    : false;
 
   return (
     <>
@@ -245,9 +296,9 @@ export default function DashboardScreen() {
 
       {/* Main Content */}
       <div className="max-w-[1440px] mx-auto px-6 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
           {/* Left Sidebar */}
-          <div className="lg:col-span-1 lg:sticky lg:top-44">
+          <div className="lg:sticky lg:top-41 lg:-mt-1 lg:w-[320px] lg:flex-shrink-0">
             <DashboardSidebar
               displayDateString={displayDateString}
               timeframe={timeframe}
@@ -260,37 +311,30 @@ export default function DashboardScreen() {
               isNextMonthDisabled={isNextMonthDisabled}
               selectedCountry={selectedCountry}
               onCountrySelect={setSelectedCountry}
-              availableCountries={dashboardCountries}
+              availableCountries={availableCountries}
               className=""
             />
           </div>
 
           {/* Pathogen Cards Grid */}
-          <div className="lg:col-span-3">
+          <div className="flex-1">
             <div className="grid gap-6 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-              {getFilteredPathogenData().map(pathogenData => {
-                const graphEndDate = new Date(pathogenData.graphEndDate);
-                const isGraphShowingCurrentData =
-                  graphEndDate.getFullYear() === MOCK_TODAY.getFullYear() &&
-                  graphEndDate.getMonth() === MOCK_TODAY.getMonth();
-
-                return (
-                  <PathogenCard
-                    key={pathogenData.name}
-                    data={pathogenData}
-                    timeframe={timeframe}
-                    isCurrentTimeframe={isGraphShowingCurrentData}
-                    isLoading={false}
-                    currentDate={MOCK_TODAY}
-                    onMonthClick={handleMonthClick}
-                    displayMonth={displayMonth}
-                    onPrevMonth={handlePrevMonth}
-                    onNextMonth={handleNextMonth}
-                    isNextMonthDisabled={isNextMonthDisabled}
-                    onCountrySelect={setSelectedCountry}
-                  />
-                );
-              })}
+              {cardsToRender.map((pathogenData) => (
+                <PathogenCard
+                  key={`${pathogenData.slug}-${pathogenData.name}`}
+                  data={pathogenData}
+                  timeframe={timeframe}
+                  isCurrentTimeframe={hasCurrentMonthData}
+                  isLoading={isLoading}
+                  currentDate={today}
+                  onMonthClick={handleMonthClick}
+                  displayMonth={displayMonth ?? undefined}
+                  onPrevMonth={handlePrevMonth}
+                  onNextMonth={handleNextMonth}
+                  isNextMonthDisabled={isNextMonthDisabled}
+                  onCountrySelect={setSelectedCountry}
+                />
+              ))}
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { IsolatesGraph } from './IsolatesGraph';
 import { countryCodes } from '@/data/countryCodes';
 
@@ -43,10 +44,6 @@ interface PathogenCardProps {
 const formatNumber = (num: number) => {
   return num.toLocaleString();
 };
-
-const SkeletonPlaceholder: React.FC<{ className?: string }> = ({ className }) => (
-  <div className={`bg-gray-200 dark:bg-gray-700 rounded animate-pulse ${className || ''}`}></div>
-);
 
 export const PathogenCard: React.FC<PathogenCardProps> = ({ 
   data, 
@@ -106,7 +103,9 @@ export const PathogenCard: React.FC<PathogenCardProps> = ({
       <CardHeader className="pb-3">
         <div className="flex justify-between items-start">
           <div>
-            {showTitle && <CardTitle>{data.name}</CardTitle>}
+            {showTitle && (
+              isLoading ? <Skeleton className="h-6 w-32" /> : <CardTitle>{data.name}</CardTitle>
+            )}
           </div>
         </div>
       </CardHeader>
@@ -130,9 +129,9 @@ export const PathogenCard: React.FC<PathogenCardProps> = ({
               <div>
                 {isLoading ? (
                   <div className="space-y-2">
-                    <SkeletonPlaceholder className="h-5 w-full" />
-                    <SkeletonPlaceholder className="h-5 w-full" />
-                    <SkeletonPlaceholder className="h-5 w-full" />
+                    <Skeleton className="h-5 w-full" />
+                    <Skeleton className="h-5 w-full" />
+                    <Skeleton className="h-5 w-full" />
                   </div>
                 ) : topLocations.length > 0 ? (
                   <div className="space-y-1 text-gray-600 dark:text-gray-300">

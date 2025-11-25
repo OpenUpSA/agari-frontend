@@ -1,35 +1,14 @@
-import * as React from 'react';
-import { ChevronRight, Search } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { countryCodes } from '@/data/countryCodes';
-import africaProvinces from '@/data/africa-provinces.json';
+import * as React from 'react'
+import { ChevronRight, Search } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { countryCodes } from '@/data/countryCodes'
+import africaTree from '@/constants/provinces'
 
-// African regions and their countries
-const AFRICAN_REGIONS: Record<string, string[]> = {
-  'East Africa': [
-    'Burundi', 'Comoros', 'Djibouti', 'Eritrea', 'Ethiopia',
-    'Kenya', 'Madagascar', 'Mauritius', 'Rwanda', 'Seychelles',
-    'Somalia', 'South Sudan', 'Sudan', 'Tanzania', 'Uganda'
-  ],
-  'West Africa': [
-    'Benin', 'Burkina Faso', 'Cape Verde', 'Ivory Coast', 'Gambia',
-    'Ghana', 'Guinea', 'Guinea-Bissau', 'Liberia', 'Mali',
-    'Mauritania', 'Niger', 'Nigeria', 'Senegal', 'Sierra Leone',
-    'Togo'
-  ],
-  'Central Africa': [
-    'Angola', 'Cameroon', 'Central African Republic', 'Chad',
-    'Democratic Republic of the Congo', 'Republic of the Congo',
-    'Equatorial Guinea', 'Gabon', 'São Tomé and Príncipe'
-  ],
-  'Southern Africa': [
-    'Botswana', 'Eswatini', 'Lesotho', 'Malawi', 'Mozambique',
-    'Namibia', 'South Africa', 'Zambia', 'Zimbabwe'
-  ],
-  'North Africa': [
-    'Algeria', 'Egypt', 'Libya', 'Morocco', 'Tunisia'
-  ]
-};
+type ProvinceNode = {
+  name: string
+  type: 'continent' | 'subregion' | 'country' | 'province'
+  children?: ProvinceNode[]
+}
 
 export type LocationLevel = 'africa' | 'region' | 'country' | 'province';
 
@@ -179,124 +158,153 @@ export function LocationFilter({
       )}
 
       {/* Loading state */}
-      {isLoading && (
-        <div className="space-y-2">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div
-              key={i}
-              className="h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse"
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Data list */}
-      {!isLoading && (
-        <div className="space-y-0">
-          {/* Show regions when at Africa level - SORTED BY COUNT */}
-          {currentLocation.level === 'africa' &&
-            sortedRegionData.map((region) => (
-              <button
-                key={region.name}
-                onClick={() => handleRegionClick(region.name)}
-                className="w-full flex items-center justify-between px-1 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-left transition-colors"
-              >
-                <span className="text-sm text-gray-700 dark:text-gray-300">{region.name}</span>
-                <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
-                  {formatNumber(region.count)}
-                </span>
-              </button>
+      <div className="max-h-48 overflow-y-auto pr-1">
+        {/* Loading state */}
+        {isLoading && (
+          <div className="space-y-2">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div
+                key={i}
+                className="h-8 bg-gray-200 dark:bg-gray-700 rounded animate-pulse"
+              />
             ))}
+          </div>
+        )}
 
-          {/* Show countries when at region level - SORTED BY COUNT */}
-          {currentLocation.level === 'region' &&
-            filterData(sortedCountryData).map((country) => {
-              const code = countryCodes[country.name]?.toLowerCase();
-              return (
+        {/* Data list */}
+        {!isLoading && (
+          <div className="space-y-0">
+            {/* Show regions when at Africa level - SORTED BY COUNT */}
+            {currentLocation.level === 'africa' &&
+              sortedRegionData.map((region) => (
                 <button
-                  key={country.name}
-                  onClick={() => handleCountryClick(country.name)}
+                  key={region.name}
+                  onClick={() => handleRegionClick(region.name)}
                   className="w-full flex items-center justify-between px-1 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-left transition-colors"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {code ? (
-                      <img
-                        loading="lazy"
-                        width="20"
-                        src={`https://flagcdn.com/w20/${code}.png`}
-                        srcSet={`https://flagcdn.com/w40/${code}.png 2x`}
-                        alt={`${country.name} flag`}
-                        className="h-auto rounded-sm flex-shrink-0"
-                      />
-                    ) : (
-                      <div className="w-5 h-3.5 bg-gray-200 dark:bg-gray-700 flex-shrink-0 rounded-sm" />
-                    )}
-                    <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
-                      {country.name}
-                    </span>
-                  </div>
-                  <span className="text-sm font-medium text-gray-500 dark:text-gray-400 ml-2">
-                    {formatNumber(country.count)}
+                  <span className="text-sm text-gray-700 dark:text-gray-300">{region.name}</span>
+                  <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
+                    {formatNumber(region.count)}
                   </span>
                 </button>
-              );
-            })}
+              ))}
 
-          {/* Show provinces when at country level - SORTED BY COUNT */}
-          {currentLocation.level === 'country' &&
-            sortedProvinceData.map((province) => (
-              <button
-                key={province.name}
-                onClick={() => handleProvinceClick(province.name)}
-                className="w-full flex items-center justify-between px-1 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-left transition-colors"
-              >
-                <span className="text-sm text-gray-700 dark:text-gray-300">{province.name}</span>
-                <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
-                  {formatNumber(province.count)}
-                </span>
-              </button>
-            ))}
+            {/* Show countries when at region level - SORTED BY COUNT */}
+            {currentLocation.level === 'region' &&
+              filterData(sortedCountryData).map((country) => {
+                const code = countryCodes[country.name]?.toLowerCase();
+                return (
+                  <button
+                    key={country.name}
+                    onClick={() => handleCountryClick(country.name)}
+                    className="w-full flex items-center justify-between px-1 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-left transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {code ? (
+                        <img
+                          loading="lazy"
+                          width="20"
+                          src={`https://flagcdn.com/w20/${code}.png`}
+                          srcSet={`https://flagcdn.com/w40/${code}.png 2x`}
+                          alt={`${country.name} flag`}
+                          className="h-auto rounded-sm flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-5 h-3.5 bg-gray-200 dark:bg-gray-700 flex-shrink-0 rounded-sm" />
+                      )}
+                      <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
+                        {country.name}
+                      </span>
+                    </div>
+                    <span className="text-sm font-medium text-gray-500 dark:text-gray-400 ml-2">
+                      {formatNumber(country.count)}
+                    </span>
+                  </button>
+                );
+              })}
 
-          {/* Province detail view */}
-          {currentLocation.level === 'province' && currentLocation.province && (
-            <div className="px-1 py-4 text-center">
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                Displaying data for {currentLocation.province}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+            {/* Show provinces when at country level - SORTED BY COUNT */}
+            {currentLocation.level === 'country' &&
+              sortedProvinceData.map((province) => (
+                <button
+                  key={province.name}
+                  onClick={() => handleProvinceClick(province.name)}
+                  className="w-full flex items-center justify-between px-1 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-left transition-colors"
+                >
+                  <span className="text-sm text-gray-700 dark:text-gray-300">{province.name}</span>
+                  <span className="text-sm font-medium text-gray-500 dark:text-gray-400">
+                    {formatNumber(province.count)}
+                  </span>
+                </button>
+              ))}
 
-      {/* Empty state */}
-      {!isLoading &&
-        ((currentLocation.level === 'africa' && regionData.length === 0) ||
-          (currentLocation.level === 'region' && countryData.length === 0) ||
-          (currentLocation.level === 'country' && provinceData.length === 0)) && (
-          <p className="text-sm text-center py-4 text-gray-500 dark:text-gray-400">
-            No data available
-          </p>
+            {/* Province detail view */}
+            {currentLocation.level === 'province' && currentLocation.province && (
+              <div className="px-1 py-4 text-center">
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Displaying data for {currentLocation.province}
+                </p>
+              </div>
+            )}
+          </div>
         )}
+
+        {/* Empty state */}
+        {!isLoading &&
+          ((currentLocation.level === 'africa' && regionData.length === 0) ||
+            (currentLocation.level === 'region' && countryData.length === 0) ||
+            (currentLocation.level === 'country' && provinceData.length === 0)) && (
+            <p className="text-sm text-center py-4 text-gray-500 dark:text-gray-400">
+              No data available
+            </p>
+          )}
+      </div>
     </div>
   );
 }
 
+const provinceTreeData = africaTree as ProvinceNode
+
 // Helper function to get countries for a region
 export function getCountriesInRegion(regionName: string): string[] {
-  return AFRICAN_REGIONS[regionName] || [];
+  const regionNode = provinceTreeData.children?.find(
+    (child) => child.type === 'subregion' && child.name === regionName
+  )
+  return (
+    regionNode?.children
+      ?.filter((child) => child.type === 'country')
+      .map((child) => child.name) ?? []
+  )
 }
 
 // Helper function to get provinces for a country
 export function getProvincesForCountry(countryName: string): string[] {
-  return africaProvinces[countryName as keyof typeof africaProvinces] || [];
+  for (const region of provinceTreeData.children ?? []) {
+    if (region.type !== 'subregion') continue
+    const countryNode = region.children?.find(
+      (child) => child.type === 'country' && child.name === countryName
+    )
+    if (countryNode) {
+      return (
+        countryNode.children
+          ?.filter((child) => child.type === 'province')
+          .map((child) => child.name) ?? []
+      )
+    }
+  }
+  return []
 }
 
 // Helper function to get region for a country
 export function getRegionForCountry(countryName: string): string | null {
-  for (const [region, countries] of Object.entries(AFRICAN_REGIONS)) {
-    if (countries.includes(countryName)) {
-      return region;
+  for (const region of provinceTreeData.children ?? []) {
+    if (region.type !== 'subregion') continue
+    const hasCountry = region.children?.some(
+      (child) => child.type === 'country' && child.name === countryName
+    )
+    if (hasCountry) {
+      return region.name
     }
   }
-  return null;
+  return null
 }

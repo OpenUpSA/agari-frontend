@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ArrowUp, ArrowDown, ArrowRight } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BarGraph } from './BarGraph';
 
 interface PathogenDashboardData {
@@ -61,10 +62,6 @@ const TrendIndicator: React.FC<{
   );
 };
 
-const SkeletonPlaceholder: React.FC<{ className?: string }> = ({ className }) => (
-  <div className={`bg-gray-200 dark:bg-gray-700 rounded animate-pulse ${className || ''}`}></div>
-);
-
 export const IsolatesGraph: React.FC<IsolatesGraphProps> = ({ 
   data, 
   timeframe, 
@@ -99,26 +96,30 @@ export const IsolatesGraph: React.FC<IsolatesGraphProps> = ({
         </div>
         <div className="mt-1 h-9">
           {isLoading ? (
-            <SkeletonPlaceholder className="h-full w-1/2" />
+            <Skeleton className="h-full w-1/2" />
           ) : (
             <p className="text-3xl font-bold leading-9">{formatNumber(data.newIsolates)}</p>
           )}
         </div>
       </div>
       <div>
-        <BarGraph
-          data={data.graphData}
-          className="mt-5 w-full h-20"
-          startDate={new Date(data.graphStartDate)}
-          endDate={new Date(data.graphEndDate)}
-          isCurrentTimeframe={isCurrentTimeframe}
-          onMonthClick={onMonthClick}
-          displayMonth={displayMonth}
-          timeframe={timeframe}
-          onPrevMonth={onPrevMonth}
-          onNextMonth={onNextMonth}
-          isNextMonthDisabled={isNextMonthDisabled}
-        />
+        {isLoading ? (
+          <Skeleton className="mt-5 w-full h-24" />
+        ) : (
+          <BarGraph
+            data={data.graphData}
+            className="mt-5 w-full h-20"
+            startDate={new Date(data.graphStartDate)}
+            endDate={new Date(data.graphEndDate)}
+            isCurrentTimeframe={isCurrentTimeframe}
+            onMonthClick={onMonthClick}
+            displayMonth={displayMonth}
+            timeframe={timeframe}
+            onPrevMonth={onPrevMonth}
+            onNextMonth={onNextMonth}
+            isNextMonthDisabled={isNextMonthDisabled}
+          />
+        )}
       </div>
     </div>
   );

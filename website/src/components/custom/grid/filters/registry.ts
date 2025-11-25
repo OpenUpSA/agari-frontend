@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { ProjectSearchFilter } from '@/utils/projectSearch'
+import { resolveKeywordField, type ProjectSearchFilter } from '@/utils/projectSearch'
 
 /**
  * Shared date range shape (aligned with prototype semantics)
@@ -627,9 +627,7 @@ function escapeWildcard(value: string): string {
 }
 
 function resolveQueryFieldName(config: FilterQueryConfig<any>): string {
-  if (config.keyword === false) return config.field
-  if (config.field.includes('.')) return config.field
-  return `${config.field}.keyword`
+  return resolveKeywordField(config.field, config.keyword)
 }
 
 function buildDateRangeClause(range?: DateRange): Record<string, string> | null {
