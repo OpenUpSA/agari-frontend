@@ -645,6 +645,12 @@ export const folioApi = {
       method: 'POST',
     }),
 
+
+  getSubmissionValidation2: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/validate2`, {
+      method: 'GET',
+    }),
+
   getSubmissionIsolates2: (projectId: string, submissionId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/isolates`),
 

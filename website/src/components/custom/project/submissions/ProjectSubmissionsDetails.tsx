@@ -576,7 +576,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         setSubmission(enrichedSubmission)
         setSubmissionData(submissionDataRaw)
         
-        const validateResponse = await folioApi.validateSubmission2(projectId, submissionId)
+        const validateResponse = await folioApi.getSubmissionValidation2(projectId, submissionId)
         
         let validationResult;
         
