@@ -606,7 +606,7 @@ export const folioApi = {
       method: 'POST',
     }),
 
-  createSubmission2: (projectId: string, data: { submission_name: string }) =>
+  createSubmission2: (projectId: string, data: { submission_name: string; split_on_fasta_headers?: boolean }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2`, {
       method: 'POST',
       body: JSON.stringify(data),

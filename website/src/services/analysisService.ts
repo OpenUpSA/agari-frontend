@@ -245,7 +245,8 @@ class AnalysisService {
       onProgress?.(20, 'Creating submission...');
 
       const submissionResponse = await folioApi.createSubmission2(projectId, {
-        submission_name: data.name
+        submission_name: data.name,
+        split_on_fasta_headers: data.genomicFormat === 'single'
       });
 
       if (!submissionResponse.ok) {

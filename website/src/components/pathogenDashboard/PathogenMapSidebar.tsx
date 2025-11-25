@@ -20,6 +20,8 @@ interface PathogenMapSidebarProps {
   onGoToToday: () => void;
   areDateNavButtonsDisabled: boolean;
   isNextMonthDisabled: boolean;
+  displayMonth?: Date | null;
+  isCurrentTimeframe?: boolean;
   
   // Pathogen stats
   pathogenName: string;
@@ -59,6 +61,8 @@ export function PathogenMapSidebar({
   onGoToToday,
   areDateNavButtonsDisabled,
   isNextMonthDisabled,
+  displayMonth,
+  isCurrentTimeframe,
   pathogenName,
   isolateCount,
   isolateLabel,
@@ -162,6 +166,9 @@ export function PathogenMapSidebar({
             graphData={graphData}
             graphStartDate={graphStartDate}
             graphEndDate={graphEndDate}
+            timeframe={timeframe}
+            displayMonth={displayMonth}
+            isCurrentTimeframe={isCurrentTimeframe}
             isLoading={isLoadingStats}
           />
         </CardContent>

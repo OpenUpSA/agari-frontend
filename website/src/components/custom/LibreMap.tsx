@@ -4,6 +4,8 @@ import { type FitBoundsOptions } from 'maplibre-gl'
 import maplibregl from 'maplibre-gl'
 import MapLibreWorker from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?worker'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { useIsDarkMode } from '../../hooks/useIsDarkMode'
+import africaProvinces from '../../constants/provinces'
 
 // force MapLibre to use the bundled worker
 ;(maplibregl as any).workerClass = MapLibreWorker
@@ -13,6 +15,24 @@ type MapComponentProps = MapProps & {
   bounds?: LngLatBoundsLike | null
   fitBoundsOptions?: FitBoundsOptions
 }
+
+const toLngLatBounds = (bbox: [number, number, number, number] | null): LngLatBoundsLike => {
+  if (!bbox) {
+    return [
+      [-30, -40],
+      [60, 40],
+    ]
+  }
+  const [minLng, minLat, maxLng, maxLat] = bbox
+  return [
+    [minLng, minLat],
+    [maxLng, maxLat],
+  ]
+}
+
+const AFRICA_BOUNDS: LngLatBoundsLike = toLngLatBounds(africaProvinces.bbox)
+
+const MAX_ZOOM = 7
 
 const MAP_SOURCES = {
   countries: '/maps/countries_africa.geojson',
@@ -27,7 +47,7 @@ const MAP_SOURCES = {
 
 // Simple map wrapper that can react to bounding box updates.
 export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map(
-  { bounds, fitBoundsOptions, initialViewState, ...props },
+  { bounds, fitBoundsOptions, initialViewState, onLoad, ...props },
   ref
 ) {
   const innerRef = React.useRef<MapRef | null>(null)
@@ -49,7 +69,7 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
       initialViewState ?? {
         longitude: 19.2,
         latitude: 1.1,
-        zoom: 2,
+        zoom: 3,
       },
     [initialViewState]
   )
@@ -58,6 +78,7 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
     () => ({
       padding: 48,
       duration: 800,
+      maxZoom: MAX_ZOOM,
       ...fitBoundsOptions,
     }),
     [fitBoundsOptions]
@@ -87,35 +108,23 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
     }
   }, [animateToBounds, bounds])
 
-  
-  const [isDark, setIsDark] = React.useState(false)
+  const handleLoad = React.useCallback(
+    (event:any) => {
+      console.log('map loaded')
+      const map = innerRef.current?.getMap?.()
+      console.log("MAP", map)
+      map?.resize()
+      onLoad?.(event)
+    },
+    [onLoad]
+  )
+
   React.useEffect(() => {
-    const mql = window.matchMedia?.('(prefers-color-scheme: dark)')
-    const handler = (e: MediaQueryListEvent | MediaQueryList) => {
-      // Safari 13 uses MediaQueryList without event type
-      const matches = 'matches' in e ? (e as MediaQueryListEvent).matches : (e as MediaQueryList).matches
-      setIsDark(!!matches)
-    }
-    if (mql) {
-      setIsDark(mql.matches)
-      if (typeof mql.addEventListener === 'function') {
-        mql.addEventListener('change', handler as EventListener)
-      } else {
-        // @ts-ignore
-        mql.addListener(handler)
-      }
-    }
-    return () => {
-      if (mql) {
-        if (typeof mql.removeEventListener === 'function') {
-          mql.removeEventListener('change', handler as EventListener)
-        } else {
-          // @ts-ignore
-          mql.removeListener(handler)
-        }
-      }
-    }
+    const id = setTimeout(() => innerRef.current?.getMap?.()?.resize(), 1000)
+    return () => clearTimeout(id)
   }, [])
+
+  const isDark = useIsDarkMode()
 
   const colors = React.useMemo(() => {
     if (isDark) {
@@ -144,9 +153,16 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
     }
   }, [isDark])
 
-  // return <MapLibre ref={handleRef} mapStyle="https://demotiles.maplibre.org/style.json" initialViewState={defaultView} {...props} />
   return (
-    <MapLibre ref={handleRef} mapStyle="/maps/style.json" initialViewState={defaultView} {...props}>
+    <MapLibre
+      ref={handleRef}
+      mapStyle="/maps/style.json"
+      initialViewState={defaultView}      
+      onLoad={handleLoad}
+      maxZoom={6}
+      minZoom={2}
+      {...props}
+    >
       {props.children}
       <Layer id="background" type="background" paint={{ 'background-color': colors.background }} />
 
@@ -206,7 +222,7 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
         <Layer
           id="country-label"
           type="symbol"
-          minzoom={2}
+          minzoom={3}
           layout={{
             'text-field': '{label_name}',
             'text-font': ['Noto Sans Regular'],

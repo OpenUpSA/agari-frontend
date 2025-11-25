@@ -641,7 +641,7 @@ export function NewUploadDialog({
                     <Files className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
                     <h3 className="font-semibold text-base mb-1">Single Genome FASTAs</h3>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      One or more FASTA files, one genome per FASTA file. (e.g. bacterial genomes)
+                      One genome per record
                     </p>
                   </div>
 
@@ -656,7 +656,7 @@ export function NewUploadDialog({
                     <File className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
                     <h3 className="font-semibold text-base mb-1">Multi-genome FASTAs</h3>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Multiple genomes per file, one genome per record. (e.g. viral genomes)
+                      Multiple genomes per record
                     </p>
                   </div>
                 </div>

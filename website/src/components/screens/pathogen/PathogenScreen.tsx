@@ -278,6 +278,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
         Date.UTC(monthlyMonths[monthlyMonths.length - 1].year, monthlyMonths[monthlyMonths.length - 1].month - 1, 1)
       ).toISOString()
     : today.toISOString()
+  const hasCurrentMonthData = monthlyMonths.length > 0
 
   const isolateLabel =
     timeframe === 'monthly'
@@ -531,6 +532,8 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
                 onGoToToday={handleGoToToday}
                 areDateNavButtonsDisabled={areDateNavButtonsDisabled}
                 isNextMonthDisabled={isNextMonthDisabled}
+                displayMonth={displayMonth}
+                isCurrentTimeframe={hasCurrentMonthData}
                 pathogenName={title(pathogenSlug)}
                 isolateCount={activeCounts}
                 isolateLabel={isolateLabel}
