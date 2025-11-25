@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { PathogenGrid as ProjectCasesPanel } from '@/components/custom/grid/presets/pathogen/PathogenGrid'
+import { PathogenGrid } from '@/components/custom/grid/presets/pathogen/PathogenGrid'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
 import { projectService } from '@/services/projectService'
 import { pathogenService } from '@/services/pathogenService'
@@ -58,11 +58,12 @@ export function ProjectCasesScreen({ projectId }: ProjectCasesScreenProps) {
   
   return (
     <div className="py-2">
-      <ProjectCasesPanel 
+      <PathogenGrid 
         projectId={projectId}
         pathogenId={projectQuery.data?.info?.pathogenId}
         pathogenType={pathogenType}
         showRowSelection={true}
+        additionalMust={[{term: {"status.keyword": "published"}}]}
       />
     </div>
   )

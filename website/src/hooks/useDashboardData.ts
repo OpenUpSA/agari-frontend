@@ -82,6 +82,7 @@ const buildPayload = (afterKey?: Record<string, unknown>): FolioSearchPayload =>
 
   return {
     size: 0,
+    query: { term: {"status.keyword": "published"} },
     aggs: {
       [AGG_KEY]: {
         composite,
@@ -391,7 +392,27 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
       Object.entries(byPathogen).forEach(([pathogenKey, buckets]) => {
         cleaned[pathogenKey] = buckets.map(({ year, month, tree }) => {
-          const rolledUp = rollupAndPrune(tree) ?? createEmptyRegionTree()
+
+          const rollupOnly = (node: RegionNodeWithCounts): RegionNodeWithCounts => {
+             const childResults = node.children?.map(child => rollupOnly(child)) ?? []
+             
+             let total = node.counts.total
+             const byLineage: Record<string, number> = { ...node.counts.byLineage }
+
+             childResults.forEach((child) => {
+                total += child.counts.total
+                Object.entries(child.counts.byLineage).forEach(([lineage, value]) => {
+                  byLineage[lineage] = (byLineage[lineage] ?? 0) + value
+                })
+              })
+              
+              node.children = childResults.length ? childResults : undefined
+              node.counts.total = total
+              node.counts.byLineage = byLineage
+              return node
+          }
+
+          const rolledUp = rollupOnly(tree)
           return { year, month, tree: rolledUp }
         })
       })

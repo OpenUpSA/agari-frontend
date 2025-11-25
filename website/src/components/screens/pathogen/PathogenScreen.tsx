@@ -16,6 +16,10 @@ import {
 import { pathogenService } from '@/services/pathogenService'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 import { LibreMap } from '@/components/custom/LibreMap'
+import { MarkerSvgOverlay } from '@/components/custom/map-markers/MarkerSvgOverlay'
+import { RegionLineagePopup } from '@/components/custom/map-markers/RegionLineagePopup'
+import type { RegionCentroid, RegionLineage } from '@/components/custom/map-markers/types'
+import { FullscreenControl, NavigationControl, Popup, ScaleControl } from 'react-map-gl/maplibre'
 
 export interface PathogenScreenProps {
   pathogenSlug: string
@@ -91,9 +95,24 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const [displayMonth, setDisplayMonth] = React.useState<Date | null>(null)
   const [mapDisplayOption, setMapDisplayOption] = React.useState<MapDisplayOption>('all')
   const [currentLocation, setCurrentLocation] = React.useState<LocationState>({ level: 'africa' })
+  const [hoveredFeature, setHoveredFeature] = React.useState<RegionCentroid | null>(null)
+  const handleFeatureClick = React.useCallback((feature: RegionCentroid) => {
+    setHoveredFeature(feature)
+    if (feature.clusterSize && feature.clusterSize > 1) {
+      if (feature.regionName) setCurrentLocation({ level: 'region', region: feature.regionName })
+      else setCurrentLocation({ level: 'africa' })
+      return
+    }
+    if (feature.level === 'country') {
+      if (feature.regionName) setCurrentLocation({ level: 'country', region: feature.regionName, country: feature.countryName ?? feature.name })
+      return
+    }
+    if (feature.level === 'province' && feature.regionName && feature.countryName) {
+      setCurrentLocation({ level: 'province', region: feature.regionName, country: feature.countryName, province: feature.provinceName ?? feature.name })
+    }
+  }, [])
 
   const regionAggData = React.useMemo(() => getRegionAggData({ now: today }), [getRegionAggData, today])
-  console.log(regionAggData)
 
   const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
   const monthKeyFromDate = (date: Date) =>
@@ -260,10 +279,11 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     name: string
     type: 'continent' | 'subregion' | 'country' | 'province'
     bbox: BBox | null
+    centroid: [number, number] | null
     children?: ProvinceNode[]
   }
 
-  const provinceTree = africaTree as ProvinceNode
+  const provinceTree = africaTree as unknown as ProvinceNode
   const emptyCounts = React.useMemo<RegionLineageCounts>(() => ({ total: 0, byLineage: {} }), [])
   const getCountsForPath = React.useCallback(
     (path: string[]) => countLookup.get(path.join('|')) ?? emptyCounts,
@@ -281,35 +301,35 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
         count: getCountsForPath([provinceTree.name, region.name]).total,
       })) ?? []
 
-  const countryData =
-    currentLocation.level === 'region' && currentLocation.region
-      ? (() => {
-          const regionNode = findChild(provinceTree, currentLocation.region, 'subregion')
-          const countries = regionNode?.children?.filter((child) => child.type === 'country') ?? []
-          return countries.map((country) => ({
-            name: country.name,
-            count: getCountsForPath([provinceTree.name, regionNode?.name ?? '', country.name]).total,
-          }))
-        })()
-      : []
+  const countryData = React.useMemo(() => {
+    if (currentLocation.level === 'region' && currentLocation.region) {
+      const regionNode = findChild(provinceTree, currentLocation.region, 'subregion')
+      const countries = regionNode?.children?.filter((child) => child.type === 'country') ?? []
+      return countries.map((country) => ({
+        name: country.name,
+        count: getCountsForPath([provinceTree.name, regionNode?.name ?? '', country.name]).total,
+      }))
+    }
+    return []
+  }, [currentLocation, provinceTree, getCountsForPath])
 
-  const provinceData =
-    currentLocation.level === 'country' && currentLocation.region && currentLocation.country
-      ? (() => {
-          const regionNode = findChild(provinceTree, currentLocation.region, 'subregion')
-          const countryNode = findChild(regionNode, currentLocation.country, 'country')
-          const provinces = countryNode?.children?.filter((child) => child.type === 'province') ?? []
-          return provinces.map((province) => ({
-            name: province.name,
-            count: getCountsForPath([
-              provinceTree.name,
-              regionNode?.name ?? '',
-              countryNode?.name ?? '',
-              province.name,
-            ]).total,
-          }))
-        })()
-      : []
+  const provinceData = React.useMemo(() => {
+    if (currentLocation.level === 'country' && currentLocation.region && currentLocation.country) {
+      const regionNode = findChild(provinceTree, currentLocation.region, 'subregion')
+      const countryNode = findChild(regionNode, currentLocation.country, 'country')
+      const provinces = countryNode?.children?.filter((child) => child.type === 'province') ?? []
+      return provinces.map((province) => ({
+        name: province.name,
+        count: getCountsForPath([
+          provinceTree.name,
+          regionNode?.name ?? '',
+          countryNode?.name ?? '',
+          province.name,
+        ]).total,
+      }))
+    }
+    return []
+  }, [currentLocation, provinceTree, getCountsForPath])
 
   // Debug logging removed now that aggregation wiring is verified and data issues are known.
 
@@ -383,26 +403,78 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
 
   const currentBounds = React.useMemo(() => getBoundsForLocation(currentLocation), [currentLocation, getBoundsForLocation])
 
+  const regionFeatures = React.useMemo<RegionCentroid[]>(() => {
+    if (!activeBucket) return []
+    const features: RegionCentroid[] = []
+
+    const lineageList = (counts: RegionLineageCounts): RegionLineage[] =>
+      Object.entries(counts.byLineage)
+        .map(([id, count]) => ({ id, label: id, count, kind: 'lineage' as const }))
+        .sort((a, b) => b.count - a.count)
+
+    activeBucket.tree.children?.forEach(subregion => {
+      const regionNode = findChild(provinceTree, subregion.name, 'subregion')
+      subregion.children?.forEach(country => {
+        const countryNode = findChild(regionNode, country.name, 'country')
+        if (countryNode?.centroid) {
+          features.push({
+            id: `country-${subregion.name}|${country.name}`,
+            name: country.name,
+            level: 'country',
+            regionName: subregion.name,
+            countryName: country.name,
+            longitude: countryNode.centroid[0],
+            latitude: countryNode.centroid[1],
+            totalCount: country.counts.total,
+            lineages: lineageList(country.counts)
+          })
+        }
+
+        country.children?.forEach(province => {
+          const provinceNode = findChild(countryNode, province.name, 'province')
+          if (!provinceNode?.centroid) return
+          features.push({
+            id: `province-${subregion.name}|${country.name}|${province.name}`,
+            name: province.name,
+            level: 'province',
+            regionName: subregion.name,
+            countryName: country.name,
+            provinceName: province.name,
+            longitude: provinceNode.centroid[0],
+            latitude: provinceNode.centroid[1],
+            totalCount: province.counts.total,
+            lineages: lineageList(province.counts)
+          })
+        })
+      })
+    })
+
+    return features
+  }, [activeBucket, findChild, provinceTree])
+
+  const lineagesEnabled = mapDisplayOption === 'lineages'
+  const holeProgress = lineagesEnabled ? 1 : 0
+
   return (
     <Tabs defaultValue="map" value={activeTab} onValueChange={handleTabChange}>
-      <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 lg:sticky lg:top-[64px] lg:z-40">
-        <div className="container mx-auto px-4 sm:px-2 lg:px-8">
-          <div className="py-6">
+      <div className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 sm:sticky sm:top-16 sm:z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="py-6 flex flex-col gap-4">
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
               {title(pathogenSlug)}
             </h1>
+            <TabsList>
+              <TabsTrigger value="map">Map</TabsTrigger>
+              <TabsTrigger value="samples">Isolates Table</TabsTrigger>
+            </TabsList>
           </div>
-          <TabsList>
-            <TabsTrigger value="map">Map</TabsTrigger>
-            <TabsTrigger value="samples">Isolates Table</TabsTrigger>
-          </TabsList>
         </div>
       </div>
-      <div className="container mx-auto p-4 sm:px-2 lg:p-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         <TabsContent value="map">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,1fr)_minmax(0,3fr)] gap-8 items-start">
             {/* Sidebar */}
-            <div className="lg:col-span-1">
+            <div className="lg:min-w-[320px]">
               <PathogenMapSidebar
                 displayDateString={displayDateString}
                 timeframe={timeframe}
@@ -431,12 +503,34 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
               />
             </div>
 
-            {/* Map Content Area */}
-            <div className="lg:col-span-2 lg:sticky lg:top-[204px] lg:h-[calc(100vh-228px)]">
+            <div className="lg:sticky lg:top-[204px] lg:h-[calc(100vh-228px)] min-w-0">
               <div className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-slate-900 min-h-[600px] lg:min-h-[calc(100vh-228px)] lg:h-full overflow-hidden">
-                <LibreMap bounds={currentBounds ?? undefined} style={{ width: '100%', height: '100%' }} />
+                <LibreMap bounds={currentBounds ?? undefined} style={{ width: '100%', height: '100%' }} >
+                  <MarkerSvgOverlay
+                    features={regionFeatures}
+                    holeProgress={holeProgress}
+                    onHoverFeatureChange={setHoveredFeature}
+                    onClickFeature={handleFeatureClick}
+                  />
+                  {hoveredFeature && hoveredFeature.lineages && hoveredFeature.lineages.some(l => l.count > 0) && (
+                    <Popup
+                      longitude={hoveredFeature.longitude}
+                      latitude={hoveredFeature.latitude}
+                      anchor="top"
+                      closeOnMove={false}
+                      closeButton={false}
+                      offset={12}
+                    >
+                      <RegionLineagePopup feature={hoveredFeature} />
+                    </Popup>
+                  )}
+                  <NavigationControl/>
+                  <FullscreenControl/>
+                  {/* <ScaleControl/> */}
+                </LibreMap>
               </div>
             </div>
+            
           </div>
         </TabsContent>
         <TabsContent value="samples">

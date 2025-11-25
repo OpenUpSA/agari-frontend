@@ -25,12 +25,6 @@ export interface PathogenGridProps {
   submissionOnly?: boolean
 }
 
-/**
- * PathogenGrid replicates the prototype UX:
- * - Column Manager for selecting visible columns (grouped, searchable)
- * - Filters toolbar only shows controls for currently visible columns (gated)
- * - Default visible columns curated to a small, high-signal set (rest hidden by default)
- */
 export function PathogenGrid({
   projectId,
   pathogenId,

@@ -406,9 +406,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const totalRecords = analyses.length
 
-  const formatTabCount = React.useCallback((count?: number | null, showZero: boolean = false) => {
-    if (typeof count !== 'number') return ''
-    if (!showZero && count <= 0) return ''
+  const formatTabCount = React.useCallback((count?: number | null) => {
+    if (count === null || count === undefined) return ''
     return ` (${count})`
   }, [])
 
@@ -1107,7 +1106,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 </TabsTrigger>
                 <TabsTrigger value="errors">
                   Errors
-                  {formatTabCount(displayableErrors.length, true)}
+                  {formatTabCount(displayableErrors.length)}
                 </TabsTrigger>
               </TabsList>
             </div>

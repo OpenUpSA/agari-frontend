@@ -177,8 +177,7 @@ export function PathogenMapSidebar({
         </CardContent>
       </Card>
 
-      {/* Lineage placeholder (lineage view keeps the map, adds this card) */}
-      {mapDisplayOption === 'lineages' && (
+      {mapDisplayOption === 'lineages' && false && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold">Lineage proportions</CardTitle>

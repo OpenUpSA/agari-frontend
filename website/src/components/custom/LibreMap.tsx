@@ -147,6 +147,7 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
   // return <MapLibre ref={handleRef} mapStyle="https://demotiles.maplibre.org/style.json" initialViewState={defaultView} {...props} />
   return (
     <MapLibre ref={handleRef} mapStyle="/maps/style.json" initialViewState={defaultView} {...props}>
+      {props.children}
       <Layer id="background" type="background" paint={{ 'background-color': colors.background }} />
 
       <Source id="countries" type="geojson" data={MAP_SOURCES.countries}>
@@ -205,6 +206,7 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
         <Layer
           id="country-label"
           type="symbol"
+          minzoom={2}
           layout={{
             'text-field': '{label_name}',
             'text-font': ['Noto Sans Regular'],
@@ -214,7 +216,12 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
             'text-allow-overlap': true,
             'text-ignore-placement': true,
           }}
-          paint={{ 'text-color': colors.text, 'text-halo-color': colors.halo, 'text-halo-width': 1 }}
+          paint={{
+            'text-color': colors.text,
+            'text-halo-color': colors.halo,
+            'text-halo-width': 1,
+            'text-opacity': ['interpolate', ['linear'], ['zoom'], 2, 0, 3, 1],
+          }}
         />
       </Source>
 

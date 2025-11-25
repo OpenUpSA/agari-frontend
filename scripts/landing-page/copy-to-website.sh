@@ -1,4 +1,4 @@
-SRC="landing-page/src"
+SRC="../agari-landing-page/src"
 DEST="website/src/components/landing"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 rsync -a --delete "$SRC/" "$DEST/"

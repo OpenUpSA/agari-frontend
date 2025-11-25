@@ -10,7 +10,7 @@ const isTest = process.env.NODE_ENV === 'test' || !!process.env.VITE_TEST_BUILD
 function banner(host, port) {
   const time = new Date().toLocaleDateString('en-GB') + ' ' + new Date().toLocaleTimeString('en-GB')
   console.log(`
->>>>>>>>  Agari Website  <<<<<<<<
+>>>>>>>>  AGARI Website  <<<<<<<<
 Started at : ${time}
 Running on : http://${host}:${port}
 ---------------------------------
