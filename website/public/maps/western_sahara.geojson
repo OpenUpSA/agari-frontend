@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Western Sahara - Morocco Border"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-13.17, 27.66],
+          [-8.67, 27.66]
+        ]
+      }
+    }
+  ]
+}

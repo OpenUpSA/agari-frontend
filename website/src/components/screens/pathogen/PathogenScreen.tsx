@@ -108,7 +108,12 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       return
     }
     if (feature.level === 'province' && feature.regionName && feature.countryName) {
-      setCurrentLocation({ level: 'province', region: feature.regionName, country: feature.countryName, province: feature.provinceName ?? feature.name })
+      setCurrentLocation({
+        level: 'country',
+        region: feature.regionName,
+        country: feature.countryName,
+        province: feature.provinceName ?? feature.name,
+      })
     }
   }, [])
 
@@ -237,11 +242,32 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       ? pathogenRegionBuckets[selectedMonthIndex] ?? null
       : null
 
-  const activeCounts = activeBucket?.tree?.counts?.total ?? 0
+  const locationForData = React.useMemo<LocationState>(() => {
+    if (currentLocation.level === 'province') {
+      return { level: 'country', region: currentLocation.region, country: currentLocation.country }
+    }
+    return currentLocation
+  }, [currentLocation])
+
+  const getCountsNodeForLocation = React.useCallback(
+    (tree?: PathogenMonthlyRegionTree['tree'] | null, location?: LocationState | null) => {
+      if (!tree || !location) return null
+      if (location.level === 'region' && location.region) {
+        return tree.children?.find((child) => child.name === location.region) ?? null
+      }
+      if (location.level === 'country' && location.region && location.country) {
+        const regionNode = tree.children?.find((child) => child.name === location.region)
+        return regionNode?.children?.find((child) => child.name === location.country) ?? null
+      }
+      return tree
+    },
+    []
+  )
 
   const graphData = monthlyMonths.map((m) => {
     const bucket = bucketByKey.get(monthKey(m.year, m.month))
-    return bucket?.tree?.counts?.total ?? 0
+    const node = getCountsNodeForLocation(bucket?.tree, locationForData)
+    return node?.counts?.total ?? 0
   })
 
   const graphStartDate = monthlyMonths.length
@@ -348,8 +374,8 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     (node?: ProvinceNode | null): BBox | null => {
       if (!node) return null
       if (node.bbox) return node.bbox
-    return node.children?.reduce<BBox | null>((acc, child) => mergeBboxes(acc, computeNodeBbox(child)), null) ?? null
-  },
+      return node.children?.reduce<BBox | null>((acc, child) => mergeBboxes(acc, computeNodeBbox(child)), null) ?? null
+    },
     [mergeBboxes]
   )
 
@@ -381,7 +407,13 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       if (location.level === 'country' && location.region && location.country) {
         const regionNode = findChild(provinceTree, location.region, 'subregion')
         const countryNode = findChild(regionNode, location.country, 'country')
-        return computeNodeBbox(countryNode) ?? computeNodeBbox(regionNode) ?? computeNodeBbox(provinceTree)
+        const provinceNode = location.province ? findChild(countryNode, location.province, 'province') : null
+        return (
+          expandBBox(computeNodeBbox(provinceNode), 1.25) ??
+          computeNodeBbox(countryNode) ??
+          computeNodeBbox(regionNode) ??
+          computeNodeBbox(provinceTree)
+        )
       }
 
       if (location.level === 'province' && location.region && location.country && location.province) {
@@ -402,6 +434,11 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   )
 
   const currentBounds = React.useMemo(() => getBoundsForLocation(currentLocation), [currentLocation, getBoundsForLocation])
+
+  const activeCounts = React.useMemo(() => {
+    const node = getCountsNodeForLocation(activeBucket?.tree, locationForData)
+    return node?.counts?.total ?? 0
+  }, [activeBucket?.tree, getCountsNodeForLocation, locationForData])
 
   const regionFeatures = React.useMemo<RegionCentroid[]>(() => {
     if (!activeBucket) return []
@@ -449,8 +486,18 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       })
     })
 
-    return features
-  }, [activeBucket, findChild, provinceTree])
+    const matchesLocation = (feature: RegionCentroid) => {
+      if (locationForData.level === 'region') {
+        return feature.regionName === locationForData.region
+      }
+      if (locationForData.level === 'country') {
+        return feature.countryName === locationForData.country
+      }
+      return true
+    }
+
+    return features.filter(matchesLocation)
+  }, [activeBucket, findChild, locationForData])
 
   const lineagesEnabled = mapDisplayOption === 'lineages'
   const holeProgress = lineagesEnabled ? 1 : 0

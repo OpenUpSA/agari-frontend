@@ -2,7 +2,6 @@ import * as React from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { countryCodes } from '@/data/countryCodes'
-import africaTree from '@/constants/provinces'
 
 type ProvinceNode = {
   name: string
@@ -61,7 +60,7 @@ export function LocationFilter({
 
   const handleProvinceClick = (provinceName: string) => {
     onLocationChange({
-      level: 'province',
+      level: 'country',
       region: currentLocation.region,
       country: currentLocation.country,
       province: provinceName,
@@ -110,7 +109,7 @@ export function LocationFilter({
     const parts = ['Africa'];
     if (currentLocation.region) parts.push(currentLocation.region);
     if (currentLocation.country) parts.push(currentLocation.country);
-    if (currentLocation.province) parts.push(currentLocation.province);
+    if (currentLocation.level === 'province' && currentLocation.province) parts.push(currentLocation.province);
     return parts;
   };
 
