@@ -19,6 +19,6 @@ const stagingUrls: ServiceUrls = {
   keycloak: 'https://keycloak-staging.openup.org.za',
 }
 
-const USE_STAGING = true
+const USE_STAGING = false
 
 export const serviceUrls = USE_STAGING ? stagingUrls : prodUrls
