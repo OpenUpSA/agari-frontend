@@ -211,6 +211,226 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
   const [isDeleting, setIsDeleting] = React.useState(false)
+  const [isPublishing, setIsPublishing] = React.useState(false)
+  const [validationStatus, setValidationStatus] = React.useState<string | null>(null)
+  const [showPublishTooltip, setShowPublishTooltip] = React.useState(false)
+
+  // Function to check validation status
+  const checkValidationStatus = React.useCallback(async (): Promise<string | null> => {
+    try {
+      const submission2Response = await folioApi.getSubmission2(projectId, submissionId)
+      
+      if (!submission2Response.ok) {
+        return null
+      }
+      
+      const responseData = await submission2Response.json()
+      const submissionData = responseData.submission || responseData
+      
+      return submissionData.status || null
+    } catch (error) {
+      console.error('Error checking validation status:', error)
+      return null
+    }
+  }, [projectId, submissionId])
+
+  // Polling function to wait for 'validated' status
+  const pollUntilValidated = React.useCallback(async (maxAttempts = 30, intervalMs = 10000): Promise<boolean> => {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const status = await checkValidationStatus()
+      setValidationStatus(status)
+      
+      if (status === 'validated') {
+        return true
+      }
+      
+      // If status is something other than 'validating', might be an error
+      if (status && status !== 'validating') {
+        console.warn('Unexpected validation status:', status)
+      }
+      
+      // Wait before next attempt
+      await new Promise(resolve => setTimeout(resolve, intervalMs))
+    }
+    
+    return false // Timed out
+  }, [checkValidationStatus])
+
+  // Refresh validation data when status changes to 'validated'
+  React.useEffect(() => {
+    const refreshValidationData = async () => {
+      if (validationStatus === 'validated' && projectId && submissionId) {
+        console.log('Status changed to validated, refreshing validation data...')
+        
+        try {
+          // Refetch validation data
+          const validateResponse = await folioApi.getSubmissionValidation2(projectId, submissionId)
+          
+          if (validateResponse.ok) {
+            const validationResult = await validateResponse.json()
+            
+            // Update validation errors
+            if (validationResult.validation_errors && Array.isArray(validationResult.validation_errors)) {
+              const flattenedErrors = validationResult.validation_errors.flat().map((error: any, index: number) => {
+                if (typeof error === 'string') {
+                  return {
+                    sampleId: 'Submission',
+                    field: 'File Validation',
+                    message: error,
+                    errorDescription: error,
+                    invalid_value: '',
+                    x_hint: ''
+                  }
+                } else if (typeof error === 'object' && error !== null) {
+                  const row = error.row ?? error.line_number ?? error.rowIndex ?? error.row_number ?? (index + 1)
+                  let field = String(error.field ?? error.column ?? error.property ?? error.column_name ?? error.key ?? 'Field')
+                  const message = String(error.message ?? error.error ?? error.description ?? error.error_message ?? 'Validation error')
+                  const hint = error['x-hint'] ?? error.x_hint ?? error.xHint ?? error.hint ?? ''
+                  
+                  if (field === 'root' && message.includes("'") && message.includes("' is a required property")) {
+                    const fieldMatch = message.match(/'([^']+)' is a required property/)
+                    if (fieldMatch && fieldMatch[1]) {
+                      field = fieldMatch[1]
+                    }
+                  }
+                  
+                  let invalidValue = ''
+                  const rawInvalidValue = error.invalid_value ?? error.value ?? error.invalid
+                  
+                  if (message.includes("is a required property") && typeof rawInvalidValue === 'object' && rawInvalidValue !== null) {
+                    const fieldValue = rawInvalidValue[field]
+                    if (fieldValue !== undefined && fieldValue !== null && fieldValue !== '') {
+                      invalidValue = String(fieldValue)
+                    } else {
+                      invalidValue = ''
+                    }
+                  } else if (rawInvalidValue !== undefined && rawInvalidValue !== null) {
+                    if (typeof rawInvalidValue === 'object') {
+                      invalidValue = '(invalid object)'
+                    } else {
+                      invalidValue = String(rawInvalidValue)
+                    }
+                  }
+                  
+                  return {
+                    sampleId: `Row ${row}`,
+                    field: field,
+                    message: message,
+                    errorDescription: message,
+                    invalid_value: invalidValue,
+                    x_hint: hint
+                  }
+                } else {
+                  return {
+                    sampleId: `Item ${index + 1}`,
+                    field: 'Validation',
+                    message: String(error),
+                    errorDescription: String(error),
+                    invalid_value: '',
+                    x_hint: ''
+                  }
+                }
+              })
+              
+              setSubmissionErrors(flattenedErrors)
+            } else {
+              setSubmissionErrors([])
+            }
+            
+            // Update sequence errors
+            if (validationResult.sequence_errors && Array.isArray(validationResult.sequence_errors)) {
+              setSequenceErrors(validationResult.sequence_errors)
+            } else {
+              setSequenceErrors([])
+            }
+            
+            console.log('Validation data refreshed successfully')
+          }
+          
+          // Invalidate query cache to refresh grid data
+          await queryClient.invalidateQueries({ 
+            queryKey: ['project', projectId, 'cases']
+          })
+          
+          // Refetch tab counts
+          const pathogenType = (project?.info?.pathogenId && pathogensQuery.data) 
+            ? pathogenService.getPathogenTypeFromId(project.info.pathogenId, pathogensQuery.data) 
+            : null
+            
+          if (pathogenType) {
+            const validClauses = [
+              {
+                bool: {
+                  must_not: [
+                    { exists: { field: 'seq_error' } },
+                    { exists: { field: 'error' } },
+                  ],
+                },
+              },
+            ]
+            
+            const invalidClauses = [
+              {
+                exists: { field: 'seq_error' },
+              },
+            ]
+            
+            const counts = await projectService.countProjectCasesByBuckets({
+              projectId,
+              pathogenId: project?.info?.pathogenId,
+              pathogenType: pathogenType,
+              submissionId,
+              publishedOnly: false,
+              buckets: {
+                valid: validClauses,
+                missingFasta: invalidClauses,
+              },
+            })
+            
+            setValidGridCount(typeof counts.valid === 'number' ? counts.valid : 0)
+            setInvalidGridCount(typeof counts.missingFasta === 'number' ? counts.missingFasta : 0)
+          }
+          
+        } catch (error) {
+          console.error('Error refreshing validation data:', error)
+        }
+      }
+    }
+    
+    refreshValidationData()
+  }, [validationStatus, projectId, submissionId, queryClient, project?.info?.pathogenId, pathogensQuery.data])
+
+  // Background polling effect to update validation status
+  React.useEffect(() => {
+    let intervalId: NodeJS.Timeout | null = null
+    
+    const pollValidationStatus = async () => {
+      const status = await checkValidationStatus()
+      console.log('Polling validation status:', status) // Debug log
+      if (status !== validationStatus) {
+        console.log('Status changed from', validationStatus, 'to', status) // Debug log
+        setValidationStatus(status)
+      }
+    }
+    
+    // Only poll if status is 'validating'
+    if (validationStatus === 'validating') {
+      console.log('Starting background polling for validation status') // Debug log
+      // Check immediately
+      pollValidationStatus()
+      
+      // Then check every 10 seconds
+      intervalId = setInterval(pollValidationStatus, 10000)
+    }
+    
+    // Cleanup interval on unmount or when status changes
+    return () => {
+      if (intervalId) {
+        console.log('Stopping background polling') // Debug log
+        clearInterval(intervalId)
+      }
+    }
+  }, [validationStatus, checkValidationStatus])
 
   React.useEffect(() => {
     const fetchOrgMembers = async () => {
@@ -419,7 +639,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     validIsolateCount > 0 &&
     hasUploadedFastaFiles &&
     !hasValidationErrors &&
-    !hasMissingSequenceData
+    !hasMissingSequenceData &&
+    validationStatus === 'validated'
   const canDelete = true
 
   const canPublishAnyDraft = permissions.canPublishAnyDraft(projectId, project?.organization)
@@ -529,6 +750,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
         const responseData = await submission2Response.json()
         const submissionDataRaw = responseData.submission || responseData
+        
+        // Set validation status
+        setValidationStatus(submissionDataRaw.status || null)
         
         let genomicFormat = submissionDataRaw.genomic_format || submissionDataRaw.genomicFormat
         
@@ -670,9 +894,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           
           const mappedAnalyses = Array.from({ length: totalIsolates }, (_, index) => {
             const rowNumber = index + 1
-            const hasSequenceError = validationResult.sequence_errors?.some(
-              (seqErr: any) => seqErr.row === rowNumber
-            )
+            const hasSequenceError = Array.isArray(validationResult.sequence_errors) 
+              ? validationResult.sequence_errors.some((seqErr: any) => seqErr.row === rowNumber)
+              : false
             
             
             return {
@@ -732,7 +956,47 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       return;
     }
     
+    setIsPublishing(true)
+    
     try {
+      // First, check if submission is validated
+      console.log('Publishing - Current validationStatus:', validationStatus) // Debug log
+      
+      if (validationStatus === 'validating') {
+        toast.info('Waiting for validation', {
+          description: 'Your submission is still being validated. Please wait...'
+        })
+        
+        const isValidated = await pollUntilValidated()
+        
+        if (!isValidated) {
+          toast.error('Validation timeout', {
+            description: 'The submission is still being validated. Please try again in a few minutes.'
+          })
+          return
+        }
+      } else if (validationStatus !== 'validated' && validationStatus !== 'draft') {
+        toast.error('Cannot publish', {
+          description: `Submission status is "${validationStatus}". Only validated submissions can be published.`
+        })
+        return
+      }
+      
+      // If status is draft, it means it was already validated (draft is the UI status for validated backend status)
+      if (validationStatus === 'draft') {
+        console.log('Status is draft, checking if backend is actually validated...')
+        const actualStatus = await checkValidationStatus()
+        console.log('Actual backend status:', actualStatus)
+        
+        if (actualStatus !== 'validated') {
+          toast.error('Cannot publish', {
+            description: `Submission is not yet validated. Current status: "${actualStatus}"`
+          })
+          return
+        }
+      }
+      
+      // Now publish
       const response = await folioApi.publishSubmission2(projectId, actualSubmissionId);
       
       if (!response.ok) {
@@ -798,6 +1062,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       toast.error('Failed to publish', {
         description: error instanceof Error ? error.message : 'Unknown error occurred'
       })
+    } finally {
+      setIsPublishing(false)
     }
   }
   
@@ -993,6 +1259,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }
 
   const getPublishButtonTooltip = () => {
+    if (isPublishing && validationStatus === 'validating') return "Waiting for validation to complete..."
+    if (isPublishing) return "Publishing your submission..."
+    if (validationStatus === 'validating') return "Submission is still being validated. Please wait..."
+    if (validationStatus !== 'validated') return `Submission status is "${validationStatus}". Only validated submissions can be published.`
     if (!canPublishThisSubmission) return "You don't have permission to publish this submission"
     if (!hasUploadedFastaFiles) return "FASTA files must be uploaded to storage before publishing"
     if (hasValidationErrors) return "Resolve all validation errors before publishing"
@@ -1054,16 +1324,40 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           </div>
           <div className="flex w-full sm:w-auto items-center justify-start sm:justify-end gap-2">
             {isDraft ? (
-              <Button 
-                onClick={handlePublish} 
-                disabled={!isPublishable || !canPublishThisSubmission}
-                title={getPublishButtonTooltip()}
-                className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
+              <div 
+                className="relative inline-block"
+                onMouseEnter={() => setShowPublishTooltip(true)}
+                onMouseLeave={() => setShowPublishTooltip(false)}
               >
-                <Rocket className="mr-2 h-4 w-4" />
-                {/* Publish {totalIsolateCount || validIsolateCount} isolates */}
-                Publish
-              </Button>
+                <Button 
+                  onClick={handlePublish} 
+                  disabled={!isPublishable || !canPublishThisSubmission || isPublishing}
+                  className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center bg-green-800 text-gray-50 hover:bg-green-800/90 dark:bg-green-700 dark:text-gray-50 dark:hover:bg-green-700/90 h-10 px-4 py-2"
+                >
+                  {isPublishing ? (
+                    <>
+                      <Spinner size="sm" color="white" className="mr-2" />
+                      {validationStatus === 'validating' ? 'Validating...' : 'Publishing'}
+                    </>
+                  ) : validationStatus === 'validating' ? (
+                    <>
+                      <Spinner size="sm" color="white" className="mr-2" />
+                      Validating
+                    </>
+                  ) : (
+                    <>
+                      <Rocket className="mr-2 h-4 w-4" />
+                      Publish
+                    </>
+                  )}
+                </Button>
+                {showPublishTooltip && getPublishButtonTooltip() && (
+                  <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
+                    {getPublishButtonTooltip()}
+                    <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                  </div>
+                )}
+              </div>
             ) : (
               canPublishThisSubmission && (
                 <Button variant="outline" onClick={handleUnpublish}>

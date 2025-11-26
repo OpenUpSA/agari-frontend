@@ -92,7 +92,15 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
             let analysisData: any = null;
             let status: 'published' | 'draft' | 'processing' = 'draft';
             
-            if (submission.analysis_id) {
+            if (submission.status === 'published') {
+              status = 'published';
+            } else if (submission.status === 'validating') {
+              status = 'processing';
+            } else {
+              status = 'draft';
+            }
+            
+            if (!submission.status && submission.analysis_id) {
               try {
                 
                 const studies = await projectService.listStudiesForProject(projectId);
@@ -156,8 +164,8 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
               createdAt: submission.created_at || new Date().toISOString(),
               modifiedBy: submissionUserName,
               status: status,
-              fileCount: analysisData?.files?.length || 0,
-              totalFiles: analysisData?.files?.length || 0,
+              fileCount: submission.total_isolates || analysisData?.files?.length || 0,
+              totalFiles: submission.total_isolates || analysisData?.files?.length || 0,
               error: submission.error || (submission.errors ? JSON.stringify(submission.errors) : undefined),
             }
           })
