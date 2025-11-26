@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch ./server.ts ",
-    "build": "npm run build:client && npm run build:server",
+    "build": "npm run generate:version-num && npm run build:client && npm run build:server",
     "build:client": "vite build && cp dist/client/static/*.css dist/client/assets",
     "build:server": "vite build --ssr",
     "serve:staging": "PORT=3000 bun --watch ./server.ts",
@@ -22,7 +22,8 @@
     "storybook:dev": "storybook build && serve ./storybook-static -p 6007",
     "build-storybook": "storybook build",
     "test": "playwright test",
-    "status:generate": "bun ./scripts/generate-status.ts"
+    "generate:status": "bun ./scripts/generate-status.ts",
+    "generate:version-num": "bash -lc 'mkdir -p src/constants && value=$(tr -d \"\\r\\n\" < ./scripts/version.txt) && printf \"export const agariVersion = '\\''%s'\\'';\\n\" \"$value\" > src/constants/agariVersion.generated.ts'"
   },
   "dependencies": {
     "@fastify/compress": "^8.1.0",
