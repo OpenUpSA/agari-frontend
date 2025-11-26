@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "bun --watch ./server.ts ",
     "build": "npm run build:client && npm run build:server",
-    "build:client": "vite build",
+    "build:client": "vite build && cp dist/client/static/*.css dist/client/assets",
     "build:server": "vite build --ssr",
     "serve:staging": "PORT=3000 bun --watch ./server.ts",
     "serve:dev": "PORT=3001 bun --watch ./server.ts",

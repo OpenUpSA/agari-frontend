@@ -30,10 +30,12 @@ export default defineConfig(({ isSsrBuild }) => ({
       rollupOptions: {
         input: resolve(__dirname, 'src/entry-client.tsx'),
         output: {
+          compact: true,
           entryFileNames: 'static/entry-client.js',
           chunkFileNames: 'static/[name]-[hash].js',
           assetFileNames: 'static/[name]-[hash][extname]',
-        },
+        },        
+        
       },
     },
   test: {
