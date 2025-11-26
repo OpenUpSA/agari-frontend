@@ -82,7 +82,14 @@ const buildPayload = (afterKey?: Record<string, unknown>): FolioSearchPayload =>
 
   return {
     size: 0,
-    query: { term: {"status.keyword": "published"} },
+    query: { 
+      bool: {
+        must: [
+          { term: {"status.keyword": "published"} },
+          // { term: {"status.visibility": "public"} }
+        ]
+      },
+    },
     aggs: {
       [AGG_KEY]: {
         composite,

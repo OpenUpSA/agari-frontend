@@ -4,15 +4,20 @@ import getPort, { portNumbers } from 'get-port'
 import * as zlib from 'node:zlib'
 import type { ViteDevServer } from 'vite'
 import PinoColada from '@/utils/pino-colada-fork'
+import { agariVersion } from '@/constants/agariVersion.generated'
 
 const isTest = process.env.NODE_ENV === 'test' || !!process.env.VITE_TEST_BUILD
+const agariEnv:'staging'|'production' = (process.env?.AGARI_ENV === "production") ? 'production' : 'staging'
+
 
 function banner(host, port) {
   const time = new Date().toLocaleDateString('en-GB') + ' ' + new Date().toLocaleTimeString('en-GB')
   console.log(`
 >>>>>>>>  AGARI Website  <<<<<<<<
-Started at : ${time}
-Running on : http://${host}:${port}
+Started at  : ${time}
+Running on  : http://${host}:${port}
+Version     : ${agariVersion}
+Environment : ${agariEnv}
 ---------------------------------
 `)
 }
@@ -92,7 +97,7 @@ export async function createServer(
         }
       })()
 
-      await entry.render({ request, reply, head: viteHead })
+      await entry.render({ request, reply, head: viteHead, agariEnv })
     } catch (e: any) {
       if (!isProd && vite) {
         vite.ssrFixStacktrace(e)

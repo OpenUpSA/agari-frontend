@@ -9,5 +9,4 @@ COPY --chown=9999:9999 . .
 RUN bun run build
 
 EXPOSE 3000
-CMD ["bun", "run", "dev"]
-# CMD ["bun", "serve"]
+CMD ["bun", "serve"]

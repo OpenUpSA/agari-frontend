@@ -1,3 +1,5 @@
+import { getAgariEnv } from '@/runtimeConfig'
+
 type ServiceUrls = {
   folio: string
   score: string
@@ -19,6 +21,10 @@ const stagingUrls: ServiceUrls = {
   keycloak: 'https://keycloak-staging.openup.org.za',
 }
 
-const USE_STAGING = false
+const getCurrentUrls = () => getAgariEnv() === 'production' ? prodUrls : stagingUrls
 
-export const serviceUrls = USE_STAGING ? stagingUrls : prodUrls
+export const serviceUrls: ServiceUrls = new Proxy({} as ServiceUrls, {
+  get(_, key: keyof ServiceUrls) {
+    return getCurrentUrls()[key]
+  },
+})

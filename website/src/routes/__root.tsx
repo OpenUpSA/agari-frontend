@@ -3,7 +3,7 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import * as React from 'react'
 import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter, useRouterState } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { RouterContext } from '../routerContext'
+import type { RouterContext } from '../router'
 
 import mainCss from '@/styles/index.css?url'
 import { Toaster } from 'sonner'
