@@ -102,7 +102,7 @@ function GuideMetadataFormatPage() {
         </div>
         
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page02_img1.png" alt="Template sheet tabs" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page02_img1.png" alt="Template sheet tabs" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
       </div>
 
@@ -122,7 +122,7 @@ function GuideMetadataFormatPage() {
         </ul>
 
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page03_img1.png" alt="Mandatory fields highlighted in yellow" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page03_img1.png" alt="Mandatory fields highlighted in yellow" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <h3 className="font-semibold text-xl text-zinc-950 mt-4">
@@ -179,7 +179,7 @@ function GuideMetadataFormatPage() {
 
         <div className="mt-4">
           <p className="text-sm font-semibold text-zinc-700 mb-2">Example: Dropdown (single-select) field</p>
-          <img src="/src/assets/metadata_guide_images/page04_img1.png" alt="Dropdown field example" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page04_img1.png" alt="Dropdown field example" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
       </div>
 
@@ -197,7 +197,7 @@ function GuideMetadataFormatPage() {
           <li>If you paste data from another sheet, double-check that the formatting is preserved.</li>
         </ul>
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page05_img1.png" alt="Data entry tips visual guide" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page05_img1.png" alt="Data entry tips visual guide" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
       </div>
 
@@ -375,7 +375,7 @@ function GuideMetadataFormatPage() {
         </ol>
 
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page10_img1.png" alt="Excel File menu - Export option" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page10_img1.png" alt="Excel File menu - Export option" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <ol start="3" className="list-decimal pl-6 space-y-3 text-base leading-7 text-zinc-700 mt-4">
@@ -384,8 +384,8 @@ function GuideMetadataFormatPage() {
         </ol>
 
         <div className="mt-4 space-y-2">
-          <img src="/src/assets/metadata_guide_images/page11_img1.png" alt="Excel Change File Type dialog" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
-          <img src="/src/assets/metadata_guide_images/page11_img2.png" alt="Excel Text Tab delimited option" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page11_img1.png" alt="Excel Change File Type dialog" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page11_img2.png" alt="Excel Text Tab delimited option" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <ol start="5" className="list-decimal pl-6 space-y-3 text-base leading-7 text-zinc-700 mt-4">
@@ -398,7 +398,7 @@ function GuideMetadataFormatPage() {
         </ol>
 
         <div className="mt-4 space-y-2">
-          <img src="/src/assets/metadata_guide_images/page12_img1.png" alt="Excel Save As dialog with Text Tab delimited selected" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page12_img1.png" alt="Excel Save As dialog with Text Tab delimited selected" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <ol start="9" className="list-decimal pl-6 space-y-3 text-base leading-7 text-zinc-700 mt-4">
@@ -406,11 +406,11 @@ function GuideMetadataFormatPage() {
         </ol>
 
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page13_img1a.png" alt="Excel warning: save only active sheet" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page13_img1a.png" alt="Excel warning: save only active sheet" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page12_img2a.png" alt="Excel warning: keep using Text Tab delimited format" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page12_img2a.png" alt="Excel warning: keep using Text Tab delimited format" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <ol start="10" className="list-decimal pl-6 space-y-3 text-base leading-7 text-zinc-700 mt-4">
@@ -419,7 +419,7 @@ function GuideMetadataFormatPage() {
         </ol>
 
         <div className="mt-4">
-          <img src="/src/assets/metadata_guide_images/page13_img2.png" alt="Open file with Notepad" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page13_img2.png" alt="Open file with Notepad" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <ol start="12" className="list-decimal pl-6 space-y-3 text-base leading-7 text-zinc-700 mt-4">
@@ -427,8 +427,8 @@ function GuideMetadataFormatPage() {
         </ol>
 
         <div className="mt-4 space-y-2">
-          <img src="/src/assets/metadata_guide_images/page14_img1.png" alt="Notepad File menu - Save As" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
-          <img src="/src/assets/metadata_guide_images/page14_img2.png" alt="Notepad Save As dialog" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page14_img1.png" alt="Notepad File menu - Save As" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
+          <img src="/metadata_guide_images/page14_img2.png" alt="Notepad Save As dialog" className="max-w-full h-auto border border-zinc-300 rounded shadow-sm" />
         </div>
 
         <ol start="13" className="list-decimal pl-6 space-y-3 text-base leading-7 text-zinc-700 mt-4">
