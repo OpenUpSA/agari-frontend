@@ -215,7 +215,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [validationStatus, setValidationStatus] = React.useState<string | null>(null)
   const [showPublishTooltip, setShowPublishTooltip] = React.useState(false)
 
-  // Function to check validation status
   const checkValidationStatus = React.useCallback(async (): Promise<string | null> => {
     try {
       const submission2Response = await folioApi.getSubmission2(projectId, submissionId)
@@ -234,7 +233,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
   }, [projectId, submissionId])
 
-  // Polling function to wait for 'validated' status
   const pollUntilValidated = React.useCallback(async (maxAttempts = 30, intervalMs = 10000): Promise<boolean> => {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const status = await checkValidationStatus()
@@ -244,32 +242,26 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         return true
       }
       
-      // If status is something other than 'validating', might be an error
       if (status && status !== 'validating') {
         console.warn('Unexpected validation status:', status)
       }
       
-      // Wait before next attempt
       await new Promise(resolve => setTimeout(resolve, intervalMs))
     }
     
-    return false // Timed out
+    return false
   }, [checkValidationStatus])
 
-  // Refresh validation data when status changes to 'validated'
   React.useEffect(() => {
     const refreshValidationData = async () => {
       if (validationStatus === 'validated' && projectId && submissionId) {
-        console.log('Status changed to validated, refreshing validation data...')
         
         try {
-          // Refetch validation data
           const validateResponse = await folioApi.getSubmissionValidation2(projectId, submissionId)
           
           if (validateResponse.ok) {
             const validationResult = await validateResponse.json()
             
-            // Update validation errors
             if (validationResult.validation_errors && Array.isArray(validationResult.validation_errors)) {
               const flattenedErrors = validationResult.validation_errors.flat().map((error: any, index: number) => {
                 if (typeof error === 'string') {
@@ -336,23 +328,19 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             } else {
               setSubmissionErrors([])
             }
-            
-            // Update sequence errors
+
             if (validationResult.sequence_errors && Array.isArray(validationResult.sequence_errors)) {
               setSequenceErrors(validationResult.sequence_errors)
             } else {
               setSequenceErrors([])
             }
             
-            console.log('Validation data refreshed successfully')
           }
-          
-          // Invalidate query cache to refresh grid data
+
           await queryClient.invalidateQueries({ 
             queryKey: ['project', projectId, 'cases']
           })
           
-          // Refetch tab counts
           const pathogenType = (project?.info?.pathogenId && pathogensQuery.data) 
             ? pathogenService.getPathogenTypeFromId(project.info.pathogenId, pathogensQuery.data) 
             : null
@@ -400,33 +388,24 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     refreshValidationData()
   }, [validationStatus, projectId, submissionId, queryClient, project?.info?.pathogenId, pathogensQuery.data])
 
-  // Background polling effect to update validation status
   React.useEffect(() => {
     let intervalId: NodeJS.Timeout | null = null
     
     const pollValidationStatus = async () => {
       const status = await checkValidationStatus()
-      console.log('Polling validation status:', status) // Debug log
       if (status !== validationStatus) {
-        console.log('Status changed from', validationStatus, 'to', status) // Debug log
         setValidationStatus(status)
       }
     }
     
-    // Only poll if status is 'validating'
     if (validationStatus === 'validating') {
-      console.log('Starting background polling for validation status') // Debug log
-      // Check immediately
       pollValidationStatus()
       
-      // Then check every 10 seconds
       intervalId = setInterval(pollValidationStatus, 10000)
     }
-    
-    // Cleanup interval on unmount or when status changes
+
     return () => {
       if (intervalId) {
-        console.log('Stopping background polling') // Debug log
         clearInterval(intervalId)
       }
     }
@@ -482,7 +461,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
         let response = await folioApi.getActivityLog(submissionId)
         if (!response.ok) {
-          console.log('Submission-specific activity log not available, falling back to project log with filtering')
           response = await folioApi.getActivityLog(projectId)
         }
         
@@ -751,7 +729,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         const responseData = await submission2Response.json()
         const submissionDataRaw = responseData.submission || responseData
         
-        // Set validation status
         setValidationStatus(submissionDataRaw.status || null)
         
         let genomicFormat = submissionDataRaw.genomic_format || submissionDataRaw.genomicFormat
@@ -959,8 +936,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     setIsPublishing(true)
     
     try {
-      // First, check if submission is validated
-      console.log('Publishing - Current validationStatus:', validationStatus) // Debug log
       
       if (validationStatus === 'validating') {
         toast.info('Waiting for validation', {
@@ -982,11 +957,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         return
       }
       
-      // If status is draft, it means it was already validated (draft is the UI status for validated backend status)
       if (validationStatus === 'draft') {
-        console.log('Status is draft, checking if backend is actually validated...')
         const actualStatus = await checkValidationStatus()
-        console.log('Actual backend status:', actualStatus)
         
         if (actualStatus !== 'validated') {
           toast.error('Cannot publish', {
@@ -996,7 +968,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         }
       }
       
-      // Now publish
       const response = await folioApi.publishSubmission2(projectId, actualSubmissionId);
       
       if (!response.ok) {
@@ -1012,7 +983,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       toast(
         <div className="flex items-start">
           <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            <svg xmlns="http:www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
               <path d="m9 11 3 3L22 4"></path>
             </svg>

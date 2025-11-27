@@ -1,10 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Download, Search, Users, FolderPlus, Rocket, Upload, AlertCircle } from 'lucide-react';
-import { folioApi } from '@/utils/apiClient';
-import { mapBackendLogToFrontend, deduplicateActivityLogEntries, type FrontendActivityLogEntry, type BackendLogEntry } from '@/utils/activityLogHelpers';
-import { toast } from 'sonner';
+import { Download, Search, Users, FolderPlus, Rocket, Upload, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { type FrontendActivityLogEntry, type ActivityLogPagination } from '@/utils/activityLogHelpers';
 
 const toTitleCase = (text: string): string => {
   return text.replace(/\w\S*/g, (txt) => 
@@ -14,127 +12,22 @@ const toTitleCase = (text: string): string => {
 
 interface ActivityLogTableProps {
   projectId: string;
+  logEntries?: FrontendActivityLogEntry[];
+  loading?: boolean;
+  error?: string | null;
+  pagination?: ActivityLogPagination | null;
+  onPageChange?: (page: number) => void;
 }
 
-export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId }) => {
-  const [logEntries, setLogEntries] = useState<FrontendActivityLogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ 
+  projectId,
+  logEntries = [],
+  loading = false,
+  error = null,
+  pagination = null,
+  onPageChange
+}) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchActivityLog = async () => {
-      if (!projectId || projectId === 'undefined' || projectId === 'null') {
-        console.warn('Invalid project ID for activity log:', projectId);
-        setError('Invalid project ID');
-        setLoading(false);
-        return;
-      }
-
-      try {
-        setLoading(true);
-        setError(null);
-        
-        const response = await folioApi.getActivityLog(projectId);
-        
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(`Failed to fetch activity log: ${response.status} - ${errorText}`);
-        }
-        
-        const data = await response.json();
-        
-        if (!Array.isArray(data)) {
-          setLogEntries([]);
-          return;
-        }
-        
-        if (data.length === 0) {
-          setLogEntries([]);
-          return;
-        }
-        
-        const mappedEntries: FrontendActivityLogEntry[] = [];
-        const mappingErrors: string[] = [];
-        
-        data.forEach((entry: BackendLogEntry, index: number) => {
-          try {
-            const mapped = mapBackendLogToFrontend(entry);
-            if (mapped) {
-              mappedEntries.push(mapped);
-            }
-          } catch (err) {
-            mappingErrors.push(`Entry ${index}: ${err instanceof Error ? err.message : 'Unknown error'}`);
-          }
-        });
-        
-        if (mappingErrors.length > 0) {
-          toast.warning('Some activity log entries could not be displayed', {
-            description: `${mappingErrors.length} of ${data.length} entries had errors`
-          });
-        }
-        
-        const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
-        
-        deduplicatedEntries.sort((a, b) => 
-          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
-        
-        setLogEntries(deduplicatedEntries);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        setError(errorMessage);
-        toast.error('Failed to load activity log', {
-          description: errorMessage
-        });
-        setLogEntries([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchActivityLog();
-  }, [projectId]);
-
-  useEffect(() => {
-    if (!projectId || projectId === 'undefined' || projectId === 'null') return;
-
-    const interval = setInterval(() => {
-      const fetchActivityLog = async () => {
-        try {
-          const response = await folioApi.getActivityLog(projectId);
-          if (!response.ok) return;
-          
-          const data = await response.json();
-          if (!Array.isArray(data) || data.length === 0) return;
-          
-          const mappedEntries: FrontendActivityLogEntry[] = [];
-          data.forEach((entry: any) => {
-            try {
-              const mapped = mapBackendLogToFrontend(entry);
-              if (mapped) {
-                mappedEntries.push(mapped);
-              }
-            } catch (err) {
-            }
-          });
-          
-          const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
-          
-          deduplicatedEntries.sort((a, b) => 
-            new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-          );
-          
-          setLogEntries(deduplicatedEntries);
-        } catch (error) {
-        }
-      };
-      
-      fetchActivityLog();
-    }, 15000);
-
-    return () => clearInterval(interval);
-  }, [projectId]);
 
   const actionIcons: Record<FrontendActivityLogEntry['actionType'], React.FC<React.SVGProps<SVGSVGElement>>> = {
     'user': Users,
@@ -247,7 +140,6 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
           </div>
         )}
 
-
         <div className="px-6 pb-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
@@ -338,15 +230,46 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({ projectId })
           </table>
         </div>
         
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 dark:border-gray-800">
-          <div className="text-sm text-gray-500 dark:text-gray-400">
-            {filteredEntries.length === logEntries.length ? (
-              <>Total {filteredEntries.length} {filteredEntries.length === 1 ? 'entry' : 'entries'}.</>
-            ) : (
-              <>Showing {filteredEntries.length} of {logEntries.length} {logEntries.length === 1 ? 'entry' : 'entries'}.</>
-            )}
+        {/* Pagination Controls */}
+        {pagination && pagination.total_pages > 1 && (
+          <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 dark:border-gray-800">
+            <div className="text-sm text-gray-500 dark:text-gray-400">
+              Page {pagination.page} of {pagination.total_pages} ({pagination.total_entries} total {pagination.total_entries === 1 ? 'entry' : 'entries'})
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onPageChange?.(pagination.page - 1)}
+                disabled={!pagination.has_prev}
+              >
+                <ChevronLeft className="h-4 w-4 mr-1" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onPageChange?.(pagination.page + 1)}
+                disabled={!pagination.has_next}
+              >
+                Next
+                <ChevronRight className="h-4 w-4 ml-1" />
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
+        
+        {(!pagination || pagination.total_pages <= 1) && (
+          <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 dark:border-gray-800">
+            <div className="text-sm text-gray-500 dark:text-gray-400">
+              {filteredEntries.length === logEntries.length ? (
+                <>Total {filteredEntries.length} {filteredEntries.length === 1 ? 'entry' : 'entries'}.</>
+              ) : (
+                <>Showing {filteredEntries.length} of {logEntries.length} {logEntries.length === 1 ? 'entry' : 'entries'}.</>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

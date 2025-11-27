@@ -3,8 +3,7 @@ import { useParams, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   ProjectSettingsPanel, 
-  type ProjectData, 
-  type ActivityLogEntry
+  type ProjectData
 } from '@/components/custom/project/ProjectSettingsPanel';
 import { type SharingPolicy } from '@/components/custom/project/SharingPolicySelector';
 import { projectService } from '@/services/projectService';
@@ -12,7 +11,14 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 import { ProjectSettingsSkeleton } from '@/components/custom/project/ProjectSettingsSkeleton';
 import { folioApi } from '@/utils/apiClient';
-import { getPendingProjectInvitesFromActivityLog } from '@/utils/invitationHelpers';
+import { 
+  mapBackendLogToFrontend, 
+  deduplicateActivityLogEntries, 
+  type BackendLogEntry, 
+  type FrontendActivityLogEntry,
+  type PaginatedActivityLogResponse,
+  type ActivityLogPagination
+} from '@/utils/activityLogHelpers';
 
 const ErrorMessage = React.memo(({ message }: { message: string }) => (
   <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
@@ -28,6 +34,11 @@ export function ProjectSettingsScreen() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const permissions = usePermissions();
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [pagination, setPagination] = React.useState<ActivityLogPagination | null>(null);
+  const [allActivityLog, setAllActivityLog] = React.useState<FrontendActivityLogEntry[]>([]);
+  const [displayedLog, setDisplayedLog] = React.useState<FrontendActivityLogEntry[]>([]);
+  const itemsPerPage = 5;
 
   const projectQuery = useQuery({
     queryKey: ['project', studyId, 'settings'],
@@ -75,20 +86,149 @@ export function ProjectSettingsScreen() {
 
   const activityLogQuery = useQuery({
     queryKey: ['activity-log', studyId],
-    queryFn: async () => {
-      const response = await folioApi.getActivityLog(studyId);
+    queryFn: async (): Promise<FrontendActivityLogEntry[]> => {
+      const response = await folioApi.getActivityLog(studyId, { page: 1, limit: 100 });
       if (!response.ok) throw new Error('Failed to fetch activity log');
-      return await response.json();
+      
+      const data = await response.json() as PaginatedActivityLogResponse;
+      const logEntries = Array.isArray(data) ? data : (data.logs || []);
+      
+      if (logEntries.length === 0) {
+        setAllActivityLog([]);
+        setDisplayedLog([]);
+        setPagination(null);
+        return [];
+      }
+      
+      const mappedEntries: FrontendActivityLogEntry[] = [];
+      logEntries.forEach((entry: BackendLogEntry) => {
+        try {
+          const mapped = mapBackendLogToFrontend(entry);
+          if (mapped) {
+            mappedEntries.push(mapped);
+          }
+        } catch (err) {
+        }
+      });
+      
+      const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
+      
+      deduplicatedEntries.sort((a, b) => {
+        return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+      });
+      
+      setAllActivityLog(deduplicatedEntries);
+      
+      const totalItems = deduplicatedEntries.length;
+      const totalPages = Math.ceil(totalItems / itemsPerPage);
+      const startIndex = (currentPage - 1) * itemsPerPage;
+      const endIndex = startIndex + itemsPerPage;
+      const paginatedEntries = deduplicatedEntries.slice(startIndex, endIndex);
+      
+      setDisplayedLog(paginatedEntries);
+      
+      const clientPagination: ActivityLogPagination = {
+        page: currentPage,
+        limit: itemsPerPage,
+        total_entries: totalItems,
+        total_pages: totalPages,
+        has_next: currentPage < totalPages,
+        has_prev: currentPage > 1
+      };
+      
+      setPagination(clientPagination);
+      
+      return deduplicatedEntries;
     },
     enabled: !!studyId,
-    refetchInterval: 30000,
+    refetchInterval: 15000,
     staleTime: 10000,
   });
 
-  const pendingProjectInvites = React.useMemo(() => {
-    if (!activityLogQuery.data) return [];
-    return getPendingProjectInvitesFromActivityLog(activityLogQuery.data);
-  }, [activityLogQuery.data]);
+  const handlePageChange = React.useCallback((page: number) => {
+    setCurrentPage(page);
+    
+    const startIndex = (page - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    const paginatedEntries = allActivityLog.slice(startIndex, endIndex);
+    setDisplayedLog(paginatedEntries);
+    
+    const totalItems = allActivityLog.length;
+    const totalPages = Math.ceil(totalItems / itemsPerPage);
+    
+    const updatedPagination: ActivityLogPagination = {
+      page: page,
+      limit: itemsPerPage,
+      total_entries: totalItems,
+      total_pages: totalPages,
+      has_next: page < totalPages,
+      has_prev: page > 1
+    };
+    
+    setPagination(updatedPagination);
+  }, [allActivityLog]);
+
+  React.useEffect(() => {
+    if (!studyId) return;
+
+    const interval = setInterval(() => {
+      const fetchActivityLog = async () => {
+        try {
+          const response = await folioApi.getActivityLog(studyId, { page: 1, limit: 100 });
+          if (!response.ok) return;
+          
+          const data = await response.json() as PaginatedActivityLogResponse;
+          const logEntries = Array.isArray(data) ? data : (data.logs || []);
+          
+          if (logEntries.length === 0) return;
+          
+          const mappedEntries: FrontendActivityLogEntry[] = [];
+          logEntries.forEach((entry: BackendLogEntry) => {
+            try {
+              const mapped = mapBackendLogToFrontend(entry);
+              if (mapped) {
+                mappedEntries.push(mapped);
+              }
+            } catch (err) {
+  
+            }
+          });
+          
+          const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
+          
+          deduplicatedEntries.sort((a, b) => 
+            new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
+          
+          setAllActivityLog(deduplicatedEntries);
+          
+          const startIndex = (currentPage - 1) * itemsPerPage;
+          const endIndex = startIndex + itemsPerPage;
+          const paginatedEntries = deduplicatedEntries.slice(startIndex, endIndex);
+          setDisplayedLog(paginatedEntries);
+          
+          const totalItems = deduplicatedEntries.length;
+          const totalPages = Math.ceil(totalItems / itemsPerPage);
+          
+          const updatedPagination: ActivityLogPagination = {
+            page: currentPage,
+            limit: itemsPerPage,
+            total_entries: totalItems,
+            total_pages: totalPages,
+            has_next: currentPage < totalPages,
+            has_prev: currentPage > 1
+          };
+          
+          setPagination(updatedPagination);
+        } catch (error) {
+        }
+      };
+      
+      fetchActivityLog();
+    }, 15000);
+
+    return () => clearInterval(interval);
+  }, [studyId, currentPage]);
 
   const displayToast = React.useCallback((message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'success') {
@@ -162,8 +302,7 @@ export function ProjectSettingsScreen() {
 
   const handleMembersInvited = React.useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['activity-log', studyId] });
-    activityLogQuery.refetch();
-  }, [activityLogQuery, queryClient, studyId]);
+  }, [queryClient, studyId]);
 
   if (projectQuery.error) {
     return <ErrorMessage message="Failed to load project data. Please check if the study exists and try again." />;
@@ -187,8 +326,11 @@ export function ProjectSettingsScreen() {
         <ProjectSettingsPanel
           project={projectQuery.data}
           members={[]}
-          activityLog={activityLogQuery.data || []}
-          pendingInvites={pendingProjectInvites}
+          activityLog={displayedLog}
+          activityLogLoading={activityLogQuery.isLoading}
+          activityLogError={activityLogQuery.error?.message}
+          activityLogPagination={pagination}
+          onActivityLogPageChange={handlePageChange}
           onSaveProject={handleSaveProject}
           onSavePolicy={handleSavePolicy}
           onMembersInvited={handleMembersInvited}

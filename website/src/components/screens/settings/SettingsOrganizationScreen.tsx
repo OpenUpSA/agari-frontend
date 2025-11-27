@@ -123,9 +123,10 @@ export function SettingsOrganizationScreen() {
     queryKey: ['activity-log', orgId],
     queryFn: async () => {
       if (!orgId) throw new Error('No organisation found');
-      const response = await folioApi.getActivityLog(orgId);
+      const response = await folioApi.getActivityLog(orgId, { page: 1, limit: 50 });
       if (!response.ok) throw new Error('Failed to fetch activity log');
-      return await response.json();
+      const data = await response.json();
+      return Array.isArray(data) ? data : (data.logs || []);
     },
     enabled: !!orgId,
     refetchInterval: 30000,

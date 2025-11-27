@@ -697,10 +697,19 @@ export const folioApi = {
     return response.json();
   },
 
-  getActivityLog: (resourceId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/activity-log/${resourceId}`, {
+  getActivityLog: (resourceId: string, params?: { page?: number; limit?: number }) => {
+    const queryParams = new URLSearchParams();
+    
+    if (params?.page) queryParams.append('page', params.page.toString());
+    if (params?.limit) queryParams.append('limit', params.limit.toString());
+    
+    const queryString = queryParams.toString();
+    const fullUrl = `${API_ENDPOINTS.FOLIO}/activity-log/${resourceId}${queryString ? `?${queryString}` : ''}`;
+    
+    return makeAuthenticatedRequest(fullUrl, {
       method: 'GET',
-    }),
+    });
+  },
 
 
   // Legacy study endpoints removed - use submissions2 system instead

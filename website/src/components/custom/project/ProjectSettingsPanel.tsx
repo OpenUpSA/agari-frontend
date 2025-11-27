@@ -10,6 +10,7 @@ import { ProjectDetailsSection } from '@/components/custom/project/ProjectDetail
 import { projectService } from '@/services/projectService';
 import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
+import { type FrontendActivityLogEntry, type ActivityLogPagination } from '@/utils/activityLogHelpers';
 
 export type ProjectSettingsForm = {
   allowUploads: boolean
@@ -44,7 +45,11 @@ export type ActivityLogEntry = {
 export interface ProjectSettingsPanelProps {
   project?: ProjectData;
   members?: ProjectMember[];
-  activityLog?: ActivityLogEntry[];
+  activityLog: FrontendActivityLogEntry[];
+  activityLogLoading: boolean;
+  activityLogError?: string | null;
+  activityLogPagination?: ActivityLogPagination | null;
+  onActivityLogPageChange?: (page: number) => void;
   onSaveProject?: (data: { title: string; description: string }) => void;
   onSavePolicy?: (policy: SharingPolicy) => void;
   onMembersInvited?: () => void;
@@ -60,18 +65,19 @@ const allSettingsNav = [
 
 export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
   project,
-  members = [],
-  activityLog = [],
+  activityLog,
+  activityLogLoading,
+  activityLogError,
+  activityLogPagination,
+  onActivityLogPageChange,
   onSaveProject,
   onSavePolicy,
   onMembersInvited,
-  onDeleteProject
 }: ProjectSettingsPanelProps) {
   
   const navigate = useNavigate();
   const permissions = usePermissions();
   const [isInviteDialogOpen, setIsInviteDialogOpen] = React.useState(false);
-  const [logSearchTerm, setLogSearchTerm] = React.useState('');
   const [refreshTrigger, setRefreshTrigger] = React.useState(0);
 
   const projectId = project?.id || '';
@@ -79,7 +85,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
 
   const canManageSettings = permissions.canManageProjectSettings(projectId, projectOrgId);
   const canDeleteProject = permissions.canDeleteProject(projectId, projectOrgId);
-  const canManageMembers = permissions.canManageProjectMembers(projectId, projectOrgId);
+  
   const canViewActivityLog = React.useMemo(() => {
     if (!permissions.ready || !projectId) return false;
 
@@ -129,10 +135,6 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
     onMembersInvited?.();
   }, [project?.id, onMembersInvited]);
 
-  const handleDownloadLog = React.useCallback(() => {
-    console.log('Download log must be wired up here');
-  }, []);
-
   const handleSharingPolicyChange = React.useCallback((policy: SharingPolicy) => {
     if (!canManageSettings) {
       toast.error('You do not have permission to change the sharing policy');
@@ -157,7 +159,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
       
       toast(
         <div className="flex items-start">
-          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+          <div className="shrink-0 pt-0.5 text-green-600 dark:text-green-400">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
               <path d="m9 11 3 3L22 4"></path>
@@ -181,7 +183,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           console.error('Project not found - it may have already been deleted');
           toast(
             <div className="flex items-start">
-              <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
+              <div className="shrink-0 pt-0.5 text-green-600 dark:text-green-400">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
                   <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                   <path d="m9 11 3 3L22 4"></path>
@@ -211,11 +213,11 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
 
   return (
     <>
-     <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
+      <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
         {/* Navigation Sidebar */}
         <nav className="md:w-56">
           <div className="sticky top-24 space-y-1">
-            {visibleNav.map(item => (
+            {visibleNav.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
@@ -234,10 +236,10 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           {/* Project Details Section */}
           <section id="details" className="scroll-mt-24">
             <ProjectDetailsSection 
-            project={project}
-            onSaveProject={onSaveProject}
-            onDeleteProject={handleDeleteProject}
-          />
+              project={project}
+              onSaveProject={onSaveProject}
+              onDeleteProject={handleDeleteProject}
+            />
           </section>
 
           {/* Sharing Policy Section */}
@@ -263,6 +265,11 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
             <section id="log" className="scroll-mt-24">
               <ActivityLogTable 
                 projectId={project?.id || ''}
+                logEntries={activityLog}
+                loading={activityLogLoading}
+                error={activityLogError}
+                pagination={activityLogPagination}
+                onPageChange={onActivityLogPageChange}
               />
             </section>
           )}

@@ -23,6 +23,20 @@ export type FrontendActivityLogEntry = {
   submissionId?: string;
 }
 
+export type ActivityLogPagination = {
+  page: number;
+  limit: number;
+  total_entries: number;
+  total_pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
+export type PaginatedActivityLogResponse = {
+  logs: BackendLogEntry[];
+  pagination: ActivityLogPagination;
+}
+
 function parseLogEntry(logEntry: string): Record<string, any> {
   if (!logEntry) return {};
   
@@ -91,6 +105,7 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     // Project events
     'project_created': { action: 'Created project', actionType: 'project' },
     'project_deleted': { action: 'Deleted project', actionType: 'project' },
+    'project_privacy': { action: 'Changed project privacy', actionType: 'project' },
     
     // User events (project-level)
     'user_added': { action: 'added user', actionType: 'user' },
@@ -225,6 +240,31 @@ function buildDescription(
         return `Project: "${deletedProjectName}"`;
       }
       return 'Deleted a project';
+
+    case 'project_privacy':
+      const privacyProjectName = logData.project_name || logData.name;
+      const newPrivacy = logData.new_privacy || logData.privacy;
+      
+      const privacyParts: string[] = [];
+      
+      if (privacyProjectName) {
+        privacyParts.push(`"${privacyProjectName}"`);
+      }
+      
+      if (newPrivacy) {
+        const capitalizedPrivacy = newPrivacy.charAt(0).toUpperCase() + newPrivacy.slice(1);
+        privacyParts.push(`privacy to ${capitalizedPrivacy}`);
+      }
+      
+      if (privacyParts.length === 2) {
+        return `Changed ${privacyParts[0]} ${privacyParts[1]}`;
+      } else if (privacyParts.length === 1 && newPrivacy) {
+        return `Changed project privacy to ${newPrivacy.charAt(0).toUpperCase() + newPrivacy.slice(1)}`;
+      } else if (privacyProjectName) {
+        return `Changed "${privacyProjectName}" privacy settings`;
+      }
+      
+      return 'Changed project privacy settings';
 
     case 'file_uploaded':
       if (logData.files && typeof logData.files === 'object' && !Array.isArray(logData.files) && logData.files.filename) {
@@ -361,3 +401,4 @@ function buildDescription(
       return `${actorName} ${defaultAction}`;
   }
 }
+
