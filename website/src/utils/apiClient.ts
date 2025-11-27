@@ -3,12 +3,12 @@ import { authService } from '@/services/authService';
 import { serviceUrls } from '@/constants/serviceUrls';
 
 export const API_ENDPOINTS = {
-  SONG: serviceUrls.song,
-  SCORE: serviceUrls.score,
-  FOLIO: serviceUrls.folio,
-  KEYCLOAK: serviceUrls.keycloak,
+  get SONG() { return serviceUrls.song; },
+  get SCORE() { return serviceUrls.score; },
+  get FOLIO() { return serviceUrls.folio; },
+  get KEYCLOAK() { return serviceUrls.keycloak; },
   ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
-} as const;
+};
 
 export interface FolioSearchPayload {
   query: Record<string, unknown>;

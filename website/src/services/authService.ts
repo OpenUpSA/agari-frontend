@@ -22,10 +22,13 @@ class AuthService {
   private tokenExpiryKey = 'agari_token_expiry';
   
   private keycloakConfig = {
-    baseUrl: `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect`,
     clientId: 'dms',
     clientSecret: 'VDyLEjGR3xDQvoQlrHq5AB6OwbW0Refc',
   };
+  
+  private getKeycloakBaseUrl() {
+    return `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect`;
+  }
   
   private getRedirectUri(): string {
     if (typeof window === 'undefined') {
@@ -61,9 +64,9 @@ class AuthService {
   }
 
   async requestMagicLink(email: string, sendEmail: boolean = true): Promise<any> {
-    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
+    const baseUrl = this.getKeycloakBaseUrl();
     
-    const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
+    const tokenResponse = await fetch(`${baseUrl}/token`, {
       method: 'POST',
       headers: { 
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -82,6 +85,7 @@ class AuthService {
 
     const { access_token } = await tokenResponse.json();
 
+    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
     const magicLinkUrl = `${keycloakBaseUrl}/magic-link`;
     const response = await fetch(magicLinkUrl, {
       method: 'POST',
@@ -324,9 +328,9 @@ class AuthService {
   }
   
   async exchangeCodeForToken(code: string): Promise<KeycloakTokenResponse> {
-    const keycloakBase = this.keycloakConfig.baseUrl;
+    const baseUrl = this.getKeycloakBaseUrl();
     
-    const url = `${keycloakBase}/token`;
+    const url = `${baseUrl}/token`;
     
     const formData = new URLSearchParams({
       client_id: this.keycloakConfig.clientId,
@@ -365,7 +369,8 @@ class AuthService {
   }
 
   async login(username: string, password: string): Promise<KeycloakTokenResponse> {
-    const url = `${this.keycloakConfig.baseUrl}/token`;
+    const baseUrl = this.getKeycloakBaseUrl();
+    const url = `${baseUrl}/token`;
     
     const formData = new URLSearchParams({
       username,
@@ -457,7 +462,8 @@ class AuthService {
       throw new Error('No refresh token available');
     }
 
-    const url = `${this.keycloakConfig.baseUrl}/token`;
+    const baseUrl = this.getKeycloakBaseUrl();
+    const url = `${baseUrl}/token`;
     
     const formData = new URLSearchParams({
       client_id: this.keycloakConfig.clientId,
