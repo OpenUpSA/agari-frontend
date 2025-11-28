@@ -183,12 +183,13 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
 
   React.useEffect(() => {
     const loadAndEnrichInvites = async () => {
-      if (!projectId || !activityLog.length) return;
+      if (!projectId) return;
       
       try {
         const invitedUsers = new Map<string, any>();
         const acceptedEmails = new Set<string>();
 
+      if (activityLog.length > 0) {
         activityLog.forEach(entry => {
           if (entry.log_type === 'user_accepted' || entry.log_type === 'user_added') {
             try {
@@ -221,6 +222,35 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
             } catch (error) {}
           }
         });
+        }
+        const storageKey = `agari_pending_project_invites_${projectId}`;
+        const storedInvites = localStorage.getItem(storageKey);
+        
+        if (storedInvites) {
+          try {
+            const parsedInvites = JSON.parse(storedInvites);
+            const recentInvites = parsedInvites.filter((invite: any) => {
+              const inviteTime = new Date(invite.invitedAt).getTime();
+              const tenMinutesAgo = Date.now() - (10 * 60 * 1000);
+              return inviteTime > tenMinutesAgo;
+            });
+            
+            recentInvites.forEach((invite: any) => {
+              if (invite.email && !acceptedEmails.has(invite.email.toLowerCase())) {
+                const existingInvite = invitedUsers.get(invite.email.toLowerCase());
+                if (!existingInvite || new Date(invite.invitedAt) > new Date(existingInvite.invitedAt)) {
+                  invitedUsers.set(invite.email.toLowerCase(), {
+                    email: invite.email,
+                    role: invite.role,
+                    invitedAt: invite.invitedAt
+                  });
+                }
+              }
+            });
+          } catch (error) {
+            console.warn('Failed to parse stored invites:', error);
+          }
+        }
 
         const pendingInvites = Array.from(invitedUsers.values());
         

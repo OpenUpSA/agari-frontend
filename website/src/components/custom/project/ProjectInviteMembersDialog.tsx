@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Search, Shield, Pencil, Eye, ChevronDown } from 'lucide-react'
 import { authService } from '@/services/authService'
 import { folioApi } from '@/utils/apiClient'
+import { organisationService } from '@/services/organisationService'
 import { toast } from 'sonner'
 
 export type InviteRole = 'Admin' | 'Contributor' | 'Viewer'
@@ -18,6 +19,7 @@ export interface InviteMembersDialogProps {
   open: boolean
   onOpenChange: (v: boolean) => void
   projectId: string
+  organizationId?: string
   defaultRole?: InviteRole
   onSuccess?: (invited: Array<{email: string; role: string}>) => void
 }
@@ -43,6 +45,7 @@ export function ProjectInviteMembersDialog({
   open,
   onOpenChange,
   projectId,
+  organizationId,
   defaultRole = 'Contributor',
   onSuccess,
 }: InviteMembersDialogProps) {
@@ -63,53 +66,38 @@ export function ProjectInviteMembersDialog({
     staleTime: 10 * 60 * 1000,
   })
 
+  const fetchMembers = async (orgId: string) => {
+    try {
+      const members = await organisationService.listOrganisationMembers(orgId)
+      
+      const mappedMembers = members
+        .filter(member => member.role)
+        .map(member => ({
+          id: member.user_id,
+          name: member.name ? `${member.name}${member.surname ? ` ${member.surname}` : ''}` : member.username || member.email?.split('@')[0] || 'Unknown User',
+          email: member.email,
+          role: member.role!,
+          username: member.username
+        }))
+      
+      return mappedMembers
+    } catch (error) {
+      console.error('Error fetching members:', error)
+      throw error
+    }
+  }
+
   const { data: allUsers, isLoading: isLoadingUsers } = useQuery({
-    queryKey: ['organisation-members', userInfo?.organisation_id],
-    queryFn: async () => {
-      if (!userInfo?.organisation_id) {
-        throw new Error('No organisation ID available')
-      }
-      const response = await folioApi.listOrganisationMembers(userInfo.organisation_id)
-      if (!response.ok) {
-        throw new Error('Failed to fetch organisation members')
-      }
-      const data = await response.json()
-      const usersList = data.users || data || []
-      return usersList.map((user: any) => {
-        const firstName = user.attributes?.name?.[0] || ''
-        const surname = user.attributes?.surname?.[0] || ''
-        
-        let displayName = ''
-        if (firstName && surname) {
-          displayName = `${firstName} ${surname}`
-        } else if (firstName) {
-          displayName = firstName
-        } else if (surname) {
-          displayName = surname
-        }
-        
-        if (!displayName) {
-          if (user.username && !user.username.includes('@')) {
-            displayName = user.username
-          } else {
-            displayName = user.email ? user.email.split('@')[0] : 'Unknown User'
-          }
-        }
-        
-        return {
-          id: user.user_id || user.id,
-          name: displayName,
-          email: user.email,
-          username: user.username
-        }
-      })
-    },
-    enabled: open && !!userInfo?.organisation_id,
-    staleTime: 5 * 60 * 1000,
+    queryKey: ['org', 'members', organizationId],
+    queryFn: () => fetchMembers(organizationId!),
+    enabled: !!organizationId,
   })
 
   const mutation = useMutation({
-    mutationFn: async (payload: { invitations: { email: string; role: InviteRole }[] }) => {
+    mutationFn: async (payload: { 
+      invitations: { email: string; role: InviteRole }[], 
+      existingMembers: { userId: string; email: string; role: InviteRole }[] 
+    }) => {
       const results = []
       const errors = []
       
@@ -153,6 +141,30 @@ export function ProjectInviteMembersDialog({
           console.error(`Failed to invite ${invitation.email}:`, error)
           const errorMessage = error instanceof Error ? error.message : 'Unknown error'
           errors.push(`${invitation.email}: ${errorMessage}`)
+        }
+      }
+
+      for (const member of payload.existingMembers) {
+        try {
+          const backendRole = roleMap[member.role]
+
+          const addUserResponse = await folioApi.addUserToProject(projectId, {
+            user_id: member.userId,
+            role: backendRole,
+            redirect_uri: window.location.origin,
+            send_email: true
+          })
+          
+          if (!addUserResponse.ok) {
+            throw new Error(`Failed to add user to project: ${addUserResponse.statusText}`)
+          }
+          
+          results.push({ email: member.email, role: member.role })
+          
+        } catch (error) {
+          console.error(`Failed to add existing member ${member.email}:`, error)
+          const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+          errors.push(`${member.email}: ${errorMessage}`)
         }
       }
 
@@ -232,6 +244,7 @@ export function ProjectInviteMembersDialog({
     const emails = parseEmails(emailsText)
     
     const invitations: { email: string; role: InviteRole }[] = []
+    const existingMembers: { userId: string; email: string; role: InviteRole }[] = []
     const emailSet = new Set<string>()
     
     emails.forEach(email => {
@@ -245,11 +258,15 @@ export function ProjectInviteMembersDialog({
       const member = allUsers?.find((m: any) => m.id === memberId)
       if (member?.email && !emailSet.has(member.email)) {
         emailSet.add(member.email)
-        invitations.push({ email: member.email, role: memberRole })
+        existingMembers.push({ 
+          userId: member.id, 
+          email: member.email, 
+          role: memberRole 
+        })
       }
     })
     
-    if (invitations.length === 0) {
+    if (invitations.length === 0 && existingMembers.length === 0) {
       setLocalError('Enter at least one valid email address or select existing members.')
       setIsProcessing(false)
       return
@@ -262,7 +279,7 @@ export function ProjectInviteMembersDialog({
       return
     }
     
-    mutation.mutate({ invitations })
+    mutation.mutate({ invitations, existingMembers })
   }
 
   const handleMemberToggle = (memberId: string, checked: boolean) => {

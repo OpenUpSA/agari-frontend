@@ -280,6 +280,7 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
         open={isInviteDialogOpen}
         onOpenChange={setIsInviteDialogOpen}
         projectId={project?.id || ''}
+        organizationId={projectOrgId}
         defaultRole="Viewer"
         onSuccess={handleMembersInvited}
       />

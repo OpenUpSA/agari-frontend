@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from '@tanstack/react-query'
 import { Logo, Spinner } from "@/components/custom"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { folioApi } from "@/utils/apiClient"
 
 function StepIndicator({ currentStep, totalSteps }: { currentStep: number; totalSteps: number }) {
@@ -24,61 +23,16 @@ function StepIndicator({ currentStep, totalSteps }: { currentStep: number; total
   )
 }
 
-interface TermsSection {
-  heading?: string
-  content: string
-}
-
-interface AgariTerms {
-  title: string
-  lastUpdated: string
-  sections: TermsSection[]
-}
-
 export function TermsConditionsScreen() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [acceptGovernance, setAcceptGovernance] = useState(false)
-  const [acceptTerms, setAcceptTerms] = useState(false)
+  const [acceptDataConsent, setAcceptDataConsent] = useState(false)
+  const [acceptPrivacyPolicy, setAcceptPrivacyPolicy] = useState(false)
+  const [acceptTermsOfUse, setAcceptTermsOfUse] = useState(false)
   const [saving, setSaving] = useState(false)
-  
-  const [governanceText, setGovernanceText] = useState<string>("")
-  const [agariTerms, setAgariTerms] = useState<AgariTerms | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const fetchTerms = async () => {
-      try {
-        const [governanceRes, agariTermsRes] = await Promise.all([
-          fetch('/terms/governance.md'),
-          fetch('/terms/agari-terms.json')
-        ])
-        
-        if (!governanceRes.ok || !agariTermsRes.ok) {
-          throw new Error('Failed to load terms and conditions')
-        }
-        
-        const governanceMd = await governanceRes.text()
-        const agariTermsData = await agariTermsRes.json()
-
-        const governanceContent = governanceMd.replace(/^#\s+.*\n\n/, '').trim()
-        
-        setGovernanceText(governanceContent)
-        setAgariTerms(agariTermsData)
-        setError(null)
-      } catch (error) {
-        console.error('Failed to load terms:', error)
-        setError('Failed to load terms and conditions. Please refresh the page.')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchTerms()
-  }, [])
-
-  const ready = acceptGovernance && acceptTerms
+  const ready = acceptDataConsent && acceptPrivacyPolicy && acceptTermsOfUse
 
   const handleAccept = async () => {
     if (!ready || saving) return
@@ -95,10 +49,11 @@ export function TermsConditionsScreen() {
   
       try {
         await folioApi.updateUserProfile(userInfo.user_id, {
-          accepted_terms: acceptTerms,
-          accepted_governance: acceptGovernance
+          accepted_terms: true,
+          accepted_governance: true
         })
       } catch (error) {
+        console.error('Profile update error:', error)
       }
       
       localStorage.setItem('agari_onboarding_complete', 'true')
@@ -127,14 +82,6 @@ export function TermsConditionsScreen() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-100 dark:bg-slate-900 flex items-center justify-center">
-        <Spinner size="lg" />
-      </div>
-    )
-  }
-
   if (error) {
     return (
       <div className="min-h-screen bg-slate-100 dark:bg-slate-900 flex flex-col items-center justify-center p-4">
@@ -144,16 +91,16 @@ export function TermsConditionsScreen() {
         <div className="w-full max-w-lg bg-white dark:bg-slate-950 rounded-xl shadow-lg p-8">
           <div className="text-center space-y-4">
             <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-50">
-              Unable to Load Terms
+              Unable to Complete Setup
             </h1>
             <p className="text-sm text-gray-600 dark:text-gray-400">
               {error}
             </p>
             <Button 
-              onClick={() => window.location.reload()}
+              onClick={() => setError(null)}
               className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-gray-50"
             >
-              Refresh Page
+              Try Again
             </Button>
           </div>
         </div>
@@ -167,7 +114,7 @@ export function TermsConditionsScreen() {
         <Logo />
       </div>
 
-      <div className="w-full max-w-lg bg-white dark:bg-slate-950 rounded-xl shadow-lg p-8">
+      <div className="w-full max-w-2xl bg-white dark:bg-slate-950 rounded-xl shadow-lg p-8">
         <StepIndicator currentStep={2} totalSteps={2} />
         
         <div className="mb-6">
@@ -180,73 +127,103 @@ export function TermsConditionsScreen() {
         </div>
 
         <div className="space-y-6">
-          <div className="rounded-md border border-gray-200 dark:border-gray-700 p-4 bg-slate-50 dark:bg-slate-900/50">
-            <h4 className="font-semibold text-gray-800 dark:text-gray-200 mb-3">Governance Terms</h4>
-            <div className="space-y-3 text-sm text-gray-600 dark:text-gray-400 whitespace-pre-line">
-              {governanceText}
-            </div>
+          <div className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+            <p className="mb-4">
+              As part of the sign up and sign in process, we require the provision of certain personal
+              information, none of which is special personal information, to help manage the access control for
+              AGARI and maintain security and service provision. If you do not provide this information, you
+              will not be able to access the AGARI data sharing platform. Your information may be processed
+              internationally. You have rights to access, correct, and object to processing. For full details about
+              how we handle your data, your rights, and how to contact the Information Regulator and
+              responsible party, see our Privacy Policy below.
+            </p>
+            <p>
+              You are also obliged to comply with the conditions contained under the Terms of Use, which
+              include prohibitions of uploading unlawful data and information.
+            </p>
           </div>
 
           <div className="space-y-4">
             <div className="flex items-start space-x-3">
               <Checkbox
-                id="governance"
-                checked={acceptGovernance}
-                onCheckedChange={checked => setAcceptGovernance(Boolean(checked))}
+                id="dataConsent"
+                checked={acceptDataConsent}
+                onCheckedChange={checked => setAcceptDataConsent(Boolean(checked))}
                 disabled={saving}
-                className="mt-0.5"
+                className="mt-1 data-[state=checked]:bg-green-800 data-[state=checked]:border-green-800"
               />
               <label 
-                htmlFor="governance" 
-                className="text-sm font-medium text-gray-900 dark:text-gray-50 cursor-pointer leading-none"
+                htmlFor="dataConsent" 
+                className="text-sm font-medium text-gray-900 dark:text-gray-50 cursor-pointer leading-relaxed"
               >
-                I accept the governance terms.
+                I consent to supply my personal information for the purposes of managing access control.
               </label>
             </div>
 
             <div className="flex items-start space-x-3">
               <Checkbox
-                id="terms"
-                checked={acceptTerms}
-                onCheckedChange={checked => setAcceptTerms(Boolean(checked))}
+                id="privacyPolicy"
+                checked={acceptPrivacyPolicy}
+                onCheckedChange={checked => setAcceptPrivacyPolicy(Boolean(checked))}
                 disabled={saving}
-                className="mt-0.5"
+                className="mt-1 data-[state=checked]:bg-green-800 data-[state=checked]:border-green-800"
               />
-              <div className="text-sm font-medium text-gray-900 dark:text-gray-50 leading-none">
-                I accept the AGARI{' '}
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <button 
-                      type="button" 
-                      className="underline hover:text-green-800 dark:hover:text-green-600 transition-colors"
-                    >
-                      terms and conditions
-                    </button>
-                  </DialogTrigger>
-                  <DialogContent className="sm:max-w-2xl h-[70vh] flex flex-col">
-                    <DialogHeader>
-                      <DialogTitle>{agariTerms?.title}</DialogTitle>
-                      <DialogDescription>
-                        Last updated: {agariTerms?.lastUpdated}
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="flex-1 overflow-y-auto pr-4 text-sm text-gray-600 dark:text-gray-400 space-y-4">
-                      {agariTerms?.sections.map((section, index) => (
-                        <div key={index}>
-                          {section.heading && (
-                            <h4 className="font-semibold text-base text-gray-800 dark:text-gray-200 pt-2">
-                              {section.heading}
-                            </h4>
-                          )}
-                          <p>{section.content}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </DialogContent>
-                </Dialog>
-                .
-              </div>
+              <label 
+                htmlFor="privacyPolicy" 
+                className="text-sm font-medium text-gray-900 dark:text-gray-50 cursor-pointer leading-relaxed"
+              >
+                I have read and accept the AGARI{' '}
+                <a 
+                  href="/privacy-policy" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="underline hover:text-green-800 dark:hover:text-green-600 transition-colors"
+                >
+                  Privacy Policy
+                </a>{' '}
+                (which includes details about processing).
+              </label>
             </div>
+
+            <div className="flex items-start space-x-3">
+              <Checkbox
+                id="termsOfUse"
+                checked={acceptTermsOfUse}
+                onCheckedChange={checked => setAcceptTermsOfUse(Boolean(checked))}
+                disabled={saving}
+                className="mt-1 data-[state=checked]:bg-green-800 data-[state=checked]:border-green-800"
+              />
+              <label 
+                htmlFor="termsOfUse" 
+                className="text-sm font-medium text-gray-900 dark:text-gray-50 cursor-pointer leading-relaxed"
+              >
+                I have read and accept the AGARI{' '}
+                <a 
+                  href="https://agari.openup.org.za/terms-of-service" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="underline hover:text-green-800 dark:hover:text-green-600 transition-colors"
+                >
+                  Terms of Use
+                </a>
+                .
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              New to pathogen data sharing? See our{' '}
+              <a 
+                href="/guides" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="underline hover:text-green-800 dark:hover:text-green-600 transition-colors font-medium"
+              >
+                Guide
+              </a>{' '}
+              for further help understanding data sharing.
+            </p>
           </div>
 
           <Button 
@@ -258,10 +235,10 @@ export function TermsConditionsScreen() {
             {saving ? (
               <div className="flex items-center justify-center gap-2">
                 <Spinner size="sm" color="white" />
-                <span>Accepting terms...</span>
+                <span>Completing sign up...</span>
               </div>
             ) : (
-              "Done"
+              "Complete Sign Up"
             )}
           </Button>
         </div>
@@ -269,4 +246,3 @@ export function TermsConditionsScreen() {
     </div>
   )
 }
-
