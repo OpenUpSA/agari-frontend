@@ -643,9 +643,9 @@ export function NewUploadDialog({
                     }`}
                   >
                     <Files className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
-                    <h3 className="font-semibold text-base mb-1">Single Genome per FASTA</h3>
+                    <h3 className="font-semibold text-base mb-1">Multi-Genome</h3>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                    One or more individual FASTA files, each FASTA file contains only one genome sequence.
+                    One or many Fasta file containing multiple sequences. (1 sequence per record only) and must have matching fasta header names in the tsv.
                     </p>
                   </div>
 
@@ -658,9 +658,9 @@ export function NewUploadDialog({
                     }`}
                   >
                     <File className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
-                    <h3 className="font-semibold text-base mb-1">Multiple Genomes per FASTA</h3>
+                    <h3 className="font-semibold text-base mb-1">Single Genome</h3>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                    One FASTA file, contains multiple genome sequences, each record is differentiated by its FASTA header name.
+                    One Fasta file per record. Each file can contain multiple sequences.
                     </p>
                   </div>
                 </div>
