@@ -380,7 +380,9 @@ export function NewUploadDialog({
         setProgressStep('Triggering validation...')
         
         try {
-          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, finalSubmissionId)
+          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, finalSubmissionId, {
+            split_on_fasta_headers: genomicFormat === 'single'
+          })
         } catch (error) {
         }
 
@@ -434,7 +436,9 @@ export function NewUploadDialog({
         setProgressStep('Triggering validation...')
         
         try {
-          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, result.analysisId)
+          const validationTriggerResponse = await folioApi.validateSubmission2(projectId, result.analysisId, {
+            split_on_fasta_headers: genomicFormat === 'single'
+          })
         } catch (error) {
         }
         
@@ -639,9 +643,9 @@ export function NewUploadDialog({
                     }`}
                   >
                     <Files className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
-                    <h3 className="font-semibold text-base mb-1">Single Genome FASTAs</h3>
+                    <h3 className="font-semibold text-base mb-1">Single Genome per FASTA</h3>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      One genome per record
+                    One or more individual FASTA files, each FASTA file contains only one genome sequence.
                     </p>
                   </div>
 
@@ -654,9 +658,9 @@ export function NewUploadDialog({
                     }`}
                   >
                     <File className="h-6 w-6 text-gray-700 dark:text-gray-300 flex-shrink-0 mb-3" />
-                    <h3 className="font-semibold text-base mb-1">Multi-genome FASTAs</h3>
+                    <h3 className="font-semibold text-base mb-1">Multiple Genomes per FASTA</h3>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Multiple genomes per record
+                    One FASTA file, contains multiple genome sequences, each record is differentiated by its FASTA header name.
                     </p>
                   </div>
                 </div>
