@@ -37,6 +37,7 @@ export default function DashboardScreen() {
   const [timeframe, setTimeframe] = React.useState<Timeframe>('12m');
   const [selectedCountry, setSelectedCountry] = React.useState<string | null>(null);
   const [displayMonth, setDisplayMonth] = React.useState<Date | null>(null);
+  const [selectedYear, setSelectedYear] = React.useState<number>(today.getFullYear());
 
   const dashboardQuery = useDashboardData();
   const pathogensQuery = useQuery({
@@ -46,7 +47,14 @@ export default function DashboardScreen() {
     gcTime: 60 * 60 * 1000,
   });
 
-  const aggData = React.useMemo(() => dashboardQuery.getAggDashData({ now: today }), [dashboardQuery, today]);
+  const aggData = React.useMemo(
+    () =>
+      dashboardQuery.getAggDashData({
+        type: 'year',
+        year: selectedYear,
+      }),
+    [dashboardQuery, selectedYear]
+  );
   const monthlyMonths = React.useMemo(
     () => aggData.months.filter((m) => m.month !== 0),
     [aggData.months]
@@ -66,62 +74,103 @@ export default function DashboardScreen() {
     return latest ? startOfMonthDate(latest.year, latest.month) : today;
   }, [monthlyMonths, today]);
 
+  // Ensure displayMonth is valid for the current year view
   React.useEffect(() => {
     if (!monthlyMonths.length) return;
-    const currentKey = displayMonth
-      ? monthKey(displayMonth.getUTCFullYear(), displayMonth.getUTCMonth() + 1)
-      : null;
-    if (!currentKey || !monthIndexMap.has(currentKey)) {
+
+    // If we have a displayMonth, check if it's in the current year
+    if (displayMonth) {
+      const displayYear = displayMonth.getUTCFullYear();
+      if (displayYear !== selectedYear) {
+        // If we switched years, try to keep the same month, or default to latest available
+        const newMonth = new Date(Date.UTC(selectedYear, displayMonth.getUTCMonth(), 1));
+        // Check if this month exists in our data (it should since we generate all months for the year)
+        setDisplayMonth(newMonth);
+      }
+    } else {
+      // Initial load or reset
       const mostRecent = monthlyMonths[monthlyMonths.length - 1];
       setDisplayMonth(startOfMonthDate(mostRecent.year, mostRecent.month));
     }
-  }, [displayMonth, monthIndexMap, monthlyMonths]);
+  }, [selectedYear, monthlyMonths]);
 
   const handleTimeframeChange = (value: string) => {
     const newTimeframe = value as Timeframe;
     setTimeframe(newTimeframe);
-    if (newTimeframe === '12m') {
-      setDisplayMonth(latestMonthDate);
-    }
   };
 
-  const changeMonth = (offset: number) => {
+  const handlePrevYear = () => {
+    setSelectedYear((prev) => Math.max(prev - 1, dashboardQuery.minYear));
+  };
+
+  const handleNextYear = () => {
+    setSelectedYear((prev) => Math.min(prev + 1, dashboardQuery.maxYear));
+  };
+
+  const handlePrevMonth = () => {
     setDisplayMonth((current) => {
       if (!current) return current;
-      const key = monthKey(current.getUTCFullYear(), current.getUTCMonth() + 1);
-      const index = monthIndexMap.get(key);
-      if (index === undefined) return current;
-      const target = monthlyMonths[index + offset];
-      if (!target) return current;
-      return startOfMonthDate(target.year, target.month);
+      const currentMonth = current.getUTCMonth();
+      if (currentMonth === 0) {
+        // Go to previous year Dec
+        const prevYear = selectedYear - 1;
+        if (prevYear >= dashboardQuery.minYear) {
+          setSelectedYear(prevYear);
+          return new Date(Date.UTC(prevYear, 11, 1));
+        }
+        return current;
+      }
+      return new Date(Date.UTC(selectedYear, currentMonth - 1, 1));
     });
   };
 
-  const handlePrevMonth = () => changeMonth(-1);
-  const handleNextMonth = () => changeMonth(1);
-  const handleGoToToday = () => setDisplayMonth(latestMonthDate);
+  const handleNextMonth = () => {
+    setDisplayMonth((current) => {
+      if (!current) return current;
+      const currentMonth = current.getUTCMonth();
+      if (currentMonth === 11) {
+        // Go to next year Jan
+        const nextYear = selectedYear + 1;
+        if (nextYear <= dashboardQuery.maxYear) {
+          setSelectedYear(nextYear);
+          return new Date(Date.UTC(nextYear, 0, 1));
+        }
+        return current;
+      }
+      return new Date(Date.UTC(selectedYear, currentMonth + 1, 1));
+    });
+  };
+
+  const handleGoToToday = () => {
+    const thisYear = new Date().getFullYear();
+    setSelectedYear(thisYear);
+    setDisplayMonth(new Date(Date.UTC(thisYear, new Date().getUTCMonth(), 1)));
+  };
 
   const handleMonthClick = (date: Date) => {
-    const key = monthKey(date.getUTCFullYear(), date.getUTCMonth() + 1);
-    if (!monthIndexMap.has(key)) return;
+    const year = date.getUTCFullYear();
+    if (year !== selectedYear) {
+      setSelectedYear(year);
+    }
     setTimeframe('monthly');
     setDisplayMonth(date);
   };
 
   const isCurrentMonthSelected =
-    !!displayMonth && sameMonth(displayMonth, latestMonthDate);
-  const isNextMonthDisabled = isCurrentMonthSelected || !monthlyMonths.length;
+    !!displayMonth && sameMonth(displayMonth, today);
+  
+  const isNextYearDisabled = selectedYear >= dashboardQuery.maxYear;
+  const isPrevYearDisabled = selectedYear <= dashboardQuery.minYear;
+
+  const isNextMonthDisabled = displayMonth?.getUTCMonth() === 11 && isNextYearDisabled;
+  const isPrevMonthDisabled = displayMonth?.getUTCMonth() === 0 && isPrevYearDisabled;
 
   const displayDateString =
     timeframe === 'monthly'
-      ? isCurrentMonthSelected && displayMonth
-        ? today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-        : displayMonth
+      ? displayMonth
         ? formatMonthLabel(displayMonth)
         : formatMonthLabel(latestMonthDate)
-      : today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-
-  const areDateNavButtonsDisabled = timeframe !== 'monthly' || !monthlyMonths.length;
+      : `Jan ${selectedYear} - Dec ${selectedYear}`;
 
   const handleClearCountryFilter = () => {
     setSelectedCountry(null);
@@ -200,6 +249,9 @@ export default function DashboardScreen() {
         const graphStart = monthlyMonths[0]
           ? startOfMonthDate(monthlyMonths[0].year, monthlyMonths[0].month)
           : latestMonthDate;
+        
+        // For graph end date, use the end of the year or today if current year
+        const graphEnd = new Date(Date.UTC(selectedYear, 11, 31));
 
         return {
           name: pathogenName,
@@ -208,12 +260,12 @@ export default function DashboardScreen() {
           newIsolatesLabel:
             timeframe === 'monthly'
               ? `Isolates in ${formatMonthLabel(displayMonth ?? latestMonthDate)}`
-              : 'New isolates in last 12 months',
+              : `Isolates in ${selectedYear}`,
           trend: null,
           trendPeriod: 'vs previous month',
           graphData: monthlyBuckets.map((bucket) => buildBucketTotal(bucket)),
           graphStartDate: graphStart.toISOString(),
-          graphEndDate: today.toISOString(),
+          graphEndDate: graphEnd.toISOString(),
           topAffectedCountries: buildTopCountries(activeBucket),
           dominantLineages: [],
         };
@@ -229,7 +281,7 @@ export default function DashboardScreen() {
     monthlyMonths,
     pathogenNamesById,
     timeframe,
-    today,
+    selectedYear,
     totalIndex,
   ]);
 
@@ -244,19 +296,19 @@ export default function DashboardScreen() {
       newIsolatesLabel:
         timeframe === 'monthly'
           ? `Isolates in ${formatMonthLabel(displayMonth ?? latestMonthDate)}`
-          : 'New isolates in last 12 months',
+          : `Isolates in ${selectedYear}`,
       trend: null,
       trendPeriod: 'vs previous month',
       graphData: monthlyMonths.map(() => 0),
       graphStartDate: graphStart.toISOString(),
-      graphEndDate: today.toISOString(),
+      graphEndDate: new Date(Date.UTC(selectedYear, 11, 31)).toISOString(),
       topAffectedCountries: [],
       dominantLineages: [],
     }));
-  }, [displayMonth, latestMonthDate, monthlyMonths, timeframe, today]);
+  }, [displayMonth, latestMonthDate, monthlyMonths, timeframe, selectedYear]);
 
   const isLoading = dashboardQuery.isLoading || pathogensQuery.isLoading;
-  const cardsToRender = pathogenCards.length ? pathogenCards : loadingPlaceholders;
+  const cardsToRender = isLoading ? loadingPlaceholders : pathogenCards;
   const hasCurrentMonthData = monthlyMonths.length
     ? sameMonth(
         startOfMonthDate(
@@ -305,10 +357,15 @@ export default function DashboardScreen() {
               onTimeframeChange={handleTimeframeChange}
               onPrevMonth={handlePrevMonth}
               onNextMonth={handleNextMonth}
+              onPrevYear={handlePrevYear}
+              onNextYear={handleNextYear}
               onGoToToday={handleGoToToday}
-              areDateNavButtonsDisabled={areDateNavButtonsDisabled}
+              areDateNavButtonsDisabled={false}
               isCurrentMonthSelected={isCurrentMonthSelected}
               isNextMonthDisabled={isNextMonthDisabled}
+              isPrevMonthDisabled={isPrevMonthDisabled}
+              isNextYearDisabled={isNextYearDisabled}
+              isPrevYearDisabled={isPrevYearDisabled}
               selectedCountry={selectedCountry}
               onCountrySelect={setSelectedCountry}
               availableCountries={availableCountries}
@@ -318,24 +375,39 @@ export default function DashboardScreen() {
 
           {/* Pathogen Cards Grid */}
           <div className="flex-1">
-            <div className="grid gap-6 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-              {cardsToRender.map((pathogenData) => (
-                <PathogenCard
-                  key={`${pathogenData.slug}-${pathogenData.name}`}
-                  data={pathogenData}
-                  timeframe={timeframe}
-                  isCurrentTimeframe={hasCurrentMonthData}
-                  isLoading={isLoading}
-                  currentDate={today}
-                  onMonthClick={handleMonthClick}
-                  displayMonth={displayMonth ?? undefined}
-                  onPrevMonth={handlePrevMonth}
-                  onNextMonth={handleNextMonth}
-                  isNextMonthDisabled={isNextMonthDisabled}
-                  onCountrySelect={setSelectedCountry}
-                />
-              ))}
-            </div>
+            {cardsToRender.length > 0 ? (
+              <div className="grid gap-6 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+                {cardsToRender.map((pathogenData) => (
+                  <PathogenCard
+                    key={`${pathogenData.slug}-${pathogenData.name}`}
+                    data={pathogenData}
+                    timeframe={timeframe}
+                    isCurrentTimeframe={hasCurrentMonthData}
+                    isLoading={isLoading}
+                    currentDate={today}
+                    onMonthClick={handleMonthClick}
+                    displayMonth={displayMonth ?? undefined}
+                    onPrevMonth={handlePrevMonth}
+                    onNextMonth={handleNextMonth}
+                    isNextMonthDisabled={isNextMonthDisabled}
+                    onCountrySelect={setSelectedCountry}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-64 text-center border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg bg-gray-50 dark:bg-slate-900/50">
+                <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                  No pathogen data for{' '}
+                  {selectedCountry && selectedCountry !== 'Africa' ? `${selectedCountry} in ` : ''}
+                  {timeframe === 'monthly' && displayMonth
+                    ? formatMonthLabel(displayMonth)
+                    : selectedYear}
+                </p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                  Try selecting a different time period or clearing filters.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

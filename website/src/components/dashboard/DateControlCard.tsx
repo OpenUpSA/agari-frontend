@@ -2,7 +2,7 @@ import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download } from 'lucide-react';
 
 type Timeframe = 'monthly' | '12m';
 
@@ -12,10 +12,15 @@ interface DateControlCardProps {
   onTimeframeChange: (value: string) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  onPrevYear: () => void;
+  onNextYear: () => void;
   onGoToToday: () => void;
   areDateNavButtonsDisabled: boolean;
   isCurrentMonthSelected: boolean;
   isNextMonthDisabled: boolean;
+  isPrevMonthDisabled?: boolean;
+  isNextYearDisabled?: boolean;
+  isPrevYearDisabled?: boolean;
 }
 
 export const DateControlCard: React.FC<DateControlCardProps> = ({
@@ -24,10 +29,15 @@ export const DateControlCard: React.FC<DateControlCardProps> = ({
   onTimeframeChange,
   onPrevMonth,
   onNextMonth,
+  onPrevYear,
+  onNextYear,
   onGoToToday,
   areDateNavButtonsDisabled,
   isCurrentMonthSelected,
   isNextMonthDisabled,
+  isPrevMonthDisabled,
+  isNextYearDisabled,
+  isPrevYearDisabled,
 }) => {
   return (
     <Card>
@@ -41,16 +51,24 @@ export const DateControlCard: React.FC<DateControlCardProps> = ({
         </Tabs>
         <div className="space-y-2">
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" onClick={onPrevMonth} className="h-9 w-9 rounded-xl flex-shrink-0" disabled={areDateNavButtonsDisabled}>
+            <Button variant="outline" size="icon" onClick={onPrevYear} className="h-9 w-9 rounded-xl flex-shrink-0" disabled={isPrevYearDisabled}>
+              <ChevronsLeft className="h-4 w-4" />
+              <span className="sr-only">Previous year</span>
+            </Button>
+            <Button variant="outline" size="icon" onClick={onPrevMonth} className="h-9 w-9 rounded-xl flex-shrink-0" disabled={isPrevMonthDisabled || timeframe === '12m'}>
               <ChevronLeft className="h-4 w-4" />
               <span className="sr-only">Previous month</span>
             </Button>
-            <Button variant="outline" size="sm" onClick={onGoToToday} className="h-9 px-3 rounded-xl text-xs flex-grow" disabled={areDateNavButtonsDisabled || isCurrentMonthSelected}>
+            <Button variant="outline" size="sm" onClick={onGoToToday} className="h-9 px-3 rounded-xl text-xs flex-grow" disabled={isCurrentMonthSelected}>
               Today
             </Button>
-            <Button variant="outline" size="icon" onClick={onNextMonth} disabled={areDateNavButtonsDisabled || isNextMonthDisabled} className="h-9 w-9 rounded-xl flex-shrink-0">
+            <Button variant="outline" size="icon" onClick={onNextMonth} disabled={isNextMonthDisabled || timeframe === '12m'} className="h-9 w-9 rounded-xl flex-shrink-0">
               <ChevronRight className="h-4 w-4" />
               <span className="sr-only">Next month</span>
+            </Button>
+            <Button variant="outline" size="icon" onClick={onNextYear} disabled={isNextYearDisabled} className="h-9 w-9 rounded-xl flex-shrink-0">
+              <ChevronsRight className="h-4 w-4" />
+              <span className="sr-only">Next year</span>
             </Button>
           </div>
           <Button variant="outline" size="sm" className="h-9 w-full mt-4">

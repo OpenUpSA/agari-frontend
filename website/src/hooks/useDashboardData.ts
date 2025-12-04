@@ -55,9 +55,11 @@ export interface RegionTreeAggregations {
 export interface UseDashboardDataResult {
   rows: DashboardRow[]
   strings: string[]
+  minYear: number
+  maxYear: number
   decodeRow: (row: DashboardRow) => DashboardRowExpanded
-  getAggDashData: (options?: { now?: Date }) => DashboardAggregations
-  getRegionAggData: (options?: { now?: Date }) => RegionTreeAggregations
+  getAggDashData: (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }) => DashboardAggregations
+  getRegionAggData: (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }) => RegionTreeAggregations
   isLoading: boolean
   isFetching: boolean
   error: unknown
@@ -183,18 +185,26 @@ type MonthWindow = {
   totalIndex: number
 }
 
-const buildMonthWindow = (now: Date): MonthWindow => {
-  const cursor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+const buildMonthWindow = (options: { type: 'rolling' | 'year'; year?: number; now?: Date }): MonthWindow => {
   const monthlyMonths: Array<{ year: number; month: number }> = []
 
-  for (let i = 0; i < 12; i += 1) {
-    const year = cursor.getUTCFullYear()
-    const month = cursor.getUTCMonth() + 1
-    monthlyMonths.push({ year, month })
-    cursor.setUTCMonth(cursor.getUTCMonth() - 1)
+  if (options.type === 'year') {
+    const targetYear = options.year ?? new Date().getFullYear()
+    for (let m = 1; m <= 12; m++) {
+      monthlyMonths.push({ year: targetYear, month: m })
+    }
+  } else {
+    const now = options.now ?? new Date()
+    const cursor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    for (let i = 0; i < 12; i += 1) {
+      const year = cursor.getUTCFullYear()
+      const month = cursor.getUTCMonth() + 1
+      monthlyMonths.push({ year, month })
+      cursor.setUTCMonth(cursor.getUTCMonth() - 1)
+    }
+    monthlyMonths.reverse()
   }
 
-  monthlyMonths.reverse()
   const monthsWithTotal = [...monthlyMonths, { year: monthlyMonths[monthlyMonths.length - 1].year, month: 0 }]
   const totalIndex = monthsWithTotal.length - 1
   const monthIndexAsc = new Map<string, number>()
@@ -260,6 +270,15 @@ const addCounts = (node: RegionNodeWithCounts | undefined, lineage: string, coun
   node.counts.byLineage[lineageKey] = (node.counts.byLineage[lineageKey] ?? 0) + count
 }
 
+const mergeLineageCounts = (node: RegionNodeWithCounts | undefined, counts: RegionLineageCounts) => {
+  if (!node || !counts.total) return
+  node.counts.total += counts.total
+  Object.entries(counts.byLineage).forEach(([lineage, value]) => {
+    const lineageKey = lineage?.trim() || 'Unknown lineage'
+    node.counts.byLineage[lineageKey] = (node.counts.byLineage[lineageKey] ?? 0) + value
+  })
+}
+
 const rollupAndPrune = (node: RegionNodeWithCounts): RegionNodeWithCounts | null => {
   const childResults = node.children
     ?.map((child) => rollupAndPrune(child))
@@ -297,6 +316,21 @@ export const useDashboardData = (): UseDashboardDataResult => {
   const strings = query.data?.strings ?? []
   const rows = query.data?.rows ?? []
 
+  const { minYear, maxYear } = React.useMemo(() => {
+    if (!rows.length) {
+      const thisYear = new Date().getFullYear()
+      return { minYear: thisYear, maxYear: thisYear }
+    }
+    let min = 9999
+    let max = 0
+    rows.forEach((r) => {
+      const y = r[0]
+      if (y < min) min = y
+      if (y > max) max = y
+    })
+    return { minYear: min, maxYear: max }
+  }, [rows])
+
   const decodeRow = React.useCallback(
     (row: DashboardRow): DashboardRowExpanded => {
       const [year, month, countryId, stateId, lineageId, pathogenId, count] = row
@@ -314,9 +348,13 @@ export const useDashboardData = (): UseDashboardDataResult => {
   )
 
   const getAggDashData = React.useCallback(
-    (options?: { now?: Date }): DashboardAggregations => {
-      const now = options?.now ? new Date(options.now) : new Date()
-    const { months, monthIndexAsc, totalIndex } = buildMonthWindow(now)
+    (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }): DashboardAggregations => {
+      const type = options?.type ?? 'rolling'
+      const { months, monthIndexAsc, totalIndex } = buildMonthWindow({
+        type,
+        year: options?.year,
+        now: options?.now,
+      })
 
       const byPathogen: Record<string, PathogenMonthlyCountries[]> = {}
 
@@ -339,8 +377,21 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
         const bucket = pathogenMonths[targetIndex]
         bucket.countries[country] = (bucket.countries[country] ?? 0) + count
+      })
+
+      // Ensure all months have at least an empty object for countries if they were initialized
+      // (The initialization loop already does this, but let's be sure we aren't missing anything)
+
+      Object.values(byPathogen).forEach((pathogenMonths) => {
         const totalBucket = pathogenMonths[totalIndex]
-        totalBucket.countries[country] = (totalBucket.countries[country] ?? 0) + count
+        totalBucket.countries = {}
+
+        for (let idx = 0; idx < totalIndex; idx += 1) {
+          const monthlyBucket = pathogenMonths[idx]
+          Object.entries(monthlyBucket.countries).forEach(([country, value]) => {
+            totalBucket.countries[country] = (totalBucket.countries[country] ?? 0) + value
+          })
+        }
       })
 
       return { months, byPathogen }
@@ -349,9 +400,13 @@ export const useDashboardData = (): UseDashboardDataResult => {
   )
 
   const getRegionAggData = React.useCallback(
-    (options?: { now?: Date }): RegionTreeAggregations => {
-      const now = options?.now ? new Date(options.now) : new Date()
-      const { months, monthIndexAsc, totalIndex } = buildMonthWindow(now)
+    (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }): RegionTreeAggregations => {
+      const type = options?.type ?? 'rolling'
+      const { months, monthIndexAsc, totalIndex } = buildMonthWindow({
+        type,
+        year: options?.year,
+        now: options?.now,
+      })
 
       const byPathogen: Record<string, { year: number; month: number; tree: RegionNodeWithCounts; lookup: RegionLookup }[]> = {}
 
@@ -392,7 +447,35 @@ export const useDashboardData = (): UseDashboardDataResult => {
         }
 
         applyToBucket(targetIndex)
-        applyToBucket(totalIndex)
+      })
+
+      Object.values(byPathogen).forEach((buckets) => {
+        const totalBucket = buckets[totalIndex]
+
+        for (let idx = 0; idx < totalIndex; idx += 1) {
+          const monthlyBucket = buckets[idx]
+
+          monthlyBucket.lookup.provinces.forEach((provinceMap, countryName) => {
+            const totalProvinceMap =
+              totalBucket.lookup.provinces.get(countryName) ??
+              totalBucket.lookup.provinceIndex.get(normalizeCountryKey(countryName))
+            provinceMap.forEach((provinceNode, provinceName) => {
+              const targetProvince =
+                totalProvinceMap?.get(provinceName) ??
+                totalBucket.lookup.provinceIndex
+                  .get(normalizeCountryKey(countryName))
+                  ?.get(normalizeProvinceKey(provinceName))
+              mergeLineageCounts(targetProvince, provinceNode.counts)
+            })
+          })
+
+          monthlyBucket.lookup.countries.forEach((countryNode, countryName) => {
+            const targetCountry =
+              totalBucket.lookup.countries.get(countryName) ??
+              totalBucket.lookup.countryIndex.get(normalizeCountryKey(countryName))
+            mergeLineageCounts(targetCountry, countryNode.counts)
+          })
+        }
       })
 
       const cleaned: Record<string, PathogenMonthlyRegionTree[]> = {}
@@ -432,6 +515,8 @@ export const useDashboardData = (): UseDashboardDataResult => {
   return {
     rows,
     strings,
+    minYear,
+    maxYear,
     decodeRow,
     getAggDashData,
     getRegionAggData,

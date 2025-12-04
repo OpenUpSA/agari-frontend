@@ -16,10 +16,15 @@ interface DashboardSidebarProps {
   onTimeframeChange: (value: string) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  onPrevYear: () => void;
+  onNextYear: () => void;
   onGoToToday: () => void;
   areDateNavButtonsDisabled: boolean;
   isCurrentMonthSelected: boolean;
   isNextMonthDisabled: boolean;
+  isPrevMonthDisabled?: boolean;
+  isNextYearDisabled?: boolean;
+  isPrevYearDisabled?: boolean;
 
   // Geographic filter props
   selectedCountry: string | null;
@@ -37,10 +42,15 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   onTimeframeChange,
   onPrevMonth,
   onNextMonth,
+  onPrevYear,
+  onNextYear,
   onGoToToday,
   areDateNavButtonsDisabled,
   isCurrentMonthSelected,
   isNextMonthDisabled,
+  isPrevMonthDisabled,
+  isNextYearDisabled,
+  isPrevYearDisabled,
   selectedCountry,
   onCountrySelect,
   availableCountries,
@@ -58,10 +68,15 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         onTimeframeChange={onTimeframeChange}
         onPrevMonth={onPrevMonth}
         onNextMonth={onNextMonth}
+        onPrevYear={onPrevYear}
+        onNextYear={onNextYear}
         onGoToToday={onGoToToday}
         areDateNavButtonsDisabled={areDateNavButtonsDisabled}
         isCurrentMonthSelected={isCurrentMonthSelected}
         isNextMonthDisabled={isNextMonthDisabled}
+        isPrevMonthDisabled={isPrevMonthDisabled}
+        isNextYearDisabled={isNextYearDisabled}
+        isPrevYearDisabled={isPrevYearDisabled}
       />
 
       {/* Geographic Filter */}

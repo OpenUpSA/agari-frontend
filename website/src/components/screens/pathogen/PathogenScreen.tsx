@@ -93,6 +93,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   // Map tab state
   const [timeframe, setTimeframe] = React.useState<Timeframe>('12m')
   const [displayMonth, setDisplayMonth] = React.useState<Date | null>(null)
+  const [selectedYear, setSelectedYear] = React.useState<number>(today.getFullYear())
   const [mapDisplayOption, setMapDisplayOption] = React.useState<MapDisplayOption>('all')
   const [currentLocation, setCurrentLocation] = React.useState<LocationState>({ level: 'africa' })
   const [hoveredFeature, setHoveredFeature] = React.useState<RegionCentroid | null>(null)
@@ -117,7 +118,14 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     }
   }, [])
 
-  const regionAggData = React.useMemo(() => getRegionAggData({ now: today }), [getRegionAggData, today])
+  const regionAggData = React.useMemo(
+    () =>
+      getRegionAggData({
+        type: 'year',
+        year: selectedYear,
+      }),
+    [getRegionAggData, selectedYear]
+  )
 
   const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
   const monthKeyFromDate = (date: Date) =>
@@ -143,64 +151,97 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     return new Date(Date.UTC(latest.year, latest.month - 1, 1))
   }, [monthlyMonths, today])
 
+  // Ensure displayMonth is valid for the current year view
   React.useEffect(() => {
     if (!monthlyMonths.length) return
-    setDisplayMonth((current) => {
-      const currentKey = current ? monthKeyFromDate(current) : null
-      if (currentKey && monthIndexMap.has(currentKey)) return current
+
+    // If we have a displayMonth, check if it's in the current year
+    if (displayMonth) {
+      const displayYear = displayMonth.getUTCFullYear()
+      if (displayYear !== selectedYear) {
+        // If we switched years, try to keep the same month, or default to latest available
+        const newMonth = new Date(Date.UTC(selectedYear, displayMonth.getUTCMonth(), 1))
+        // Check if this month exists in our data (it should since we generate all months for the year)
+        setDisplayMonth(newMonth)
+      }
+    } else {
+      // Initial load or reset
       const mostRecent = monthlyMonths[monthlyMonths.length - 1]
-      return new Date(Date.UTC(mostRecent.year, mostRecent.month - 1, 1))
-    })
-  }, [monthIndexMap, monthlyMonths])
+      setDisplayMonth(new Date(Date.UTC(mostRecent.year, mostRecent.month - 1, 1)))
+    }
+  }, [selectedYear, monthlyMonths])
 
   // Date control handlers
   const handleTimeframeChange = (value: string) => {
     const newTimeframe = value as Timeframe
     setTimeframe(newTimeframe)
-    if (newTimeframe === '12m') {
-      setDisplayMonth(latestMonthDate)
-    }
   }
 
-  const changeMonth = (offset: number) => {
-    setDisplayMonth((current) => {
-      if (!current) return current
-      const key = monthKeyFromDate(current)
-      const index = monthIndexMap.get(key)
-      if (index === undefined) return current
-      const target = monthlyMonths[index + offset]
-      if (!target) return current
-      return new Date(Date.UTC(target.year, target.month - 1, 1))
-    })
+  const handlePrevYear = () => {
+    setSelectedYear((prev) => Math.max(prev - 1, dashboardData.minYear))
+  }
+
+  const handleNextYear = () => {
+    setSelectedYear((prev) => Math.min(prev + 1, dashboardData.maxYear))
   }
 
   const handlePrevMonth = () => {
-    changeMonth(-1)
+    setDisplayMonth((current) => {
+      if (!current) return current
+      const currentMonth = current.getUTCMonth()
+      if (currentMonth === 0) {
+        // Go to previous year Dec
+        const prevYear = selectedYear - 1
+        if (prevYear >= dashboardData.minYear) {
+          setSelectedYear(prevYear)
+          return new Date(Date.UTC(prevYear, 11, 1))
+        }
+        return current
+      }
+      return new Date(Date.UTC(selectedYear, currentMonth - 1, 1))
+    })
   }
 
   const handleNextMonth = () => {
-    changeMonth(1)
+    setDisplayMonth((current) => {
+      if (!current) return current
+      const currentMonth = current.getUTCMonth()
+      if (currentMonth === 11) {
+        // Go to next year Jan
+        const nextYear = selectedYear + 1
+        if (nextYear <= dashboardData.maxYear) {
+          setSelectedYear(nextYear)
+          return new Date(Date.UTC(nextYear, 0, 1))
+        }
+        return current
+      }
+      return new Date(Date.UTC(selectedYear, currentMonth + 1, 1))
+    })
   }
 
   const handleGoToToday = () => {
-    setDisplayMonth(latestMonthDate)
+    const thisYear = new Date().getFullYear()
+    setSelectedYear(thisYear)
+    setDisplayMonth(new Date(Date.UTC(thisYear, new Date().getUTCMonth(), 1)))
   }
 
   const isCurrentMonthSelected =
     !!displayMonth &&
-    displayMonth.getUTCFullYear() === latestMonthDate.getUTCFullYear() &&
-    displayMonth.getUTCMonth() === latestMonthDate.getUTCMonth()
+    displayMonth.getUTCFullYear() === today.getUTCFullYear() &&
+    displayMonth.getUTCMonth() === today.getUTCMonth()
 
-  const isNextMonthDisabled = isCurrentMonthSelected || !monthlyMonths.length
+  const isNextYearDisabled = selectedYear >= dashboardData.maxYear
+  const isPrevYearDisabled = selectedYear <= dashboardData.minYear
+
+  const isNextMonthDisabled = displayMonth?.getUTCMonth() === 11 && isNextYearDisabled
+  const isPrevMonthDisabled = displayMonth?.getUTCMonth() === 0 && isPrevYearDisabled
 
   const displayDateString =
     timeframe === 'monthly'
-      ? isCurrentMonthSelected
-        ? today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-        : (displayMonth ?? latestMonthDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
-      : today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-
-  const areDateNavButtonsDisabled = timeframe !== 'monthly' || !monthlyMonths.length
+      ? displayMonth
+        ? (displayMonth).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
+        : (latestMonthDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
+      : `Jan ${selectedYear} - Dec ${selectedYear}`
 
   const handleDownload = () => {
     console.log('Download report')
@@ -273,11 +314,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const graphStartDate = monthlyMonths.length
     ? new Date(Date.UTC(monthlyMonths[0].year, monthlyMonths[0].month - 1, 1)).toISOString()
     : today.toISOString()
-  const graphEndDate = monthlyMonths.length
-    ? new Date(
-        Date.UTC(monthlyMonths[monthlyMonths.length - 1].year, monthlyMonths[monthlyMonths.length - 1].month - 1, 1)
-      ).toISOString()
-    : today.toISOString()
+  const graphEndDate = new Date(Date.UTC(selectedYear, 11, 31)).toISOString()
   const hasCurrentMonthData = monthlyMonths.length > 0
 
   const isolateLabel =
@@ -286,7 +323,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
           year: 'numeric',
           month: 'long',
         })}`
-      : 'New isolates in last 12 months'
+      : `New isolates in ${selectedYear}`
 
   const countLookup = React.useMemo(() => {
     const map = new Map<string, RegionLineageCounts>()
@@ -529,9 +566,14 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
                 onTimeframeChange={handleTimeframeChange}
                 onPrevMonth={handlePrevMonth}
                 onNextMonth={handleNextMonth}
+                onPrevYear={handlePrevYear}
+                onNextYear={handleNextYear}
                 onGoToToday={handleGoToToday}
-                areDateNavButtonsDisabled={areDateNavButtonsDisabled}
+                areDateNavButtonsDisabled={false}
                 isNextMonthDisabled={isNextMonthDisabled}
+                isPrevMonthDisabled={isPrevMonthDisabled}
+                isNextYearDisabled={isNextYearDisabled}
+                isPrevYearDisabled={isPrevYearDisabled}
                 displayMonth={displayMonth}
                 isCurrentTimeframe={hasCurrentMonthData}
                 pathogenName={title(pathogenSlug)}
