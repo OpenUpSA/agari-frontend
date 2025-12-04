@@ -4,7 +4,7 @@ import { PathogenGrid } from '@/components/custom/grid/presets/pathogen/Pathogen
 import { ProjectSubmissionsSkeleton } from '@/components/custom/project/ProjectSubmissionsSkeleton'
 import { useUser } from '@/components/providers/UserProvider'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -12,13 +12,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { usePermissions } from '@/hooks/usePermissions'
 import { pathogenService } from '@/services/pathogenService'
 import { projectService } from '@/services/projectService'
-import { mapBackendLogToFrontend, type FrontendActivityLogEntry } from '@/utils/activityLogHelpers'
+import { mapBackendLogToFrontend, type FrontendActivityLogEntry, type ActivityLogPagination } from '@/utils/activityLogHelpers'
 import { folioApi } from '@/utils/apiClient'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Calendar, CheckCircle, ChevronRight, Download, FileClock, FileText, Pencil, Rocket, Trash2, Undo2, Upload } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
+import { ActivityLogTable } from '@/components/custom/project/ActivityLogTable'
 import { DeleteSubmissionDialog } from './DeleteSubmissionDialog'
 import { NewUploadDialog } from './NewUploadDialog'
 
@@ -110,76 +111,6 @@ const EditTitleDialog: React.FC<{
   )
 }
 
-const ActivityLog: React.FC<{ logEntries: FrontendActivityLogEntry[]; loading: boolean }> = ({ logEntries, loading }) => {
-  const getInitials = (name: string): string => {
-    if (!name || name === 'Unknown User') {
-      return '?';
-    }
-    
-    const parts = name.trim().split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
-  };
-
-  if (loading) {
-    return (
-      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-        Loading activity log...
-      </div>
-    )
-  }
-
-  if (logEntries.length === 0) {
-    return (
-      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-        No activity to display.
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-4">
-      {logEntries.map((entry) => {
-        const initials = getInitials(entry.userName);
-        
-        return (
-          <div key={entry.id} className="flex space-x-3">
-            <div className="flex-shrink-0">
-              <div className="w-10 h-10 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center">
-                <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{initials}</span>
-              </div>
-            </div>
-            <div className="flex-1 space-y-1">
-              <div className="text-sm text-gray-900 dark:text-gray-100">
-                <span className="font-semibold text-gray-900 dark:text-gray-50">{entry.userName}</span>
-                {' '}
-                <span className="text-gray-700 dark:text-gray-300">{entry.action}</span>
-              </div>
-              {entry.description && entry.description !== `${entry.userName} ${entry.action}` && (
-                <div className="text-sm text-gray-600 dark:text-gray-400">
-                  {entry.description}
-                </div>
-              )}
-              <div className="text-sm text-gray-500 dark:text-gray-400">
-                {new Date(entry.timestamp).toLocaleString('en-US', {
-                  month: 'numeric',
-                  day: 'numeric',
-                  year: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                  hour12: true
-                })}
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
 function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageProps) {
   const navigate = useNavigate()
   const searchParams = useSearch({ from: '/projects/$id/submission/$submissionId' }) as any
@@ -197,6 +128,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
   const [activityLog, setActivityLog] = React.useState<FrontendActivityLogEntry[]>([])
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
+  const [activityLogError, setActivityLogError] = React.useState<string | null>(null)
+  const [activityLogPagination, setActivityLogPagination] = React.useState<ActivityLogPagination | null>(null)
+  const [activityLogPage, setActivityLogPage] = React.useState(1)
   const [validGridCount, setValidGridCount] = React.useState<number | null>(null)
   const [invalidGridCount, setInvalidGridCount] = React.useState<number | null>(null)
   const [orgMembers, setOrgMembers] = React.useState<Map<string, any>>(new Map())
@@ -359,8 +293,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             
             const invalidClauses = [
               {
-                exists: { field: 'seq_error' },
-              },
+                bool: {
+                  must: [
+                    { term: { 'submission_id.keyword': submissionId } },
+                    { term: { 'status.keyword': 'error' } }
+                  ]
+                }
+              }
             ]
             
             const counts = await projectService.countProjectCasesByBuckets({
@@ -452,32 +391,36 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
   }, [projectId, project])
 
-  React.useEffect(() => {
-    const fetchActivityLog = async () => {
-      if (!projectId || !submissionId) return
+  const fetchActivityLog = React.useCallback(async (page: number = 1) => {
+    if (!projectId || !submissionId) return
+    
+    try {
+      setActivityLogLoading(true)
+      setActivityLogError(null)
+  
+      let response = await folioApi.getActivityLog(submissionId, { page, limit: 5 })
+      if (!response.ok) {
+        response = await folioApi.getActivityLog(projectId, { page, limit: 5 })
+      }
       
-      try {
-        setActivityLogLoading(true)
-
-        let response = await folioApi.getActivityLog(submissionId)
-        if (!response.ok) {
-          response = await folioApi.getActivityLog(projectId)
-        }
-        
-        if (!response.ok) {
-          const errorText = await response.text()
-          console.error('Activity log error response:', errorText)
-          throw new Error(`Failed to fetch activity log: ${response.status}`)
-        }
-        
-        const data = await response.json()
-        
-        if (!Array.isArray(data)) {
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error('Activity log error response:', errorText)
+        throw new Error(`Failed to fetch activity log: ${response.status}`)
+      }
+      
+      const data = await response.json()
+  
+      const logsArray = Array.isArray(data) ? data : (data.logs || [])
+      const paginationData = data.pagination || null
+    
+        if (!Array.isArray(logsArray)) {
           console.error('Activity log response is not an array:', data)
           setActivityLog([])
+          setActivityLogPagination(null)
           return
         }
-        
+  
         const allowedLogTypes = [
           'submission_created',
           'file_uploaded',
@@ -485,8 +428,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           'submission_unpublished',
           'data_download'
         ]
-        
-        const filteredData = data.filter((entry: any) => 
+  
+        const filteredData = logsArray.filter((entry: any) => 
           allowedLogTypes.includes(entry.log_type)
         )
         
@@ -511,16 +454,24 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         )
         
         setActivityLog(submissionRelatedEntries)
+        setActivityLogPagination(paginationData)
       } catch (error) {
         console.error('Error fetching activity log:', error)
         setActivityLog([])
+        setActivityLogPagination(null)
+        setActivityLogError(error instanceof Error ? error.message : 'Failed to load activity log')
       } finally {
         setActivityLogLoading(false)
       }
-    }
+  }, [projectId, submissionId, orgMembers])
 
-    fetchActivityLog()
-  }, [projectId, submissionId, submission?.uploadDate, submission?.title, submission?.studyId, orgMembers])
+  React.useEffect(() => {
+    fetchActivityLog(activityLogPage)
+  }, [fetchActivityLog, activityLogPage])
+
+  const handleActivityLogPageChange = (page: number) => {
+    setActivityLogPage(page)
+  }
 
   const caseRows = React.useMemo(() => {
     if (!analyses || analyses.length === 0) {
@@ -628,7 +579,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const defaultTab = React.useMemo(() => {
     if (displayableErrors.length > 0) return 'errors'
-    if (invalidGridCount > 0) return 'missingFasta'
+    if (invalidGridCount !== null && invalidGridCount > 0) return 'missingFasta'
     return 'valid'
   }, [displayableErrors.length, invalidGridCount])
 
@@ -646,23 +597,28 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     () => [
       {
         bool: {
-          must_not: [
-            { exists: { field: 'seq_error' } },
-            { exists: { field: 'error' } },
-          ],
-        },
-      },
+          must: [
+            { term: { 'submission_id.keyword': submissionId } },
+            { term: { 'status.keyword': 'validated' } }
+          ]
+        }
+      }
     ],
-    []
+    [submissionId]
   )
 
   const invalidIsolateClauses = React.useMemo(
     () => [
       {
-        exists: { field: 'seq_error' },
-      },
+        bool: {
+          must: [
+            { term: { 'submission_id.keyword': submissionId } },
+            { term: { 'status.keyword': 'error' } }
+          ]
+        }
+      }
     ],
-    []
+    [submissionId]
   )
 
   React.useEffect(() => {
@@ -1465,15 +1421,14 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           </Tabs>
         </Card>
         
-        <Card id="log">
-          <CardHeader>
-            <CardTitle className="text-lg font-semibold leading-none tracking-tight">Activity Log</CardTitle>
-            <CardDescription className="text-sm text-gray-500 dark:text-gray-400">A complete history of activity in this submission.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ActivityLog logEntries={activityLog} loading={activityLogLoading} />
-          </CardContent>
-        </Card>
+        <ActivityLogTable
+          projectId={submissionId}
+          logEntries={activityLog}
+          loading={activityLogLoading}
+          error={activityLogError}
+          pagination={activityLogPagination}
+          onPageChange={handleActivityLogPageChange}
+        />
       </div>
 
       <EditTitleDialog

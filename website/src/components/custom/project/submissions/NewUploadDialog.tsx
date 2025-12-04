@@ -319,20 +319,62 @@ export function NewUploadDialog({
           setProgress(10)
           setProgressStep('Removing existing files...')
           
+          const deletionErrors: string[] = []
+          let deletedCount = 0
+          
           for (const existingFile of uploadedFiles) {
             const fileId = existingFile.id || existingFile.file_id
+            const fileName = existingFile.filename || existingFile.file_name || existingFile.name || 'Unknown file'
+            
             if (fileId) {
               try {
                 await analysisService.deleteSubmissionFile(projectId, submissionId, fileId)
+                deletedCount++
+                setProgressStep(`Removing existing files... (${deletedCount}/${uploadedFiles.length})`)
               } catch (deleteError) {
+                const errorMessage = deleteError instanceof Error ? deleteError.message : 'Unknown error'
+                deletionErrors.push(`Failed to delete ${fileName}: ${errorMessage}`)
               }
             }
           }
           
-          setProgress(15)
-          setProgressStep('Waiting for submission to be ready...')
+          if (deletionErrors.length > 0) {
+            const errorMsg = `Some existing files could not be removed:\n${deletionErrors.join('\n')}`
+            throw new Error(errorMsg)
+          }
           
-          await new Promise(resolve => setTimeout(resolve, 2000))
+          setProgress(15)
+          setProgressStep('Verifying file removal...')
+          
+          // Wait a bit and verify files are actually gone
+          await new Promise(resolve => setTimeout(resolve, 1000))
+          
+          // Verify by re-fetching the submission to ensure files are deleted
+          try {
+            const verifyResponse = await folioApi.getSubmission2(projectId, submissionId)
+            if (verifyResponse.ok) {
+              const submissionData = await verifyResponse.json()
+              const remainingFiles = submissionData.files || 
+                                   submissionData.submission?.files || 
+                                   submissionData.uploaded_files ||
+                                   submissionData.data?.files ||
+                                   submissionData.file_uploads ||
+                                   submissionData.file_list ||
+                                   []
+              
+              if (Array.isArray(remainingFiles) && remainingFiles.length > 0) {
+                throw new Error(`File removal incomplete. ${remainingFiles.length} files still remain. Please try again.`)
+              }
+            }
+          } catch (verifyError) {
+            if (verifyError instanceof Error && verifyError.message.includes('File removal incomplete')) {
+              throw verifyError
+            }
+            // If verification fails for other reasons, we'll continue but log a warning
+            console.warn('Could not verify file deletion:', verifyError)
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 1000))
         }
         
         if (title.trim() !== submissionName && title.trim()) {

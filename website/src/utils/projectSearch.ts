@@ -182,8 +182,19 @@ const buildSearchPayload = (
       },
     })
   }
-  if (options.publishedOnly !== false) {
+  if (options.publishedOnly === true) {
     filterClauses.push({ term: { 'status.keyword': 'published' } })
+  } else if (options.publishedOnly === false) {
+    filterClauses.push({
+      bool: {
+        should: [
+          { term: { 'status.keyword': 'validated' } },
+          { term: { 'status.keyword': 'error' } },
+          { term: { 'status.keyword': 'published' } }
+        ],
+        minimum_should_match: 1
+      }
+    })
   }
   if (options.filters) {
     options.filters.forEach((filter) => {

@@ -636,7 +636,7 @@ export const folioApi = {
     }),
 
   deleteSubmission2File: (projectId: string, submissionId: string, fileId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/files2/${fileId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}/files/${fileId}`, {
       method: 'DELETE',
     }),
 

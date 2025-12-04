@@ -196,11 +196,20 @@ class AnalysisService {
       const response = await folioApi.deleteSubmission2File(projectId, submissionId, fileId);
       
       if (!response.ok) {
+        if (response.status === 404) {
+          console.log(`File ${fileId} not found - already deleted or doesn't exist`);
+          return;
+        }
+        
         const errorText = await response.text();
         throw new Error(`Failed to delete file: ${response.status} - ${errorText}`);
       }
     } catch (error) {
       if (error instanceof Error) {
+        if (error.message.includes('404') || error.message.includes('Not Found')) {
+          console.log(`File ${fileId} not found during deletion - treating as already deleted`);
+          return;
+        }
         throw new Error(`Delete file failed: ${error.message}`);
       }
       throw new Error('Delete file failed: Unknown error');
