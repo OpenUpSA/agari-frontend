@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Download, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { MapDisplayOptions } from "./MapDisplayOptions";
 import type { MapDisplayOption } from './MapDisplayOptions';
 import { PathogenStatsCard } from './PathogenStatsCard';
@@ -17,9 +17,14 @@ interface PathogenMapSidebarProps {
   onTimeframeChange: (value: string) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  onPrevYear: () => void;
+  onNextYear: () => void;
   onGoToToday: () => void;
   areDateNavButtonsDisabled: boolean;
   isNextMonthDisabled: boolean;
+  isPrevMonthDisabled?: boolean;
+  isNextYearDisabled?: boolean;
+  isPrevYearDisabled?: boolean;
   displayMonth?: Date | null;
   isCurrentTimeframe?: boolean;
   
@@ -58,9 +63,14 @@ export function PathogenMapSidebar({
   onTimeframeChange,
   onPrevMonth,
   onNextMonth,
+  onPrevYear,
+  onNextYear,
   onGoToToday,
   areDateNavButtonsDisabled,
   isNextMonthDisabled,
+  isPrevMonthDisabled,
+  isNextYearDisabled,
+  isPrevYearDisabled,
   displayMonth,
   isCurrentTimeframe,
   pathogenName,
@@ -118,8 +128,17 @@ export function PathogenMapSidebar({
             <Button
               variant="outline"
               size="icon"
+              onClick={onPrevYear}
+              disabled={isPrevYearDisabled}
+              className="h-10 w-10"
+            >
+              <ChevronsLeft className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
               onClick={onPrevMonth}
-              disabled={areDateNavButtonsDisabled}
+              disabled={isPrevMonthDisabled || timeframe === '12m'}
               className="h-10 w-10"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -127,7 +146,7 @@ export function PathogenMapSidebar({
             <Button
               variant="outline"
               onClick={onGoToToday}
-              disabled={areDateNavButtonsDisabled}
+              disabled={false}
               className="flex-1"
             >
               Today
@@ -136,10 +155,19 @@ export function PathogenMapSidebar({
               variant="outline"
               size="icon"
               onClick={onNextMonth}
-              disabled={areDateNavButtonsDisabled || isNextMonthDisabled}
+              disabled={isNextMonthDisabled || timeframe === '12m'}
               className="h-10 w-10"
             >
               <ChevronRight className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={onNextYear}
+              disabled={isNextYearDisabled}
+              className="h-10 w-10"
+            >
+              <ChevronsRight className="h-4 w-4" />
             </Button>
           </div>
 
