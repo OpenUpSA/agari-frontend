@@ -599,7 +599,15 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         bool: {
           must: [
             { term: { 'submission_id.keyword': submissionId } },
-            { term: { 'status.keyword': 'validated' } }
+            {
+              bool: {
+                should: [
+                  { term: { 'status.keyword': 'validated' } },
+                  { term: { 'status.keyword': 'published' } }
+                ],
+                minimum_should_match: 1
+              }
+            }
           ]
         }
       }
