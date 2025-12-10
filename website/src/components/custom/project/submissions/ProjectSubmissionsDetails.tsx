@@ -944,20 +944,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         status: 'Published',
         analysisState: 'PUBLISHED'
       }))
-      toast(
-        <div className="flex items-start">
-          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-            <svg xmlns="http:www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <path d="m9 11 3 3L22 4"></path>
-            </svg>
-          </div>
-          <div className="ml-3 flex-1">
-            <p className="text-sm font-semibold">Published</p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">{totalIsolateCount || validIsolateCount} isolates in '{submission.title}' have been published.</p>
-          </div>
-        </div>
-      )
+      toast.success(`Published ${totalIsolateCount || validIsolateCount} isolates in '${submission.title}'.`)
     
       queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {
         if (!oldData) return oldData;
@@ -1023,20 +1010,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         analysisState: 'UNPUBLISHED'
       }))
       
-      toast(
-        <div className="flex items-start">
-          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <path d="m9 11 3 3L22 4"></path>
-            </svg>
-          </div>
-          <div className="ml-3 flex-1">
-            <p className="text-sm font-semibold">Unpublished</p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">Submission '{submission.title}' has been returned to draft status.</p>
-          </div>
-        </div>
-      )
+      toast.success(`Unpublished submission '${submission.title}' - returned to draft status.`)
       
       queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {
         if (!oldData) return oldData;
@@ -1131,20 +1105,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       return
     }
     
-    toast(
-      <div className="flex items-start">
-        <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-            <path d="m9 11 3 3L22 4"></path>
-          </svg>
-        </div>
-        <div className="ml-3 flex-1">
-          <p className="text-sm font-semibold">Submission Successful</p>
-          <p className="text-sm text-gray-600 dark:text-gray-400">Your submission has been created as a draft.</p>
-        </div>
-      </div>
-    )
+    toast.success('Submission successful - created as a draft.')
     
     setIsEditDialogOpen(false)
     handleDataUpdate()

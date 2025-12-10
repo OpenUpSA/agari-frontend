@@ -256,7 +256,8 @@ const mapPrivacy = (privacy: string | undefined): 'Public' | 'Private' | 'Semi-p
 const getAssignedProjectIds = (
   userAttributes: Record<string, string[]> | undefined,
   userInfo: any,
-  allProjects: Project[]
+  allProjects: Project[],
+  userOrganization: string | undefined
 ): Set<string> => {
   const projectIds = new Set<string>();
   
@@ -271,9 +272,35 @@ const getAssignedProjectIds = (
     });
   }
   
+  if (userInfo?.roles && Array.isArray(userInfo.roles)) {
+    const hasOrgRole = userInfo.roles.some((role: string) => 
+      ['agari-org-owner', 'agari-org-admin', 'agari-org-contributor', 'agari-org-viewer'].includes(role)
+    );
+    
+    if (hasOrgRole && userOrganization && allProjects && Array.isArray(allProjects)) {
+      allProjects.forEach(project => {
+        const isFromUserOrg = (
+          project.organization === userOrganization ||
+          (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+           userInfo.organisation_id.includes(project.organization)) ||
+          (userInfo?.organisation_id && Array.isArray(userInfo.organisation_id) && 
+           userInfo.organisation_id.some((orgId: string) => 
+             project.organization === orgId || 
+             project.organization.includes(orgId) ||
+             orgId.includes(project.organization)
+           ))
+        );
+        
+        if (isFromUserOrg) {
+          projectIds.add(project.id);
+        }
+      });
+    }
+  }
+  
   if (userInfo?.user_id && allProjects && Array.isArray(allProjects)) {
     allProjects.forEach(project => {
-      if (project.owner === userInfo.user_id) {
+      if (project.owner === userInfo.user_id && !projectIds.has(project.id)) {
         projectIds.add(project.id);
       }
     });
@@ -365,48 +392,6 @@ export function ProjectsIndexScreen() {
   }, []);
 
   useEffect(() => {
-    const isFreshLogin = localStorage.getItem('agari_fresh_login');
-    const loginEmail = localStorage.getItem('agari_login_email');
-    
-    if (isFreshLogin === 'true' && loginEmail) {
-
-      const handleUserInfoLoaded = () => {
-
-        setTimeout(() => {
-          queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
-          queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
-        }, 200);
-        
-        window.removeEventListener('user-info-loaded', handleUserInfoLoaded);
-      };
-      
-      window.addEventListener('user-info-loaded', handleUserInfoLoaded);
-      
-      if (onboardingStore?.profile && onboardingStore?.profile?.firstName) {
-        setTimeout(() => {
-          const displayName = onboardingStore?.profile?.firstName || extractDisplayName(loginEmail);
-          toast(
-            <div className="flex items-start">
-              <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <path d="m9 11 3 3L22 4"></path>
-                </svg>
-              </div>
-              <div className="ml-3 flex-1">
-                <p className="text-sm font-semibold">Welcome back, {displayName}!</p>
-              </div>
-            </div>
-          );
-        }, 800);
-      }
-      
-      localStorage.removeItem('agari_fresh_login');
-      localStorage.removeItem('agari_login_email');
-    }
-  }, [onboardingStore.profile, queryClient]);
-
-  useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearchQuery(searchQuery)
     }, 300)
@@ -471,11 +456,47 @@ export function ProjectsIndexScreen() {
   })
 
   const userInfo = userAndOrgData?.userInfo
-  const orgData = userAndOrgData?.organization
+const orgData = userAndOrgData?.organization
+
+useEffect(() => {
+  const isFreshLogin = localStorage.getItem('agari_fresh_login');
+  const loginEmail = localStorage.getItem('agari_login_email');
+  
+  if (isFreshLogin === 'true' && loginEmail && userInfo) {
+    const handleUserInfoLoaded = () => {
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['user-and-organization'] });
+        queryClient.invalidateQueries({ queryKey: ['projects', 'all'] });
+      }, 200);
+      
+      window.removeEventListener('user-info-loaded', handleUserInfoLoaded);
+    };
+    
+    window.addEventListener('user-info-loaded', handleUserInfoLoaded);
+    
+    setTimeout(() => {
+      const displayName = userInfo?.name 
+        ? (userInfo.surname ? `${userInfo.name} ${userInfo.surname}` : userInfo.name)
+        : extractDisplayName(loginEmail);
+      
+      toast.success('Welcome!', {
+        description: `Welcome back, ${displayName}!`
+      });
+    }, 800);
+    
+    localStorage.removeItem('agari_fresh_login');
+    localStorage.removeItem('agari_login_email');
+  }
+}, [onboardingStore.profile, queryClient, userInfo]);
 
   useEffect(() => {
     if (!hasSetInitialTab.current && orgData && projectsData && userInfo && !projectsLoading && !projectsRefetching) {
-      const assignedIds = getAssignedProjectIds(userInfo.attributes, userInfo, projectsData.projects)
+      const assignedIds = getAssignedProjectIds(
+        userInfo.attributes, 
+        userInfo, 
+        projectsData.projects,
+        orgData?.name || orgData?.id
+      )
       const hasAssignedProjects = assignedIds.size > 0
       
       const hasOrgProjects = projectsData.projects.some(project => {
@@ -582,19 +603,9 @@ export function ProjectsIndexScreen() {
     onSuccess: async (projectResponse) => {
       setIsCreateDialogOpen(false)
       
-      toast(
-        <div className="flex items-start">
-          <div className="flex-shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <path d="m9 11 3 3L22 4"></path>
-            </svg>
-          </div>
-          <div className="ml-3 flex-1">
-            <p className="text-sm font-semibold">Project "{projectResponse.name}" created successfully!</p>
-          </div>
-        </div>
-      )
+      toast.success('Success', {
+        description: `Project "${projectResponse.name}" created successfully!`
+      });
       
       navigate({ 
         to: '/projects/$id/settings', 
@@ -611,19 +622,13 @@ export function ProjectsIndexScreen() {
   })
 
   const assignedProjectIds = useMemo(() => {
-    const ids = userInfo ? getAssignedProjectIds(userInfo.attributes, userInfo, allProjects) : new Set<string>()
-    
-    const userIdStr = userInfo?.user_id;
-    if (userIdStr && allProjects) {
-      allProjects.forEach(project => {
-        if (project.owner === userIdStr && !ids.has(project.id)) {
-          ids.add(project.id);
-        }
-      });
-    }
-    
-    return ids
-  }, [userInfo, allProjects])
+    return userInfo ? getAssignedProjectIds(
+      userInfo.attributes, 
+      userInfo, 
+      allProjects,
+      userAndOrgData?.organization?.name || userAndOrgData?.organization?.id
+    ) : new Set<string>()
+  }, [userInfo, allProjects, userAndOrgData])
   
   const filteredProjects = useMemo(() => {
     if ((!allProjects || allProjects.length === 0) && (projectsLoading || projectsRefetching)) return []
@@ -718,7 +723,40 @@ export function ProjectsIndexScreen() {
       return dateB - dateA
     })
 
-  const allSortedProjects = [...pinnedProjectsList, ...unpinnedProjectsList]
+    const allSortedProjects = useMemo(() => {
+      const pinned = pinnedProjectsList;
+      const userOrgId = userAndOrgData?.organization?.id || userAndOrgData?.organization?.name;
+      
+      const myProjects: typeof unpinnedProjectsList = [];
+      const myOrgProjects: typeof unpinnedProjectsList = [];
+      const otherOrgProjects: typeof unpinnedProjectsList = [];
+      
+      unpinnedProjectsList.forEach(project => {
+        const isOwner = project.owner === userInfo?.user_id;
+        
+        let isExplicitlyAssigned = false;
+        if (userInfo?.attributes) {
+          const adminProjects = userInfo.attributes['project-admin'] || [];
+          const contributorProjects = userInfo.attributes['project-contributor'] || [];
+          const viewerProjects = userInfo.attributes['project-viewer'] || [];
+          
+          isExplicitlyAssigned = 
+            adminProjects.includes(project.id) ||
+            contributorProjects.includes(project.id) ||
+            viewerProjects.includes(project.id);
+        }
+        
+        if (isOwner || isExplicitlyAssigned) {
+          myProjects.push(project);
+        } else if (userOrgId && project.organization === userOrgId) {
+          myOrgProjects.push(project);
+        } else {
+          otherOrgProjects.push(project);
+        }
+      });
+      
+      return [...pinned, ...myProjects, ...myOrgProjects, ...otherOrgProjects];
+    }, [pinnedProjectsList, unpinnedProjectsList, userInfo, userAndOrgData]);
 
   const totalFiltered = allSortedProjects.length
   const pageCount = Math.ceil(totalFiltered / pagination.pageSize)
@@ -992,9 +1030,9 @@ export function ProjectsIndexScreen() {
               value={activeTab} 
               onValueChange={(value) => setActiveTab(value as 'assigned' | 'my-org' | 'all')}
             >
-              <TabsList>
+              <TabsList className="overflow-visible">
                 <TabsTrigger value="assigned">
-              Assigned to me
+                  Assigned to me
                 </TabsTrigger>
                 
                 {orgData && (

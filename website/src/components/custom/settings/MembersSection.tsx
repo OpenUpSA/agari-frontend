@@ -103,8 +103,21 @@ export function MembersSection({
         return 'Can upload data to all current and future projects.';
       case 'Organisation Viewer':
         return 'Can view data from all projects.';
+      case 'Admin':
+      case 'Project Admin':
+        return 'Can edit project details, add members, and upload data to assigned projects.';
+      case 'Contributor':
+      case 'Project Contributor':
+        return 'Can upload data to assigned projects.';
+      case 'Viewer':
+      case 'Project Viewer':
+        return 'Can view and download data from assigned projects.';
+      case 'Mixed':
+        return 'This user has different roles across multiple projects.';
+      case 'No Role':
+        return 'This user has no assigned role.';
       default:
-        return '';
+        return 'Role information not available.';
     }
   };
 
@@ -134,7 +147,7 @@ export function MembersSection({
         throw new Error(`Failed to disable user: ${response.status}`);
       }
 
-      toast.success(`Successfully disabled ${member.name}.`);
+      toast.success(`${member.name} has been disabled.`);
 
       if (onMemberUpdated) {
         onMemberUpdated();
@@ -152,13 +165,14 @@ export function MembersSection({
     }
 
     try {
+      // Backend does NOT send email notification when user is enabled (only when disabled)
       const response = await folioApi.enableUser(member.id);
 
       if (!response.ok) {
         throw new Error(`Failed to enable user: ${response.status}`);
       }
 
-      toast.success(`Successfully enabled ${member.name}.`);
+      toast.success(`${member.name} has been enabled.`);
 
       if (onMemberUpdated) {
         onMemberUpdated();
@@ -236,9 +250,8 @@ export function MembersSection({
   const getRoleIcon = (role: string, status?: string) => {
     if (role === 'Disabled' || status === 'Inactive') {
       return (
-        <svg className="h-4 w-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-          <line x1="5" y1="5" x2="19" y2="19"></line>
-          <circle cx="12" cy="12" r="10"></circle>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M22 2 2 22"></path>
         </svg>
       );
     }
@@ -313,8 +326,8 @@ export function MembersSection({
   };
 
   const renderMemberRow = (member: OrgMember) => {
-    const displayRole = member.role === 'Disabled' ? 'Disabled' : member.role;
-    const isDisabled = member.role === 'Disabled' || member.status === 'Inactive';
+    const isDisabled = member.status === 'Disabled' || member.status === 'Inactive';
+    const displayRole = isDisabled ? 'Disabled' : member.role;
 
     return (
       <tr key={member.id} className="hover:bg-gray-50 dark:hover:bg-gray-800">
@@ -358,14 +371,15 @@ export function MembersSection({
           </div>
         </td>
         <td className="p-4">
-          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${member.status === 'Inactive'
-              ? 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-400'
-              : member.status === 'Invited'
-                ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400'
-                : 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
-            }`}>
-            {member.status || 'Active'}
-          </span>
+        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+          member.status === 'Disabled' || member.status === 'Inactive'
+            ? 'bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-400'
+            : member.status === 'Invited'
+              ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400'
+              : 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
+        }`}>
+          {member.status || 'Active'}
+        </span>
         </td>
         <td className="p-4 text-right">
           {canManageMembers && (
@@ -394,7 +408,7 @@ export function MembersSection({
                     >
                       Manage role(s)
                     </button>
-                    {isDisabledRole(member.role) ? (
+                    {isDisabled ? (
                       <button
                         onClick={() => handleEnableUser(member)}
                         disabled={isOwnerRole(member.role) || isCurrentUser(member)}

@@ -346,10 +346,8 @@ export function NewUploadDialog({
           setProgress(15)
           setProgressStep('Verifying file removal...')
           
-          // Wait a bit and verify files are actually gone
           await new Promise(resolve => setTimeout(resolve, 1000))
           
-          // Verify by re-fetching the submission to ensure files are deleted
           try {
             const verifyResponse = await folioApi.getSubmission2(projectId, submissionId)
             if (verifyResponse.ok) {
@@ -370,7 +368,6 @@ export function NewUploadDialog({
             if (verifyError instanceof Error && verifyError.message.includes('File removal incomplete')) {
               throw verifyError
             }
-            // If verification fails for other reasons, we'll continue but log a warning
             console.warn('Could not verify file deletion:', verifyError)
           }
           
@@ -753,7 +750,6 @@ export function NewUploadDialog({
                         link.style.display = 'none'
                         document.body.appendChild(link)
                         link.click()
-                        // Use a timeout to ensure the download has started before removing
                         setTimeout(() => {
                           if (document.body.contains(link)) {
                             document.body.removeChild(link)

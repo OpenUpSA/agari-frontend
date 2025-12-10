@@ -223,6 +223,9 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
               throw error;
             }
           }
+        } else {
+          const errorMessage = typeof error === 'string' ? error : 'Network error occurred';
+          throw new Error(errorMessage);
         }
 
         if (attempt < adjustedMaxRetries) {
@@ -546,6 +549,22 @@ export const folioApi = {
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: 'Failed to accept invite' }));
       throw new Error(error.message || `Failed to accept organisation invite: ${response.status}`);
+    }
+
+    return response.json();
+  },
+
+  confirmEmailChange: async (token: string) => {
+    const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/email/${token}/confirm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Failed to confirm email change' }));
+      throw new Error(error.message || `Failed to confirm email change: ${response.status}`);
     }
 
     return response.json();

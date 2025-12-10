@@ -157,19 +157,9 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
     try {
       await projectService.deleteProject(project.id);
       
-      toast(
-        <div className="flex items-start">
-          <div className="shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <path d="m9 11 3 3L22 4"></path>
-            </svg>
-          </div>
-          <div className="ml-3 flex-1">
-            <p className="text-sm font-semibold">Project "{project.title}" has been deleted.</p>
-          </div>
-        </div>
-      );
+      toast.success('Success', {
+        description: `Project "${project.title}" has been deleted.`
+      });
       
       navigate({ to: '/projects' });
       
@@ -181,19 +171,6 @@ export const ProjectSettingsPanel = React.memo(function ProjectSettingsPanel({
           toast.error('Access denied - you may not have permission to delete this project');
         } else if (error.message.includes('404')) {
           console.error('Project not found - it may have already been deleted');
-          toast(
-            <div className="flex items-start">
-              <div className="shrink-0 pt-0.5 text-green-600 dark:text-green-400">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <path d="m9 11 3 3L22 4"></path>
-                </svg>
-              </div>
-              <div className="ml-3 flex-1">
-                <p className="text-sm font-semibold">Project "{project.title}" has been deleted.</p>
-              </div>
-            </div>
-          );
           navigate({ to: '/projects' });
         } else {
           toast.error(`Failed to delete project: ${error.message}`);

@@ -37,6 +37,7 @@ export interface OrganisationMember {
   projectCount?: number;
   isMixed?: boolean;
   showAllProjects?: boolean;
+  account_enabled?: boolean;
 }
 
 class OrganisationService {
@@ -141,6 +142,12 @@ class OrganisationService {
       const mappedMembers = rawMembers.map((member: any) => {
         const roleInfo = getUserRoleInfo(member);
         
+        const accountEnabledAttr = member.attributes?.account_enabled;
+        const isDisabled = Array.isArray(accountEnabledAttr) && 
+                          (accountEnabledAttr[0] === 'False' || accountEnabledAttr[0] === 'false');
+
+        const accountEnabled = !isDisabled;
+        
         return {
           user_id: member.user_id,
           email: member.email,
@@ -151,7 +158,8 @@ class OrganisationService {
           joined_at: member.joined_at,
           projectCount: roleInfo.projectCount,
           isMixed: !roleInfo.showAllProjects && roleInfo.displayRole === 'Mixed',
-          showAllProjects: roleInfo.showAllProjects
+          showAllProjects: roleInfo.showAllProjects,
+          account_enabled: accountEnabled
         };
       });
       

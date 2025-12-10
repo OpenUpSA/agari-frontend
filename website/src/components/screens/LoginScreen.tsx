@@ -1,17 +1,28 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { AuthFooter, AuthHeader, AuthLayout, Logo, Text } from "@/components/custom";
 import { LoginForm, OTPForm, InvalidCodeForm, TransitionPhase, TransitionItem } from "./login";
+import { toast } from "sonner";
 
 export function LoginScreen(props: any) {
+  const search = useSearch({ strict: false }) as { emailChanged?: string };
   const [phase, setPhase] = useState<'username' | 'code' | 'invalid'>(props?.phase || 'username');
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [invalidCodeReason, setInvalidCodeReason] = useState<'expired' | 'invalid'>(props?.invalidCodeReason || 'expired');
   const [otpKey, setOtpKey] = useState(0);
 
-  const handleUsernameSuccess = (usernameValue: string) => {
-    setUsername(usernameValue);
+  useEffect(() => {
+    if (search?.emailChanged === 'true') {
+      toast.success('Email confirmed!', {
+        description: 'Please sign in with your new email address to continue.',
+        duration: 6000,
+      });
+    }
+  }, [search]);
+
+  const handleUsernameSuccess = (emailValue: string) => {
+    setEmail(emailValue);
     setPhase('code');
   };
 
@@ -72,7 +83,7 @@ export function LoginScreen(props: any) {
                   <TransitionItem isActive={phase === 'code'} delay={200} direction="down">
                     <OTPForm 
                       key={otpKey} 
-                      username={username} 
+                      username={email} 
                       onBack={handleBack} 
                       onInvalidCode={handleInvalidCode} 
                       isActive={phase === 'code'} 
@@ -84,7 +95,7 @@ export function LoginScreen(props: any) {
               <button 
                 type="button"
                 onClick={handleBack}
-                className="mt-8 text-xs inline-flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 w-full justify-center"
+                className="mt-16 text-xs inline-flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 w-full justify-center"
               >
                 <ArrowLeft className="h-3 w-3" />
                 Not you?
@@ -102,7 +113,7 @@ export function LoginScreen(props: any) {
               </Text>
             </TransitionItem>
             <TransitionItem isActive={phase === 'invalid'} delay={200} direction="down">
-              <InvalidCodeForm username={username} onBack={handleBack} onResendSuccess={handleResendSuccess} />
+              <InvalidCodeForm email={email} onBack={handleBack} onResendSuccess={handleResendSuccess} />
             </TransitionItem>
           </TransitionPhase>
         </div>

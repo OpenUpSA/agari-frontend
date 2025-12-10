@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Plus, ArrowRight, Eye } from 'lucide-react';
+import { Plus, ArrowRight } from 'lucide-react';
 import { useUser } from '@/components/providers/UserProvider';
 
 export type OrgMember = {
@@ -9,6 +9,7 @@ export type OrgMember = {
   email: string;
   role: string;
   status: string;
+  projectCount?: number;
 };
 
 export interface OrganizationMembersTableProps {
@@ -16,11 +17,31 @@ export interface OrganizationMembersTableProps {
   saving: boolean;
   onInviteMembers: () => void;
   onManageMember?: (member: OrgMember) => void;
+  onDisableMember?: (member: OrgMember) => void;
+  onEnableMember?: (member: OrgMember) => void;
+  onDeleteMember?: (member: OrgMember) => void;
+  organizationId: string;
 }
 
 const isOwnerRole = (role: string) => {
   const isOwner = role === 'Owner' || role === 'agari-org-owner';
   return isOwner;
+};
+
+const getRoleDescription = (role: string): string => {
+  const descriptions = {
+    'Owner': 'Has full access to the organization and all projects.',
+    'Organisation Admin': 'Can manage organisation settings, members, and all projects.',
+    'Organisation Contributor': 'Can upload data to all current and future projects.',
+    'Organisation Viewer': 'Can view data from all projects.',
+    'Admin': 'Can edit project details, add members, and upload data to this project.',
+    'Contributor': 'Can upload data to this project.',
+    'Viewer': 'Can view and download data from this project.',
+    'Mixed': 'This user has different roles across multiple projects.',
+    'No Role': 'This user has no assigned role.',
+    'Disabled': 'This user is disabled and has no access to the platform.'
+  };
+  return descriptions[role as keyof typeof descriptions] || '';
 };
 
 const getOrgRoleIcon = (role: string) => {
@@ -32,29 +53,59 @@ const getOrgRoleIcon = (role: string) => {
         </svg>
       );
     case 'Organisation Admin':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      );
     case 'Admin':
       return (
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
-          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
         </svg>
       );
     case 'Organisation Contributor':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
+        </svg>
+      );
     case 'Contributor':
       return (
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
-          <path d="m12 19 7-7 3 3-7 7-3-3z"></path>
-          <path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
-          <path d="m2 2 7.586 7.586"></path>
-          <circle cx="11" cy="11" r="2"></circle>
+          <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
         </svg>
       );
     case 'Organisation Viewer':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      );
     case 'Viewer':
-      return <Eye className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      );
     case 'Mixed':
       return (
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
-          <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"></path>
+          <circle cx="12" cy="12" r="10"></circle>
+          <circle cx="12" cy="12" r="6"></circle>
+          <circle cx="12" cy="12" r="2"></circle>
+        </svg>
+      );
+    case 'No Role':
+    case 'Disabled':
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-500 dark:text-gray-400">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
       );
     default:
@@ -66,11 +117,16 @@ export function OrganizationMembersTable({
   members, 
   saving, 
   onInviteMembers,
-  onManageMember 
+  onManageMember,
+  onDisableMember,
+  onEnableMember,
+  onDeleteMember,
+  organizationId
 }: OrganizationMembersTableProps) {
   const { currentUser } = useUser();
   const [hoveredMember, setHoveredMember] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [hoveredRole, setHoveredRole] = useState<string | null>(null);
 
   const isCurrentUser = React.useCallback((member: OrgMember): boolean => {
     if (!currentUser) return false;
@@ -111,7 +167,15 @@ export function OrganizationMembersTable({
     if (isOwnerRole(member.role) || isCurrentUser(member)) {
       return;
     }
-    // TODO: Implement disable user logic
+    onDisableMember?.(member);
+  };
+
+  const handleEnableUser = (member: OrgMember) => {
+    setOpenDropdown(null);
+    if (isOwnerRole(member.role) || isCurrentUser(member)) {
+      return;
+    }
+    onEnableMember?.(member);
   };
 
   const handleDeleteUser = (member: OrgMember) => {
@@ -119,7 +183,7 @@ export function OrganizationMembersTable({
     if (isOwnerRole(member.role) || isCurrentUser(member)) {
       return;
     }
-    // TODO: Implement delete user logic
+    onDeleteMember?.(member);
   };
 
   return (
@@ -133,7 +197,6 @@ export function OrganizationMembersTable({
         </div>
 
         <div className="p-6">
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             <div className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900/50 dark:border-slate-800 flex flex-col justify-between">
               <div>
@@ -189,11 +252,27 @@ export function OrganizationMembersTable({
 
                     <td className="p-4">
                       <div className="flex items-center space-x-2">
-                        {getOrgRoleIcon(member.role)}
+                        <div 
+                          className="relative"
+                          onMouseEnter={() => setHoveredRole(`${member.id}-${member.role?.toLowerCase() || ''}`)}
+                          onMouseLeave={() => setHoveredRole(null)}
+                        >
+                          {getOrgRoleIcon(member.role)}
+                          {hoveredRole === `${member.id}-${member.role?.toLowerCase() || ''}` && (
+                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
+                              {getRoleDescription(member.role)}
+                              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                            </div>
+                          )}
+                        </div>
                         <div>
                           <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{member.role}</p>
                           <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {member.role === 'Mixed' ? '2 projects' : 'All projects'}
+                            {['Owner', 'Organisation Admin', 'Organisation Contributor', 'Organisation Viewer'].includes(member.role)
+                              ? 'All projects'
+                              : member.projectCount
+                              ? `${member.projectCount} project${member.projectCount > 1 ? 's' : ''}`
+                              : '0 projects'}
                           </p>
                         </div>
                       </div>
@@ -237,17 +316,33 @@ export function OrganizationMembersTable({
                             >
                               Manage role(s)
                             </button>
-                            <button
-                              onClick={() => handleDisableUser(member)}
-                              disabled={isOwnerRole(member.role) || isCurrentUser(member)}
-                              className={`w-full text-left px-4 py-2 text-sm ${
-                                isOwnerRole(member.role) || isCurrentUser(member)
-                                  ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
-                                  : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
-                              }`}
-                            >
-                              Disable user
-                            </button>
+                            
+                            {member.status === 'Inactive' ? (
+                              <button
+                                onClick={() => handleEnableUser(member)}
+                                disabled={isOwnerRole(member.role) || isCurrentUser(member)}
+                                className={`w-full text-left px-4 py-2 text-sm ${
+                                  isOwnerRole(member.role) || isCurrentUser(member)
+                                    ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                                    : 'text-green-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                }`}
+                              >
+                                Enable user
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleDisableUser(member)}
+                                disabled={isOwnerRole(member.role) || isCurrentUser(member)}
+                                className={`w-full text-left px-4 py-2 text-sm ${
+                                  isOwnerRole(member.role) || isCurrentUser(member)
+                                    ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                                    : 'text-red-600 hover:bg-gray-100 dark:hover:bg-gray-700'
+                                }`}
+                              >
+                                Disable user
+                              </button>
+                            )}
+                            
                             <button
                               onClick={() => handleDeleteUser(member)}
                               disabled={isOwnerRole(member.role) || isCurrentUser(member)}

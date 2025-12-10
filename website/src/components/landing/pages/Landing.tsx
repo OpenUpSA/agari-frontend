@@ -54,7 +54,7 @@ function Landing() {
                 >
                   <div className="box-border content-stretch flex gap-0 items-start px-1 py-0 relative shrink-0">
                     <p className="font-medium leading-6 relative shrink-0 text-[#f3faf3] text-sm text-nowrap whitespace-pre">
-                      Sign in to AGAR!
+                      Sign in to AGARI
                     </p>
                   </div>
                 </motion.div>

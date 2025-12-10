@@ -513,6 +513,8 @@ export function SettingsOrganizationScreen() {
             fullName = 'Unknown User';
           }
         }
+      
+        const isDisabled = member.account_enabled === false;
         
         let displayRole = member.role;
         let projectCount = 0;
@@ -556,12 +558,12 @@ export function SettingsOrganizationScreen() {
           name: fullName,
           email: member.email,
           role: displayRole,
-          status: 'Active',
+          status: isDisabled ? 'Disabled' : 'Active',
           projectCount: projectCount || member.projectCount || 0,
           showAllProjects: member.showAllProjects || false,
         };
       });
-  }, [membersQuery.data]);
+  }, [membersQuery.data, membersQuery.dataUpdatedAt]);
 
   const pendingMembersFromActivityLog: ProjectMember[] = React.useMemo(() => {
     return pendingOrgInvites.map((invite: PendingInvite) => {

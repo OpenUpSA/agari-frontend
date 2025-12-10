@@ -1,6 +1,5 @@
 import * as React from 'react'
-import axios from 'axios'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { OrganizationMembersTable, type OrgMember } from '@/components/custom/settings/OrganizationMembersTable'
 import { InviteMembersDialog } from '@/components/custom/settings/InviteMembersDialog'
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
@@ -19,13 +18,33 @@ const fetchMembers = async (orgId: string): Promise<OrgMember[]> => {
     
     const mappedMembers = members
       .filter(member => member.role)
-      .map(member => ({
-        id: member.user_id,
-        name: member.name ? `${member.name}${member.surname ? ` ${member.surname}` : ''}` : member.username || member.email?.split('@')[0] || 'Unknown User',
-        email: member.email,
-        role: member.role!,
-        status: 'Active'
-      }))
+      .map(member => {
+        let projectCount = 0;
+        
+        const memberWithAttributes = member as any;
+        if (memberWithAttributes.attributes) {
+          const adminProjects = memberWithAttributes.attributes['project-admin'] || [];
+          const contributorProjects = memberWithAttributes.attributes['project-contributor'] || [];
+          const viewerProjects = memberWithAttributes.attributes['project-viewer'] || [];
+          
+          const allProjects = new Set([
+            ...adminProjects,
+            ...contributorProjects,
+            ...viewerProjects
+          ]);
+          
+          projectCount = allProjects.size;
+        }
+        
+        return {
+          id: member.user_id,
+          name: member.name ? `${member.name}${member.surname ? ` ${member.surname}` : ''}` : member.username || member.email?.split('@')[0] || 'Unknown User',
+          email: member.email,
+          role: member.role!,
+          status: 'Active',
+          projectCount
+        };
+      })
     
     return mappedMembers
   } catch (error) {
@@ -43,47 +62,12 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
     projectRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}>;
     availableProjects: Array<{id: string; title: string}>;
   }>({ open: false, member: null, projectRoles: [], availableProjects: [] });
-  const [loadingRoles, setLoadingRoles] = React.useState(false);
 
-
-  // Load members
   const membersQuery = useQuery({
     queryKey: ['org', 'members', organisationId],
     queryFn: () => fetchMembers(organisationId),
     enabled: !!organisationId,
   })
-
-  // Change role
-  const roleMutation = useMutation({
-    mutationFn: async (payload: { id: string; role: OrgMember['role'] }) => {
-      const res = await axios.patch(`http://localhost:3001/org/members/${payload.id}/role`, {
-        role: payload.role,
-      })
-      return res.data as OrgMember
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['org', 'members'] })
-    },
-  })
-
-  // Remove member
-  const removeMutation = useMutation({
-    mutationFn: async (memberId: string) => {
-      const res = await axios.delete(`http://localhost:3001/org/members/${memberId}`)
-      return res.data as { success: boolean }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['org', 'members'] })
-    },
-  })
-
-  const handleRoleChange = (memberId: string, role: OrgMember['role']) => {
-    roleMutation.mutate({ id: memberId, role })
-  }
-
-  const handleRemove = (memberId: string) => {
-    removeMutation.mutate(memberId)
-  }
 
   if (membersQuery.isLoading) {
     return <SettingsSkeleton loading={membersQuery.isLoading} delay={250} />
@@ -95,8 +79,6 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
     if (member.role === 'Owner') {
       return;
     }
-    
-    setLoadingRoles(true);
     
     try {
       let userData: any = null;
@@ -172,13 +154,11 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
           })
         );
         
-        
         const validResults = results
           .map((r, index) => {
             if (r.status === 'fulfilled' && r.value !== null) {
               return r.value;
             } else {
-
               const projectId = userAssignedProjectIds[index];
               return { id: projectId, title: `Project ${projectId}` };
             }
@@ -197,12 +177,10 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
     } catch (error) {
       console.error('Failed to fetch user project roles:', error);
       toast.error('Failed to load user project roles');
-    } finally {
-      setLoadingRoles(false);
     }
   }, [organisationId]);
 
-  const handleSaveRole = React.useCallback(async (newRole: string, isActive: boolean, projectRoles?: any[]) => {
+  const handleSaveRole = React.useCallback(async (newRole: string, _isActive: boolean, projectRoles?: any[]) => {
     if (!manageRoleDialog.member) return;
     
     const memberName = manageRoleDialog.member.name;
@@ -264,15 +242,52 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
       toast.error(`Failed to update role for ${memberName}: ${error instanceof Error ? error.message : 'Unknown error'}`);
       setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
     }
-  }, [manageRoleDialog.member, organisationId, queryClient]);
+  }, [manageRoleDialog.member, organisationId, queryClient, members]);
+
+  const handleDisableMember = React.useCallback(async (member: OrgMember) => {
+    try {
+      await folioApi.disableUser(member.id);
+      toast.success(`Successfully disabled ${member.name}`);
+      queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
+    } catch (error) {
+      console.error('Failed to disable user:', error);
+      toast.error(`Failed to disable ${member.name}`);
+    }
+  }, [organisationId, queryClient]);
+
+  const handleEnableMember = React.useCallback(async (member: OrgMember) => {
+    try {
+      await folioApi.enableUser(member.id);
+      toast.success(`Successfully enabled ${member.name}`);
+      queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
+    } catch (error) {
+      console.error('Failed to enable user:', error);
+      toast.error(`Failed to enable ${member.name}`);
+    }
+  }, [organisationId, queryClient]);
+
+  const handleDeleteMember = React.useCallback(async (member: OrgMember) => {
+    try {
+      await folioApi.removeMemberFromOrganisation(organisationId, { user_id: member.id });
+      toast.success(`Successfully removed ${member.name} from the organisation`);
+      queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
+    } catch (error) {
+      console.error('Failed to remove user from organisation:', error);
+      toast.error(`Failed to remove ${member.name} from the organisation`);
+    }
+  }, [organisationId, queryClient]);
 
   return (
     <div className="space-y-4">
       <OrganizationMembersTable
         members={members}
-        saving={roleMutation.isPending || removeMutation.isPending}
+        saving={false}
         onInviteMembers={() => setInviteOpen(true)}
         onManageMember={handleManageMember}
+        onDisableMember={handleDisableMember}
+        onEnableMember={handleEnableMember}
+        onDeleteMember={handleDeleteMember}
+        organizationId={organisationId}
       />
 
       <InviteMembersDialog

@@ -128,31 +128,51 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
 
             let submissionUserName = 'Unknown';
             
-            if (submission.user && submission.user.name) {
-              submissionUserName = submission.user.name;
-            } else if (submission.user_id) {
+            const userId = submission.user_id || submission.user?.id;
+            
+            if (userId) {
               try {
-                const userResponse = await folioApi.getUser(submission.user_id);
+                const userResponse = await folioApi.getUser(userId);
                 if (userResponse.ok) {
                   const userData = await userResponse.json();
-                  if (userData.full_name) {
-                    submissionUserName = userData.full_name;
-                  } else if (userData.name && userData.surname) {
-                    submissionUserName = `${userData.name} ${userData.surname}`.trim();
-                  } else if (userData.firstName && userData.lastName) {
-                    submissionUserName = `${userData.firstName} ${userData.lastName}`.trim();
-                  } else if (userData.name) {
-                    submissionUserName = userData.name;
+                  
+                  const firstName = userData.attributes?.name?.[0] || userData.firstName;
+                  const lastName = userData.attributes?.surname?.[0] || userData.lastName;
+                  
+                  if (firstName && lastName) {
+                    submissionUserName = `${firstName} ${lastName}`.trim();
+                  } else if (firstName) {
+                    submissionUserName = firstName;
                   } else if (userData.username) {
-                    submissionUserName = userData.username;
-                  } else if (userData.email) {
-                    submissionUserName = userData.email.split('@')[0];
+                    const emailName = userData.username.split('@')[0];
+                    submissionUserName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
                   } else {
                     submissionUserName = 'Unknown';
                   }
                 }
               } catch (error) {
                 console.warn('Could not fetch submission user:', error);
+                if (submission.user) {
+                  const user = submission.user;
+                  const firstName = user.attributes?.name?.[0] || user.firstName;
+                  const lastName = user.attributes?.surname?.[0] || user.lastName;
+                  
+                  if (firstName && lastName) {
+                    submissionUserName = `${firstName} ${lastName}`.trim();
+                  } else if (firstName) {
+                    submissionUserName = firstName;
+                  }
+                }
+              }
+            } else if (submission.user) {
+              const user = submission.user;
+              const firstName = user.attributes?.name?.[0] || user.firstName;
+              const lastName = user.attributes?.surname?.[0] || user.lastName;
+              
+              if (firstName && lastName) {
+                submissionUserName = `${firstName} ${lastName}`.trim();
+              } else if (firstName) {
+                submissionUserName = firstName;
               }
             }
 

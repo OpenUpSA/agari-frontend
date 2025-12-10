@@ -1,11 +1,8 @@
-import { useState, useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useUser } from '@/components/providers/UserProvider'
-import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { folioApi } from '@/utils/apiClient'
-import { projectService } from '@/services/projectService'
 import { organisationService } from '@/services/organisationService'
-import { getUserRoleInfo } from '@/utils/roleHelpers'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -16,30 +13,29 @@ import { ProfileScreenSkeleton } from './ProfileScreenSkeleton'
 
 export function ProfileScreen() {
   const { currentUser } = useUser()
-  const onboardingStore = useOnboardingStore()
+  const queryClient = useQueryClient()
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const [userBio, setUserBio] = useState<string>('')
-  const [isLoadingBio, setIsLoadingBio] = useState(true)
-  const [userRoleInfo, setUserRoleInfo] = useState<any>(null)
-  const [isLoadingRoleInfo, setIsLoadingRoleInfo] = useState(true)
   const [editForm, setEditForm] = useState({
     name: currentUser?.name || '',
     email: currentUser?.email || '',
     about: ''
   })
 
-  const userInfoQuery = useQuery({
-    queryKey: ['user-info'],
+  const userDetailsQuery = useQuery({
+    queryKey: ['user-details', currentUser?.id],
     queryFn: async () => {
-      const response = await folioApi.getUserInfo()
-      if (!response.ok) throw new Error('Failed to fetch user info')
+      if (!currentUser?.id) throw new Error('No user ID')
+      const response = await folioApi.getUser(currentUser.id)
+      if (!response.ok) throw new Error('Failed to fetch user details')
       return await response.json()
     },
-    staleTime: 10 * 60 * 1000,
+    enabled: !!currentUser?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 
-  const orgId = userInfoQuery.data?.organisation_id?.[0]
+  const orgId = userDetailsQuery.data?.organisation_id?.[0]
 
   const orgQuery = useQuery({
     queryKey: ['organisation', orgId],
@@ -51,40 +47,20 @@ export function ProfileScreen() {
     staleTime: 5 * 60 * 1000,
   })
 
-  useEffect(() => {
-    const fetchUserData = async () => {
-      if (!currentUser?.id) return
-      
-      try {
-        const response = await folioApi.getUser(currentUser.id)
-        const userData = await response.json()
-        setUserBio(userData.bio || '')
-        
-        const userInfo = await projectService.getUserInfo()
-        if (userInfo) {
-          const roleInfo = getUserRoleInfo(userInfo)
-          setUserRoleInfo({ ...roleInfo, rawUserInfo: userInfo })
-        }
-      } catch (error) {
-        console.error('Failed to fetch user data:', error)
-        setUserBio('')
-        setUserRoleInfo(null)
-      } finally {
-        setIsLoadingBio(false)
-        setIsLoadingRoleInfo(false)
-      }
-    }
-    
-    fetchUserData()
-  }, [currentUser?.id])
+  const displayName = userDetailsQuery.data?.name && userDetailsQuery.data?.surname 
+    ? `${userDetailsQuery.data.name} ${userDetailsQuery.data.surname}`.trim()
+    : currentUser?.name || ''
+  
+  const displayEmail = userDetailsQuery.data?.email || currentUser?.email || ''
+  const displayBio = userDetailsQuery.data?.bio || ''
 
   const handleEditProfile = () => {
     if (!currentUser) return
     
     setEditForm({
-      name: currentUser.name,
-      email: currentUser.email,
-      about: userBio
+      name: displayName,
+      email: displayEmail,
+      about: displayBio
     })
     setIsEditDialogOpen(true)
   }
@@ -98,65 +74,71 @@ export function ProfileScreen() {
     setIsEditDialogOpen(false)
     setIsSaving(true)
     
-    const loadingToastId = toast.loading('Saving profile...')
-    
     try {
       const nameParts = editForm.name.trim().split(' ')
       const firstName = nameParts[0] || ''
       const surname = nameParts.slice(1).join(' ') || ''
       
-      await onboardingStore.setProfileAsync({
-        title: '',
-        firstName,
-        surname,
-        email: editForm.email
-      })
+      const emailChanged = editForm.email !== displayEmail
       
-      await folioApi.updateUserProfile(currentUser.id, {
+      const updateData = {
         name: firstName,
         surname: surname,
         bio: editForm.about,
-      })
+      }
       
-      if (editForm.email !== currentUser.email) {
+      let updateResponse
+      try {
+        updateResponse = await folioApi.updateUserProfile(currentUser.id, updateData)
+      } catch (updateError) {
+        console.error('Update profile error:', updateError)
+        toast.error(`Failed to update profile: ${updateError instanceof Error ? updateError.message : 'Unknown error'}`)
+        setIsSaving(false)
+        return
+      }
+      
+      if (emailChanged) {
         try {
           await folioApi.updateUserEmail(currentUser.id, {
             email: editForm.email
           })
+          
+          queryClient.setQueryData(['user-details', currentUser.id], (old: any) => ({
+            ...old,
+            name: firstName,
+            surname: surname,
+            bio: editForm.about,
+          }))
+          
+          toast.success('Email confirmation sent!', {
+            description: 'Please check your new email and confirm your changes.',
+            duration: 8000,
+          })
+          setIsSaving(false)
+          return
         } catch (emailError) {
           console.error('Email update error:', emailError)
-          toast.dismiss(loadingToastId)
-          toast.success('Profile updated successfully. Email update failed - please try again.', {
-            style: {
-              background: '#166534',
-              color: '#fff',
-              border: 'none',
-            },
-          })
-          setUserBio(editForm.about)
+          toast.error('Failed to send email confirmation.')
           setIsSaving(false)
           return
         }
       }
       
-      setUserBio(editForm.about)
+      queryClient.setQueryData(['user-details', currentUser.id], (old: any) => ({
+        ...old,
+        name: firstName,
+        surname: surname,
+        bio: editForm.about,
+      }))
       
-      toast.dismiss(loadingToastId)
-      toast.success('Profile updated successfully!', {
-        style: {
-          background: '#166534',
-          color: '#fff',
-          border: 'none',
-        },
+      toast.success('Success', {
+        description: 'Profile updated successfully!'
       })
-
-      setTimeout(() => {
-        window.location.reload()
-      }, 1000)
+      
+      setIsSaving(false)
     } catch (error) {
       console.error('Failed to save profile - Full error:', error)
-      console.error('Error details:', error instanceof Error ? error.message : 'Unknown error');
-      toast.dismiss(loadingToastId)
+      console.error('Error details:', error instanceof Error ? error.message : 'Unknown error')
       toast.error(`Failed to update profile: ${error instanceof Error ? error.message : 'Unknown error'}`)
       setIsSaving(false)
     }
@@ -171,8 +153,8 @@ export function ProfileScreen() {
   }
 
   const getAboutText = () => {
-    if (isLoadingBio) return 'Loading...'
-    return userBio || 'No additional information available.'
+    if (userDetailsQuery.isLoading) return 'Loading...'
+    return displayBio || 'No additional information available.'
   }
 
   const getRoleBadge = (role: string) => {
@@ -300,12 +282,12 @@ export function ProfileScreen() {
 
   if (!currentUser) return null
 
-  if (isLoadingBio || isLoadingRoleInfo) {
+  if (userDetailsQuery.isLoading) {
     return <ProfileScreenSkeleton />
   }
 
   return (
-    <>
+    <div className="min-h-screen bg-neutral-50 dark:bg-slate-950">
       <div className="bg-neutral-50 dark:bg-slate-950">
         <div className="max-w-[1440px] mx-auto px-6">
           <div className="py-6 flex justify-between items-start">
@@ -326,13 +308,13 @@ export function ProfileScreen() {
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-8">
           <div className="flex items-start gap-6">
             <div className="w-32 h-32 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-3xl font-semibold text-gray-600 dark:text-gray-300 flex-shrink-0">
-              {getInitials(currentUser.name)}
+              {getInitials(displayName)}
             </div>
             <div className="flex-1">
               <div className="space-y-3">
                 <div>
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{currentUser.name}</h2>
-                  <p className="text-gray-500 dark:text-gray-400 mt-1">{currentUser.email}</p>
+                  <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{displayName}</h2>
+                  <p className="text-gray-500 dark:text-gray-400 mt-1">{displayEmail}</p>
                 </div>
                 
                 {orgQuery.data && (
@@ -343,9 +325,9 @@ export function ProfileScreen() {
                   </div>
                 )}
                 
-                {!isLoadingRoleInfo && userRoleInfo?.rawUserInfo && getAllRoleBadges(userRoleInfo.rawUserInfo).length > 0 && (
+                {userDetailsQuery.data && getAllRoleBadges(userDetailsQuery.data).length > 0 && (
                   <div className="flex items-center gap-2 flex-wrap">
-                    {getAllRoleBadges(userRoleInfo.rawUserInfo).map((badge, index) => (
+                    {getAllRoleBadges(userDetailsQuery.data).map((badge, index) => (
                       <span key={index}>{badge}</span>
                     ))}
                   </div>
@@ -414,6 +396,6 @@ export function ProfileScreen() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   )
 }

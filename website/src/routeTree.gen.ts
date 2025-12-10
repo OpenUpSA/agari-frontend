@@ -17,6 +17,7 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as ConfirmEmailChangeRouteImport } from './routes/confirm-email-change'
 import { Route as AcceptInviteProjectRouteImport } from './routes/accept-invite-project'
 import { Route as AcceptInviteOrgRouteImport } from './routes/accept-invite-org'
 import { Route as IndexRouteImport } from './routes/index'
@@ -76,6 +77,11 @@ const LoginRoute = LoginRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmEmailChangeRoute = ConfirmEmailChangeRouteImport.update({
+  id: '/confirm-email-change',
+  path: '/confirm-email-change',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInviteProjectRoute = AcceptInviteProjectRouteImport.update({
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -227,6 +234,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -256,6 +264,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/accept-invite-org': typeof AcceptInviteOrgRoute
   '/accept-invite-project': typeof AcceptInviteProjectRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -290,6 +299,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/confirm-email-change'
     | '/dashboard'
     | '/login'
     | '/privacy-policy'
@@ -320,6 +330,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/confirm-email-change'
     | '/dashboard'
     | '/login'
     | '/privacy-policy'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite-org'
     | '/accept-invite-project'
+    | '/confirm-email-change'
     | '/dashboard'
     | '/login'
     | '/privacy-policy'
@@ -381,6 +393,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcceptInviteOrgRoute: typeof AcceptInviteOrgRoute
   AcceptInviteProjectRoute: typeof AcceptInviteProjectRoute
+  ConfirmEmailChangeRoute: typeof ConfirmEmailChangeRoute
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
@@ -446,6 +459,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm-email-change': {
+      id: '/confirm-email-change'
+      path: '/confirm-email-change'
+      fullPath: '/confirm-email-change'
+      preLoaderRoute: typeof ConfirmEmailChangeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accept-invite-project': {
@@ -662,6 +682,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcceptInviteOrgRoute: AcceptInviteOrgRoute,
   AcceptInviteProjectRoute: AcceptInviteProjectRoute,
+  ConfirmEmailChangeRoute: ConfirmEmailChangeRoute,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,

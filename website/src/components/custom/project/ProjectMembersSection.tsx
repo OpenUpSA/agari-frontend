@@ -23,6 +23,7 @@ export type ProjectMember = {
   projectCount?: number;
   showAllProjects?: boolean;
   originalRole?: string;
+  isInherited?: boolean;
 }
 
 interface ProjectMembersSectionProps {
@@ -295,7 +296,16 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
                 };
               });
               
-              setEnrichedPendingMembers(enrichedMembers);
+              // Filter out users who are already in the confirmed members list
+              const confirmedEmails = new Set(
+                members.map(m => m.email?.toLowerCase()).filter(Boolean)
+              );
+              
+              const filteredEnrichedMembers = enrichedMembers.filter(
+                member => !confirmedEmails.has(member.email?.toLowerCase())
+              );
+              
+              setEnrichedPendingMembers(filteredEnrichedMembers);
               return;
             }
           } catch (error) {
@@ -320,7 +330,16 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
           };
         });
         
-        setEnrichedPendingMembers(basicMembers);
+        // Filter out users who are already in the confirmed members list
+        const confirmedEmails = new Set(
+          members.map(m => m.email?.toLowerCase()).filter(Boolean)
+        );
+        
+        const filteredBasicMembers = basicMembers.filter(
+          member => !confirmedEmails.has(member.email?.toLowerCase())
+        );
+        
+        setEnrichedPendingMembers(filteredBasicMembers);
         
       } catch (error) {
         console.error('Failed to load pending invites:', error instanceof Error ? error.message : 'Unknown error');
@@ -328,7 +347,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
     };
     
     loadAndEnrichInvites();
-  }, [projectId, organizationId, activityLog, refreshTrigger]);
+  }, [projectId, organizationId, activityLog, refreshTrigger, members]);
 
 useEffect(() => {
     const fetchMembers = async () => {
@@ -365,27 +384,44 @@ useEffect(() => {
           let finalRole: ProjectMember['role'] = projectRole;
           let projectCount = 1;
           let showAllProjects = false;
+          let isInherited = false;
           
+          // Check for org-level roles (these are inherited)
           if (user.roles && Array.isArray(user.roles)) {
             if (user.roles.includes('agari-org-owner')) {
               finalRole = 'Owner';
               showAllProjects = true;
+              isInherited = true;
             } else if (user.roles.includes('agari-org-admin')) {
               finalRole = 'Organisation Admin';
               showAllProjects = true;
+              isInherited = true;
             } else if (user.roles.includes('agari-org-contributor')) {
               finalRole = 'Organisation Contributor';
               showAllProjects = true;
+              isInherited = true;
             } else if (user.roles.includes('agari-org-viewer')) {
               finalRole = 'Organisation Viewer';
               showAllProjects = true;
+              isInherited = true;
             }
           }
           
-          if (!showAllProjects && user.attributes) {
+          // Check if explicitly assigned to THIS specific project
+          if (!isInherited && user.attributes) {
             const adminProjects = user.attributes['project-admin'] || [];
             const contributorProjects = user.attributes['project-contributor'] || [];
             const viewerProjects = user.attributes['project-viewer'] || [];
+            
+            // If not explicitly in this project's attributes, they're inherited
+            const hasExplicitProjectRole = 
+              adminProjects.includes(projectId) ||
+              contributorProjects.includes(projectId) ||
+              viewerProjects.includes(projectId);
+            
+            if (!hasExplicitProjectRole) {
+              isInherited = true;
+            }
             
             const allProjects = new Set([
               ...adminProjects,
@@ -414,7 +450,8 @@ useEffect(() => {
             role: finalRole,
             status: 'Active' as const,
             projectCount,
-            showAllProjects
+            showAllProjects,
+            isInherited
           };
         };
         
@@ -1002,11 +1039,11 @@ useEffect(() => {
                                     {loadingRoles ? 'Loading...' : 'Manage role'}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem 
-                                    onClick={isCurrentUser(member) ? undefined : () => handleRemoveFromProject(member)} 
-                                    className={member.role === 'Owner' || isCurrentUser(member) ? 'cursor-not-allowed text-gray-400 text-red-600' : 'cursor-pointer text-red-600'}
-                                    disabled={member.role === 'Owner' || isCurrentUser(member)}
+                                    onClick={isCurrentUser(member) || member.isInherited ? undefined : () => handleRemoveFromProject(member)} 
+                                    className={member.role === 'Owner' || isCurrentUser(member) || member.isInherited ? 'cursor-not-allowed text-gray-400 text-red-600' : 'cursor-pointer text-red-600'}
+                                    disabled={member.role === 'Owner' || isCurrentUser(member) || member.isInherited}
                                   >
-                                    Remove from project
+                                    {member.isInherited ? 'Cannot remove (org access)' : 'Remove from project'}
                                   </DropdownMenuItem>
                                 </>
                               )}

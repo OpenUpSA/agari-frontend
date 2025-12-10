@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { RouterContext } from '../router'
 
 import mainCss from '@/styles/index.css?url'
-import { Toaster } from 'sonner'
+import { Toaster } from '@/components/ui/sonner'
 import { UserProvider } from '@/components/providers/UserProvider'
 import { SiteHeader } from '@/components/custom/SiteHeader'
 
