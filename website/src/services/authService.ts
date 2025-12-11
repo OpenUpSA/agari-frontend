@@ -431,11 +431,16 @@ class AuthService {
         });
         
       } catch (error) {
+        console.error('Keycloak logout error:', error);
       }
     }
     
-    // Always clear local tokens
     this.clearToken();
+    this.safeRemoveItem('agari_fresh_login');
+    
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login';
+    }
   }
 
   // ---------- Token methods ----------
@@ -454,6 +459,20 @@ class AuthService {
       const expiryTime = Date.now() + (3600 * 1000);
       this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
     }
+  }
+
+  setTokenFromResponse(tokenResponse: {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+    refresh_expires_in?: number;
+    token_type: string;
+  }): void {
+    this.safeSetItem(this.tokenKey, tokenResponse.access_token);
+    this.safeSetItem(this.refreshTokenKey, tokenResponse.refresh_token);
+    
+    const expiryTime = Date.now() + (tokenResponse.expires_in * 1000);
+    this.safeSetItem(this.tokenExpiryKey, expiryTime.toString());
   }
 
   async refreshAccessToken(): Promise<string> {
@@ -486,6 +505,8 @@ class AuthService {
 
       if (!response.ok) {
         const error = data as KeycloakErrorResponse;
+        console.error('Token refresh failed:', error.error_description);
+        await this.logout();
         throw new Error(error.error_description || 'Token refresh failed');
       }
 

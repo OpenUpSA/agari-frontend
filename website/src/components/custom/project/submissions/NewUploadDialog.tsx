@@ -170,7 +170,16 @@ export function NewUploadDialog({
   const visibleUploadedFiles = React.useMemo(() => {
     return uploadedFiles.filter(file => {
       const fileId = file.id || file.file_id
-      return fileId && !filesToDelete.has(fileId)
+      if (!fileId || filesToDelete.has(fileId)) {
+        return false
+      }
+      
+      const fileName = file.filename || file.file_name || file.name || ''
+      if (fileName.toLowerCase().startsWith('isolate_sequence_')) {
+        return false
+      }
+      
+      return true
     })
   }, [uploadedFiles, filesToDelete])
 
@@ -252,9 +261,11 @@ export function NewUploadDialog({
                      submissionData.file_list ||
                      []
         
-        setUploadedFiles(Array.isArray(files) ? files : [])
+        const uploadedFilesArray = Array.isArray(files) ? files : []
+        setUploadedFiles(uploadedFilesArray)
       }
     } catch (error) {
+      console.error('Error loading files:', error)
     } finally {
       setLoadingFiles(false)
     }
@@ -292,7 +303,12 @@ export function NewUploadDialog({
       setTitleError('Title is required')
       return
     }
-
+  
+    if (isOverwrite && loadingFiles) {
+      setFileError('Please wait for existing files to load.')
+      return
+    }
+  
     if (!hasTsvFile) {
       setFileError('A metadata TSV file is required.')
       return
@@ -634,7 +650,7 @@ export function NewUploadDialog({
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={submitting || uploading}
+                  disabled={submitting || uploading || (isOverwrite && loadingFiles)}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />

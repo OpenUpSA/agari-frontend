@@ -134,6 +134,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [validGridCount, setValidGridCount] = React.useState<number | null>(null)
   const [invalidGridCount, setInvalidGridCount] = React.useState<number | null>(null)
   const [orgMembers, setOrgMembers] = React.useState<Map<string, any>>(new Map())
+  const [totalRecordsCount, setTotalRecordsCount] = React.useState<number | null>(null)
+  const [validatedCount, setValidatedCount] = React.useState<number | null>(null)
+  const [sequenceErrorCount, setSequenceErrorCount] = React.useState<number | null>(null)
 
   const pathogensQuery = useQuery({
     queryKey: ['pathogens'],
@@ -148,6 +151,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [isPublishing, setIsPublishing] = React.useState(false)
   const [validationStatus, setValidationStatus] = React.useState<string | null>(null)
   const [showPublishTooltip, setShowPublishTooltip] = React.useState(false)
+  const [showOverwriteTooltip, setShowOverwriteTooltip] = React.useState(false)
 
   const checkValidationStatus = React.useCallback(async (): Promise<string | null> => {
     try {
@@ -314,8 +318,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               },
             })
             
-            setValidGridCount(typeof counts.valid === 'number' ? counts.valid : 0)
-            setInvalidGridCount(typeof counts.missingFasta === 'number' ? counts.missingFasta : 0)
+            const validIsolateCount = validatedCount ?? 0
+            const missingSequenceCount = sequenceErrorCount ?? 0
           }
           
         } catch (error) {
@@ -551,7 +555,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     })
   }, [submissionErrors])
 
-  const totalRecords = analyses.length
+  const totalRecords = totalRecordsCount ?? analyses.length
 
   const formatTabCount = React.useCallback((count?: number | null) => {
     if (count === null || count === undefined) return ''
@@ -559,8 +563,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }, [])
 
   const isDraft = submission?.status === 'Draft'
-  const validIsolateCount = validGridCount ?? 0
-  const missingSequenceCount = invalidGridCount ?? 0
+  const validIsolateCount = validatedCount ?? 0
+  const missingSequenceCount = sequenceErrorCount ?? 0
   const totalIsolateCount = validIsolateCount + missingSequenceCount
   const hasValidationErrors = displayableErrors.length > 0
   const hasMissingSequenceData = missingSequenceCount > 0
@@ -629,51 +633,51 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     [submissionId]
   )
 
-  React.useEffect(() => {
-    let isCancelled = false
+  // React.useEffect(() => {
+  //   let isCancelled = false
 
-    const fetchTabCounts = async () => {
-      if (!projectId || !submissionId || !gridPathogenType) return
+  //   const fetchTabCounts = async () => {
+  //     if (!projectId || !submissionId || !gridPathogenType) return
 
-      try {
-        const counts = await projectService.countProjectCasesByBuckets({
-          projectId,
-          pathogenId: project?.info?.pathogenId,
-          pathogenType: gridPathogenType,
-          submissionId,
-          publishedOnly: false,
-          buckets: {
-            valid: validIsolateClauses,
-            missingFasta: invalidIsolateClauses,
-          },
-        })
+  //     try {
+  //       const counts = await projectService.countProjectCasesByBuckets({
+  //         projectId,
+  //         pathogenId: project?.info?.pathogenId,
+  //         pathogenType: gridPathogenType,
+  //         submissionId,
+  //         publishedOnly: false,
+  //         buckets: {
+  //           valid: validIsolateClauses,
+  //           missingFasta: invalidIsolateClauses,
+  //         },
+  //       })
 
-        if (!isCancelled) {
-          setValidGridCount(typeof counts.valid === 'number' ? counts.valid : 0)
-          setInvalidGridCount(typeof counts.missingFasta === 'number' ? counts.missingFasta : 0)
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          console.error('Failed to fetch submission tab counts:', error)
-          setValidGridCount(0)
-          setInvalidGridCount(0)
-        }
-      }
-    }
+  //       if (!isCancelled) {
+  //         setValidGridCount(typeof counts.valid === 'number' ? counts.valid : 0)
+  //         setInvalidGridCount(typeof counts.missingFasta === 'number' ? counts.missingFasta : 0)
+  //       }
+  //     } catch (error) {
+  //       if (!isCancelled) {
+  //         console.error('Failed to fetch submission tab counts:', error)
+  //         setValidGridCount(0)
+  //         setInvalidGridCount(0)
+  //       }
+  //     }
+  //   }
 
-    fetchTabCounts()
+  //   fetchTabCounts()
 
-    return () => {
-      isCancelled = true
-    }
-  }, [
-    projectId,
-    submissionId,
-    project?.info?.pathogenId,
-    gridPathogenType,
-    validIsolateClauses,
-    invalidIsolateClauses,
-  ])
+  //   return () => {
+  //     isCancelled = true
+  //   }
+  // }, [
+  //   projectId,
+  //   submissionId,
+  //   project?.info?.pathogenId,
+  //   gridPathogenType,
+  //   validIsolateClauses,
+  //   invalidIsolateClauses,
+  // ])
 
   React.useEffect(() => {
     const fetchSubmissionData = async () => {
@@ -748,6 +752,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         } else {
           setAnalyses([])
           setSubmissionErrors([])
+          setTotalRecordsCount(0)
           setStudyData({ study_id: submissionDataRaw.study_id })
           setLoading(false)
           return
@@ -825,13 +830,31 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         } else {
           setSequenceErrors([])
         }
-
+  
         if (validationResult.validated && typeof validationResult.validated === 'number' && validationResult.validated > 0) {
           const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
             ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
-            : 'cholera'
+            : null
+          
+          if (!pathogenType) {
+            console.error('Cannot determine pathogen type for submission - pathogenId:', projectData.info?.pathogenId)
+            setAnalyses([])
+            setTotalRecordsCount(0)
+            setValidatedCount(0)
+            setSequenceErrorCount(0)
+            setStudyData({ study_id: submissionDataRaw.study_id })
+            setLoading(false)
+            return
+          }
           
           const totalIsolates = validationResult.total_isolates || validationResult.validated
+          const validatedIsolates = validationResult.validated
+          const sequenceErrors = validationResult.sequence_errors_count || 
+                                 (Array.isArray(validationResult.sequence_errors) ? validationResult.sequence_errors.length : 0)
+          
+          setTotalRecordsCount(totalIsolates)
+          setValidatedCount(validatedIsolates)
+          setSequenceErrorCount(sequenceErrors)
           
           const mappedAnalyses = Array.from({ length: totalIsolates }, (_, index) => {
             const rowNumber = index + 1
@@ -855,6 +878,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           setAnalyses(mappedAnalyses)
         } else {
           setAnalyses([])
+          setTotalRecordsCount(0)
+          setValidatedCount(0)
+          setSequenceErrorCount(0)
         }
         
         setStudyData({ study_id: submissionDataRaw.study_id })
@@ -862,6 +888,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         
       } catch (error) {
         console.error('Error fetching submission:', error)
+        setAnalyses([])
+        setTotalRecordsCount(0)
         setLoading(false)
       }
     }
@@ -1167,6 +1195,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     return ""
   }
 
+  const getOverwriteButtonTooltip = () => {
+    if (validationStatus === 'validating') {
+      return "Please wait for validation to complete before overwriting"
+    }
+    return ""
+  }
+
   return (
     <>
       <div className="space-y-6">
@@ -1210,7 +1245,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               </div>
               <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                 <FileText className="h-4 w-4" />
-                <span className="font-medium text-gray-900 dark:text-gray-50">{totalRecords} Records</span>
+                <span className="font-medium text-gray-900 dark:text-gray-50">
+                  {loading ? '—' : `${totalRecords} Records`}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                 <Calendar className="h-4 w-4" />
@@ -1262,11 +1299,27 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
                 </Button>
               )
             )}
-            
-            <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
-              <Upload className="mr-2 h-4 w-4" />
-              Overwrite
-            </Button>
+
+            <div 
+              className="relative inline-block"
+              onMouseEnter={() => setShowOverwriteTooltip(true)}
+              onMouseLeave={() => setShowOverwriteTooltip(false)}
+            >
+              <Button 
+                variant="outline" 
+                onClick={() => setIsEditDialogOpen(true)}
+                disabled={validationStatus === 'validating'}
+              >
+                <Upload className="mr-2 h-4 w-4" />
+                Overwrite
+              </Button>
+              {showOverwriteTooltip && getOverwriteButtonTooltip() && (
+                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 text-sm text-white bg-gray-900 rounded-md whitespace-nowrap z-50 shadow-lg">
+                  {getOverwriteButtonTooltip()}
+                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                </div>
+              )}
+            </div>
             
             <Button 
               variant="destructive" 
@@ -1282,21 +1335,20 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         <Card>
           <Tabs defaultValue={defaultTab}>
             <div className="px-6 pt-4">
-              <TabsList>
-                <TabsTrigger value="valid">
-                  {'Correct'}
-                  {/* {isDraft ? 'Eligible for publishing' : 'Published'} */}
-                  {formatTabCount(validGridCount ?? undefined)}
-                </TabsTrigger>
-                <TabsTrigger value="missingFasta">
-                  Missing sequence data
-                  {formatTabCount(invalidGridCount ?? undefined)}
-                </TabsTrigger>
-                <TabsTrigger value="errors">
-                  Errors
-                  {formatTabCount(displayableErrors.length)}
-                </TabsTrigger>
-              </TabsList>
+            <TabsList>
+              <TabsTrigger value="valid">
+                {'Correct'}
+                {formatTabCount(validatedCount ?? undefined)}
+              </TabsTrigger>
+              <TabsTrigger value="missingFasta">
+                Missing sequence data
+                {formatTabCount(sequenceErrorCount ?? undefined)}
+              </TabsTrigger>
+              <TabsTrigger value="errors">
+                Errors
+                {formatTabCount(displayableErrors.length)}
+              </TabsTrigger>
+            </TabsList>
             </div>
 
             <TabsContent value="valid" className="mt-0 p-6">
