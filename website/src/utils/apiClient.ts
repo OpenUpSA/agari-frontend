@@ -363,6 +363,32 @@ export const folioApi = {
       body: JSON.stringify(data),
     }),
 
+
+  checkUserExists: async (email: string) => {
+    try {
+      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/userid`, {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return { exists: true, user_id: data.user_id };
+      } else {
+        const errorData = await response.json().catch(() => null);
+        if (errorData?.error && errorData.error.includes('not found')) {
+          return { exists: false, user_id: null };
+        }
+        throw new Error('Failed to check user existence');
+      }
+    } catch (error) {
+      console.error('Error checking user existence:', error);
+      return { exists: false, user_id: null };
+    }
+  },
+
   getUserInfo: () =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/whoami`, {
       method: 'GET',
@@ -689,6 +715,11 @@ export const folioApi = {
 
   unpublishSubmission2: (projectId: string, submissionId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/unpublish2`, {
+      method: 'POST',
+    }),
+
+  overwriteSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/overwrite`, {
       method: 'POST',
     }),
 

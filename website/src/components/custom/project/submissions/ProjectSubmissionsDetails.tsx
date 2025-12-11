@@ -1038,6 +1038,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         analysisState: 'UNPUBLISHED'
       }))
       
+      setValidationStatus('validated')
+      
       toast.success(`Unpublished submission '${submission.title}' - returned to draft status.`)
       
       queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {

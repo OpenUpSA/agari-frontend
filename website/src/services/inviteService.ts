@@ -27,24 +27,17 @@ class InviteService {
     sendEmail: boolean = true
   ): Promise<{ invite_id: string; token: string; email: string }> {
     try {
-      const userResponse = await folioApi.createUser({
-        email,
-        redirect_uri: window.location.origin,
-        send_email: sendEmail
-      });
-
-      if (!userResponse.ok) {
-        const errorText = await userResponse.text();
-        throw new Error(`Failed to create user invite: ${errorText}`);
+      const userCheck = await folioApi.checkUserExists(email);
+      
+      if (!userCheck.exists) {
+        throw new Error(`User with email ${email} does not exist. They must be invited to the organization first.`);
       }
-
-      const userData = await userResponse.json();
-
+      
       const response = await folioApi.addUserToProject(projectId, {
-        user_id: userData.user_id,
+        user_id: userCheck.user_id!,
         role: this.mapToBackendProjectRole(role),
         redirect_uri: window.location.origin,
-        send_email: false
+        send_email: sendEmail
       });
 
       if (!response.ok) {
@@ -54,12 +47,11 @@ class InviteService {
 
       const data = await response.json();
       
-      // Storing the pending invite locally for now until we get backend tracking
       this.storePendingInviteLocally('project', projectId, email, role);
       
       return {
         invite_id: data.invite_id || `project_${projectId}_${email}_${Date.now()}`,
-        token: userData.magic_link || data.token || '',
+        token: data.token || '',
         email
       };
     } catch (error) {
@@ -74,7 +66,10 @@ class InviteService {
     sendEmail: boolean = true
   ): Promise<{ invite_id: string; token: string; email: string }> {
     try {
+      const userCheck = await folioApi.checkUserExists(email);
+      
       const response = await folioApi.addMemberToOrganisation(organisationId, {
+        ...(userCheck.exists && { user_id: userCheck.user_id }),
         email,
         role: this.mapToBackendOrgRole(role),
         redirect_uri: window.location.origin,

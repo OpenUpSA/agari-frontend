@@ -123,6 +123,7 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     'submission_published': { action: 'Published submission', actionType: 'submission' },
     'submission_unpublished': { action: 'Unpublished submission', actionType: 'submission' },
     'submission_finalised': { action: 'Finalized submission', actionType: 'submission' },
+    'project_overwrite': { action: 'Overwrote submission', actionType: 'submission' },
     
     // File events
     'file_uploaded': { action: 'Uploaded', actionType: 'file' },
@@ -342,6 +343,9 @@ function buildDescription(
         ? `Finalized submission: ${finalisedParts.join(', ')}` 
         : `${actorName} finalized a submission`;
 
+    case 'project_overwrite':
+      return '';
+
     case 'data_download':
       const downloadParts: string[] = [];
       
@@ -401,4 +405,3 @@ function buildDescription(
       return `${actorName} ${defaultAction}`;
   }
 }
-

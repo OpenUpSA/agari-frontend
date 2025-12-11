@@ -175,22 +175,10 @@ class OrganisationService {
     role: 'org-owner' | 'org-admin' | 'org-contributor' | 'org-viewer'
   ): Promise<void> {
     try {
-      const createUserResponse = await folioApi.createUser({
-        email,
-        redirect_uri: window.location.origin,
-        send_email: false
-      });
-
-      if (!createUserResponse.ok) {
-        const errorText = await createUserResponse.text();
-        throw new Error(`Failed to create user: ${errorText}`);
-      }
-
-      const userData = await createUserResponse.json();
-      const userId = userData.user_id;
-
+      const userCheck = await folioApi.checkUserExists(email);
+      
       const addMemberResponse = await folioApi.addMemberToOrganisation(orgId, {
-        user_id: userId,
+        ...(userCheck.exists && { user_id: userCheck.user_id }),
         email: email,
         role: role,
         redirect_uri: window.location.origin,

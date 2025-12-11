@@ -462,6 +462,15 @@ export function NewUploadDialog({
         } catch (error) {
         }
 
+        setProgress(90)
+        setProgressStep('Logging overwrite action...')
+        
+        try {
+          await folioApi.overwriteSubmission(projectId, finalSubmissionId)
+        } catch (error) {
+          console.warn('Failed to log overwrite action:', error)
+        }
+        
         setProgress(95)
         setProgressStep('Upload complete, validation in progress...')
         await new Promise(resolve => setTimeout(resolve, 2000))
