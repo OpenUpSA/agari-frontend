@@ -104,32 +104,6 @@ class ProjectService {
     return projectId;
   }
 
-  private async getUserAssignedProjectIds(): Promise<Set<string>> {
-    try {
-      const response = await folioApi.getUserInfo();
-      if (!response.ok) {
-        console.warn('Failed to fetch user info for assigned projects');
-        return new Set();
-      }
-      
-      const userInfo = await response.json();
-      const attributes = userInfo.attributes || {};
-      const projectIds = new Set<string>();
-      
-      ['project-admin', 'project-contributor', 'project-viewer'].forEach(role => {
-        const roleProjects = attributes[role];
-        if (Array.isArray(roleProjects)) {
-          roleProjects.forEach(id => projectIds.add(id));
-        }
-      });
-      
-      return projectIds;
-    } catch (error) {
-      console.error('Failed to get user assigned projects:', error);
-      return new Set();
-    }
-  }
-
   async searchProjectCases(options: ProjectCaseSearchOptions): Promise<ProjectCaseSearchResult> {
     return searchProjectCasesUtil(options);
   }
@@ -278,39 +252,11 @@ class ProjectService {
       const response = await folioApi.getProject(projectId);
       
       if (!response.ok) {
-        if (response.status === 404 || response.status === 403) {
-          
-          try {
-            const assignedProjectIds = await this.getUserAssignedProjectIds();
-
-            if (assignedProjectIds.has(projectId)) {
-
-              const listResponse = await folioApi.listProjects({ limit: 1000 });
-              
-              if (listResponse.ok) {
-                const listData = await listResponse.json();
-                const projects = listData.projects || [];
-                const project = projects.find((p: any) => p.id === projectId);
-                
-                if (project) {
-                  return await this.enrichProjectData(project, projectId);
-                }
-              }
-              
-              throw new Error(
-                `You have permission to access this project, but it's not being returned. `
-              );
-            }
-          } catch (fallbackError) {
-            console.error('Fallback failed:', fallbackError);
-          }
-          
-          if (response.status === 404) {
-            throw new Error(`Project '${projectId}' not found`);
-          }
-          if (response.status === 403) {
-            throw new Error(`Access denied to project '${projectId}'`);
-          }
+        if (response.status === 404) {
+          throw new Error(`Project '${projectId}' not found`);
+        }
+        if (response.status === 403) {
+          throw new Error(`Access denied to project '${projectId}'`);
         }
         
         const errorText = await response.text();
@@ -370,10 +316,7 @@ class ProjectService {
     organizationMap?: Map<string, string>;
   }> {
     try {
-      const [projectsResponse, assignedProjectIds] = await Promise.all([
-        folioApi.listProjects(params),
-        this.getUserAssignedProjectIds()
-      ]);
+      const projectsResponse = await folioApi.listProjects(params);
       
       if (!projectsResponse.ok) {
         return {
@@ -390,7 +333,7 @@ class ProjectService {
       }
       
       const data = await projectsResponse.json();
-      let projects = data.projects || [];
+      const projects = data.projects || [];
       const pagination = data.pagination || {
         page: 1,
         limit: 20,
@@ -400,26 +343,6 @@ class ProjectService {
         has_prev: false
       };
       
-      const backendProjectIds = new Set(projects.map((p: any) => p.id));
-      const missingProjectIds = [...assignedProjectIds].filter(id => !backendProjectIds.has(id));
-      
-      if (missingProjectIds.length > 0) {
-        const missingProjectPromises = missingProjectIds.map(async (projectId) => {
-          try {
-            const projectResponse = await folioApi.getProject(projectId);
-            if (projectResponse.ok) {
-              return await projectResponse.json();
-            }
-          } catch (error) {
-            console.warn(`Failed to fetch project ${projectId}:`, error);
-          }
-          return null;
-        });
-        
-        const missingProjects = (await Promise.all(missingProjectPromises)).filter(Boolean);
-        projects = [...projects, ...missingProjects];
-      }
-      
       if (projects.length === 0) {
         return { projects: [], pagination };
       }
@@ -427,7 +350,6 @@ class ProjectService {
       const pathogenIds = [...new Set(projects.map((p: any) => p.pathogen_id).filter(Boolean))] as string[];
       const organisationIds = [...new Set(projects.map((p: any) => p.organisation_id).filter(Boolean))] as string[];
       
-
       const [pathogenMap, organizationMap] = await Promise.all([
         this.batchFetchPathogens(pathogenIds),
         this.batchFetchOrganizations(organisationIds)

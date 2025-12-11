@@ -111,7 +111,7 @@ export function ProfileScreen() {
           }))
           
           toast.success('Email confirmation sent!', {
-            description: 'Please check your new email and confirm your changes.',
+            description: 'Please check your new email inbox and click the confirmation link.',
             duration: 8000,
           })
           setIsSaving(false)

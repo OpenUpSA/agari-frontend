@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import africaTree from '@/constants/provinces'
+import { MAP_FILTER_FIELDS, type MapFilterFieldId } from '@/constants/mapFilters'
 import { COUNTRY_ALIASES, normalizeCountryKey, normalizeLabel, normalizeProvinceKey } from '@/constants/locationAliases'
 import { folioApi, type FolioSearchPayload } from '@/utils/apiClient'
 
@@ -30,14 +31,14 @@ export interface DashboardAggregations {
   byPathogen: Record<string, PathogenMonthlyCountries[]>
 }
 
-export interface RegionLineageCounts {
+export interface RegionFacetCounts {
   total: number
-  byLineage: Record<string, number>
+  byValue: Record<string, number>
 }
 
 export interface RegionNodeWithCounts {
   name: string
-  counts: RegionLineageCounts
+  counts: RegionFacetCounts
   children?: RegionNodeWithCounts[]
 }
 
@@ -52,51 +53,56 @@ export interface RegionTreeAggregations {
   byPathogen: Record<string, PathogenMonthlyRegionTree[]>
 }
 
+type FacetKey = MapFilterFieldId
+
 export interface UseDashboardDataResult {
-  rows: DashboardRow[]
+  rowsByFacet: Record<FacetKey, DashboardRow[]>
   strings: string[]
   minYear: number
   maxYear: number
   decodeRow: (row: DashboardRow) => DashboardRowExpanded
   getAggDashData: (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }) => DashboardAggregations
-  getRegionAggData: (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }) => RegionTreeAggregations
+  getRegionAggData: (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date; facetId?: FacetKey }) => RegionTreeAggregations
   isLoading: boolean
   isFetching: boolean
   error: unknown
   refetch: () => void
 }
 
-const buildPayload = (afterKey?: Record<string, unknown>): FolioSearchPayload => {
+const buildCompositeSources = (facetField: string) => (afterKey?: Record<string, unknown>) => {
   const composite: Record<string, unknown> = {
     size: PAGE_SIZE,
     sources: [
       { sample_month: { date_histogram: { field: 'sample_collection_date', calendar_interval: 'month', format: 'yyyy-MM', missing_bucket: true } } },
       { country: { terms: { field: 'geo_loc_name_country.keyword', missing_bucket: true } } },
       { state_or_province: { terms: { field: 'geo_loc_name_state_province_territory.keyword', missing_bucket: true } } },
-      { lineage_name: { terms: { field: 'lineage_clade_name.keyword', missing_bucket: true } } },
+      { facet_value: { terms: { field: facetField, missing_bucket: true } } },
       { pathogen_id: { terms: { field: 'pathogen_id.keyword', missing_bucket: true } } },
     ],
   }
+  if (afterKey) composite.after = afterKey
+  return composite
+}
 
-  if (afterKey) {
-    composite.after = afterKey
-  }
+const buildPayload = (afterKeys?: Record<string, Record<string, unknown>>): FolioSearchPayload => {
+  const aggEntries: Record<string, unknown> = {}
+  Object.values(MAP_FILTER_FIELDS)
+    .filter((f) => f.sourceField)
+    .forEach((f) => {
+      const key = `${AGG_KEY}_${f.id}`
+      aggEntries[key] = {
+        composite: buildCompositeSources(f.sourceField!)(afterKeys?.[f.id]),
+      }
+    })
 
   return {
     size: 0,
-    query: { 
+    query: {
       bool: {
-        must: [
-          { term: {"status.keyword": "published"} },
-          // { term: {"status.visibility": "public"} }
-        ]
+        must: [{ term: { 'status.keyword': 'published' } }],
       },
     },
-    aggs: {
-      [AGG_KEY]: {
-        composite,
-      },
-    },
+    aggs: aggEntries,
   }
 }
 
@@ -110,8 +116,8 @@ const parseMonth = (value: unknown): { year: number; month: number } => {
   return { year, month }
 }
 
-const fetchDashboardBuckets = async (): Promise<{ rows: DashboardRow[]; strings: string[] }> => {
-  const rows: DashboardRow[] = []
+const fetchDashboardBuckets = async (): Promise<{ rowsByFacet: Record<FacetKey, DashboardRow[]>; strings: string[] }> => {
+  const rowsByFacet: Record<FacetKey, DashboardRow[]> = {}
   const strings: string[] = []
   const stringToId = new Map<string, number>()
 
@@ -125,44 +131,56 @@ const fetchDashboardBuckets = async (): Promise<{ rows: DashboardRow[]; strings:
     return id
   }
 
-  let afterKey: Record<string, unknown> | undefined
+  let afterKeys: Record<string, Record<string, unknown>> | undefined
   let keepPaging = true
 
+  const facetEntries = Object.values(MAP_FILTER_FIELDS).filter((f) => f.sourceField) as Array<
+    typeof MAP_FILTER_FIELDS[FacetKey]
+  >
+
   while (keepPaging) {
-    const payload = buildPayload(afterKey)
+    const payload = buildPayload(afterKeys)
     const response = await folioApi.search(payload)
     if (!response.ok) {
       const errorText = await response.text().catch(() => '')
       throw new Error(`Folio search failed: ${response.status} ${errorText}`)
     }
     const body = await response.json()
-    const agg = body.aggregations?.[AGG_KEY] as
-      | {
-          buckets?: Array<{
-            key?: Record<string, unknown>
-            doc_count?: number
-          }>
-          after_key?: Record<string, unknown>
-        }
-      | undefined
+    keepPaging = false
+    afterKeys = {}
 
-    const buckets = agg?.buckets ?? []
-    buckets.forEach((bucket) => {
-      const key = bucket.key || {}
-      const { year, month } = parseMonth(key.sample_month)
-      const countryId = getStringId(key.country)
-      const stateId = getStringId(key.state_or_province)
-      const lineageId = getStringId(key.lineage_name)
-      const pathogenId = getStringId(key.pathogen_id)
-      const count = typeof bucket.doc_count === 'number' ? bucket.doc_count : 0
-      rows.push([year, month, countryId, stateId, lineageId, pathogenId, count])
+    facetEntries.forEach((facet) => {
+      const aggKey = `${AGG_KEY}_${facet.id}`
+      const agg = body.aggregations?.[aggKey] as
+        | {
+            buckets?: Array<{
+              key?: Record<string, unknown>
+              doc_count?: number
+            }>
+            after_key?: Record<string, unknown>
+          }
+        | undefined
+
+      const buckets = agg?.buckets ?? []
+      if (!rowsByFacet[facet.id as FacetKey]) rowsByFacet[facet.id as FacetKey] = []
+
+      buckets.forEach((bucket) => {
+        const key = bucket.key || {}
+        const { year, month } = parseMonth(key.sample_month)
+        const countryId = getStringId(key.country)
+        const stateId = getStringId(key.state_or_province)
+        const valueId = getStringId(key.facet_value)
+        const pathogenId = getStringId(key.pathogen_id)
+        const count = typeof bucket.doc_count === 'number' ? bucket.doc_count : 0
+        rowsByFacet[facet.id as FacetKey].push([year, month, countryId, stateId, valueId, pathogenId, count])
+      })
+
+      afterKeys![facet.id] = agg?.after_key
+      if (agg?.after_key && buckets.length > 0) keepPaging = true
     })
-
-    afterKey = agg?.after_key
-    keepPaging = Boolean(afterKey) && buckets.length > 0
   }
 
-  return { rows, strings }
+  return { rowsByFacet, strings }
 }
 
 type ProvinceNode = {
@@ -220,7 +238,7 @@ const cloneRegionTree = (
   lookup: RegionLookup,
   countryContext?: { name: string; normalized: string }
 ): RegionNodeWithCounts => {
-  const counts: RegionLineageCounts = { total: 0, byLineage: {} }
+  const counts: RegionFacetCounts = { total: 0, byValue: {} }
   const copy: RegionNodeWithCounts = { name: node.name, counts }
 
   if (node.type === 'subregion') {
@@ -263,19 +281,19 @@ const buildRegionTreeWithLookup = (): { tree: RegionNodeWithCounts; lookup: Regi
 
 export const createEmptyRegionTree = (): RegionNodeWithCounts => buildRegionTreeWithLookup().tree
 
-const addCounts = (node: RegionNodeWithCounts | undefined, lineage: string, count: number) => {
+const addCounts = (node: RegionNodeWithCounts | undefined, valueId: string, count: number) => {
   if (!node || !count) return
   node.counts.total += count
-  const lineageKey = lineage?.trim() || 'Unknown lineage'
-  node.counts.byLineage[lineageKey] = (node.counts.byLineage[lineageKey] ?? 0) + count
+  const valueKey = valueId?.trim() || 'Unknown'
+  node.counts.byValue[valueKey] = (node.counts.byValue[valueKey] ?? 0) + count
 }
 
-const mergeLineageCounts = (node: RegionNodeWithCounts | undefined, counts: RegionLineageCounts) => {
+const mergeFacetCounts = (node: RegionNodeWithCounts | undefined, counts: RegionFacetCounts) => {
   if (!node || !counts.total) return
   node.counts.total += counts.total
-  Object.entries(counts.byLineage).forEach(([lineage, value]) => {
-    const lineageKey = lineage?.trim() || 'Unknown lineage'
-    node.counts.byLineage[lineageKey] = (node.counts.byLineage[lineageKey] ?? 0) + value
+  Object.entries(counts.byValue).forEach(([valueId, value]) => {
+    const valueKey = valueId?.trim() || 'Unknown'
+    node.counts.byValue[valueKey] = (node.counts.byValue[valueKey] ?? 0) + value
   })
 }
 
@@ -285,18 +303,18 @@ const rollupAndPrune = (node: RegionNodeWithCounts): RegionNodeWithCounts | null
     .filter((child): child is RegionNodeWithCounts => Boolean(child)) ?? []
 
   let total = node.counts.total
-  const byLineage: Record<string, number> = { ...node.counts.byLineage }
+  const byValue: Record<string, number> = { ...node.counts.byValue }
 
   childResults.forEach((child) => {
     total += child.counts.total
-    Object.entries(child.counts.byLineage).forEach(([lineage, value]) => {
-      byLineage[lineage] = (byLineage[lineage] ?? 0) + value
+    Object.entries(child.counts.byValue).forEach(([valueId, value]) => {
+      byValue[valueId] = (byValue[valueId] ?? 0) + value
     })
   })
 
   node.children = childResults.length ? childResults : undefined
   node.counts.total = total
-  node.counts.byLineage = byLineage
+  node.counts.byValue = byValue
 
   if (total === 0 && !node.children?.length) {
     return null
@@ -314,22 +332,23 @@ export const useDashboardData = (): UseDashboardDataResult => {
   })
 
   const strings = query.data?.strings ?? []
-  const rows = query.data?.rows ?? []
+  const rowsByFacet = query.data?.rowsByFacet ?? {}
 
   const { minYear, maxYear } = React.useMemo(() => {
-    if (!rows.length) {
+    const anyRows = Object.values(rowsByFacet).flat()
+    if (!anyRows.length) {
       const thisYear = new Date().getFullYear()
       return { minYear: thisYear, maxYear: thisYear }
     }
     let min = 9999
     let max = 0
-    rows.forEach((r) => {
+    anyRows.forEach((r) => {
       const y = r[0]
       if (y < min) min = y
       if (y > max) max = y
     })
     return { minYear: min, maxYear: max }
-  }, [rows])
+  }, [rowsByFacet])
 
   const decodeRow = React.useCallback(
     (row: DashboardRow): DashboardRowExpanded => {
@@ -358,6 +377,8 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
       const byPathogen: Record<string, PathogenMonthlyCountries[]> = {}
 
+      const rows = rowsByFacet.lineage ?? []
+
       rows.forEach(([year, month, countryId, _stateId, _lineageId, pathogenId, count]) => {
         const monthKey = `${year}-${String(month).padStart(2, '0')}`
         const targetIndex = monthIndexAsc.get(monthKey)
@@ -379,9 +400,6 @@ export const useDashboardData = (): UseDashboardDataResult => {
         bucket.countries[country] = (bucket.countries[country] ?? 0) + count
       })
 
-      // Ensure all months have at least an empty object for countries if they were initialized
-      // (The initialization loop already does this, but let's be sure we aren't missing anything)
-
       Object.values(byPathogen).forEach((pathogenMonths) => {
         const totalBucket = pathogenMonths[totalIndex]
         totalBucket.countries = {}
@@ -396,12 +414,15 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
       return { months, byPathogen }
     },
-    [rows, strings]
+    [rowsByFacet, strings]
   )
 
   const getRegionAggData = React.useCallback(
-    (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date }): RegionTreeAggregations => {
+    (options?: { type?: 'rolling' | 'year'; year?: number; now?: Date; facetId?: FacetKey }): RegionTreeAggregations => {
       const type = options?.type ?? 'rolling'
+      const facetId = (options?.facetId ?? 'lineage') as FacetKey
+      const rows = rowsByFacet[facetId] ?? rowsByFacet.lineage ?? []
+
       const { months, monthIndexAsc, totalIndex } = buildMonthWindow({
         type,
         year: options?.year,
@@ -428,7 +449,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
         if (!pathogenKey) return
 
         const buckets = ensureBuckets(pathogenKey)
-        const lineage = strings[lineageId] ?? ''
+        const valueId = strings[lineageId] ?? ''
         const countryRaw = strings[countryId] ?? ''
         const provinceRaw = strings[stateId] ?? ''
         const normalizedCountryKey = normalizeCountryKey(countryRaw)
@@ -443,7 +464,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
             bucket.lookup.countries.get(countryRaw) || bucket.lookup.countryIndex.get(normalizedCountryKey)
           const targetNode = provinceNode ?? countryNode
 
-          addCounts(targetNode ?? countryNode, lineage, count)
+          addCounts(targetNode ?? countryNode, valueId, count)
         }
 
         applyToBucket(targetIndex)
@@ -465,7 +486,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
                 totalBucket.lookup.provinceIndex
                   .get(normalizeCountryKey(countryName))
                   ?.get(normalizeProvinceKey(provinceName))
-              mergeLineageCounts(targetProvince, provinceNode.counts)
+              mergeFacetCounts(targetProvince, provinceNode.counts)
             })
           })
 
@@ -473,7 +494,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
             const targetCountry =
               totalBucket.lookup.countries.get(countryName) ??
               totalBucket.lookup.countryIndex.get(normalizeCountryKey(countryName))
-            mergeLineageCounts(targetCountry, countryNode.counts)
+            mergeFacetCounts(targetCountry, countryNode.counts)
           })
         }
       })
@@ -482,24 +503,22 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
       Object.entries(byPathogen).forEach(([pathogenKey, buckets]) => {
         cleaned[pathogenKey] = buckets.map(({ year, month, tree }) => {
-
           const rollupOnly = (node: RegionNodeWithCounts): RegionNodeWithCounts => {
-             const childResults = node.children?.map(child => rollupOnly(child)) ?? []
-             
-             let total = node.counts.total
-             const byLineage: Record<string, number> = { ...node.counts.byLineage }
+            const childResults = node.children?.map(child => rollupOnly(child)) ?? []
+            let total = node.counts.total
+            const byValue: Record<string, number> = { ...node.counts.byValue }
 
-             childResults.forEach((child) => {
-                total += child.counts.total
-                Object.entries(child.counts.byLineage).forEach(([lineage, value]) => {
-                  byLineage[lineage] = (byLineage[lineage] ?? 0) + value
-                })
+            childResults.forEach((child) => {
+              total += child.counts.total
+              Object.entries(child.counts.byValue).forEach(([valueId, value]) => {
+                byValue[valueId] = (byValue[valueId] ?? 0) + value
               })
-              
-              node.children = childResults.length ? childResults : undefined
-              node.counts.total = total
-              node.counts.byLineage = byLineage
-              return node
+            })
+
+            node.children = childResults.length ? childResults : undefined
+            node.counts.total = total
+            node.counts.byValue = byValue
+            return node
           }
 
           const rolledUp = rollupOnly(tree)
@@ -509,11 +528,11 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
       return { months, byPathogen: cleaned }
     },
-    [rows, strings]
+    [rowsByFacet, strings]
   )
 
   return {
-    rows,
+    rowsByFacet,
     strings,
     minYear,
     maxYear,

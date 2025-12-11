@@ -434,7 +434,6 @@ class AuthService {
       }
     }
     
-    // Always clear local tokens
     this.clearToken();
   }
 

@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
-import { useSearch } from '@tanstack/react-router'
+import { useSearch, useNavigate } from '@tanstack/react-router'
 import { folioApi } from '@/utils/apiClient'
-import { XCircle } from 'lucide-react'
+import { authService } from '@/services/authService'
+import { XCircle, CheckCircle } from 'lucide-react'
 import { Spinner } from '@/components/custom/Spinner'
 import { Button } from '@/components/ui/button'
-import { authService } from '@/services/authService'
+import { useQueryClient } from '@tanstack/react-query'
 
 export function EmailConfirmationHandler() {
   const search = useSearch({ strict: false }) as { token?: string; userid?: string }
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [status, setStatus] = useState<'confirming' | 'success' | 'error'>('confirming')
   const [message, setMessage] = useState('')
   const [mounted, setMounted] = useState(false)
-  const [countdown, setCountdown] = useState(8)
+  const [countdown, setCountdown] = useState(3)
 
   useEffect(() => {
     setMounted(true)
@@ -30,8 +33,15 @@ export function EmailConfirmationHandler() {
       }
 
       try {
-        await folioApi.confirmEmailChange(token)
+        const response = await folioApi.confirmEmailChange(token)
+        
+        authService.setTokenFromResponse(response)
+        
         setStatus('success')
+        
+        queryClient.invalidateQueries({ queryKey: ['user-details'] })
+        queryClient.invalidateQueries({ queryKey: ['user-info'] })
+        queryClient.invalidateQueries({ queryKey: ['user-permissions'] })
         
         const countdownInterval = setInterval(() => {
           setCountdown((prev) => {
@@ -43,10 +53,9 @@ export function EmailConfirmationHandler() {
           })
         }, 1000)
         
-        setTimeout(async () => {
-          await authService.logout()
-          window.location.href = '/login?emailChanged=true'
-        }, 8000)
+        setTimeout(() => {
+          navigate({ to: '/profile' })
+        }, 3000)
       } catch (error) {
         setStatus('error')
         setMessage(error instanceof Error ? error.message : 'Failed to confirm email change')
@@ -55,7 +64,7 @@ export function EmailConfirmationHandler() {
     }
 
     confirmEmailChange()
-  }, [mounted, search.token])
+  }, [mounted, search.token, navigate, queryClient])
 
   if (!mounted) return null
 
@@ -76,13 +85,13 @@ export function EmailConfirmationHandler() {
           <div className="flex flex-col items-center gap-6">
             <div className="space-y-4">
               <h2 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">
-                Email Confirmed
+                Email Confirmed!
               </h2>
               <p className="text-base text-gray-600 dark:text-gray-400">
-                Your email has been successfully updated. You will be logged out and redirected to sign in with your new email.
+                Your email has been successfully updated.
               </p>
               <p className="text-base text-gray-500 dark:text-gray-500 pt-2">
-                Redirecting in {countdown} seconds...
+                Redirecting to your profile in {countdown} seconds...
               </p>
             </div>
           </div>
@@ -101,10 +110,10 @@ export function EmailConfirmationHandler() {
                 {message}
               </p>
               <Button 
-                onClick={() => window.location.href = '/login'}
+                onClick={() => navigate({ to: '/profile' })}
                 className="bg-green-800 hover:bg-green-900 text-white w-full mt-4"
               >
-                Return to Login
+                Return to Profile
               </Button>
             </div>
           </div>

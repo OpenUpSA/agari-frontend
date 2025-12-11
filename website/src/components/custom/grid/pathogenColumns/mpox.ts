@@ -181,7 +181,7 @@ export function getMpoxSpecificColumns(): ColumnDef<MpoxCaseRow>[] {
 }
 
 export function getMpoxSpecificFilters<T extends MpoxCaseRow>(): FilterSpec<T, any>[] {
-  return [
+  const filters: FilterSpec<T, any>[] = [
     // Universal defaults
     {
       id: 'organism',
@@ -210,6 +210,7 @@ export function getMpoxSpecificFilters<T extends MpoxCaseRow>(): FilterSpec<T, a
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).sequenced_by,
       gateByColumnVisibility: false,
+      optionSource: { type: 'aggregation', field: 'sequenced_by', keyword: false },
     },
     
     // Lineage
@@ -537,4 +538,14 @@ export function getMpoxSpecificFilters<T extends MpoxCaseRow>(): FilterSpec<T, a
       gateByColumnVisibility: true,
     },
   ]
+
+  return filters.map((spec) => {
+    if (spec.type === 'multiSelect' && !spec.optionSource) {
+      return {
+        ...spec,
+        optionSource: { type: 'aggregation', field: spec.id, keyword: false },
+      }
+    }
+    return spec
+  })
 }

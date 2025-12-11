@@ -136,7 +136,7 @@ export function getCholeraSpecificColumns(): ColumnDef<CholeraCaseRow>[] {
 }
 
 export function getCholeraSpecificFilters<T extends CholeraCaseRow>(): FilterSpec<T, any>[] {
-  return [
+  const filters: FilterSpec<T, any>[] = [
     // Database Identifiers
     {
       id: 'sra_accession',
@@ -312,4 +312,14 @@ export function getCholeraSpecificFilters<T extends CholeraCaseRow>(): FilterSpe
       gateByColumnVisibility: true,
     },
   ]
+
+  return filters.map((spec) => {
+    if (spec.type === 'multiSelect' && !spec.optionSource) {
+      return {
+        ...spec,
+        optionSource: { type: 'aggregation', field: spec.id, keyword: false },
+      }
+    }
+    return spec
+  })
 }

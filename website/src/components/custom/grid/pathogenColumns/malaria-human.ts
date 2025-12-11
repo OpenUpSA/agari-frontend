@@ -228,7 +228,7 @@ export function getMalariaHumanSpecificColumns(): ColumnDef<MalariaHumanCaseRow>
 }
 
 export function getMalariaHumanSpecificFilters<T extends MalariaHumanCaseRow>(): FilterSpec<T, any>[] {
-  return [
+  const filters: FilterSpec<T, any>[] = [
     {
       id: 'organism',
       type: 'multiSelect' as const,
@@ -256,6 +256,7 @@ export function getMalariaHumanSpecificFilters<T extends MalariaHumanCaseRow>():
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).sequenced_by,
       gateByColumnVisibility: false,
+      optionSource: { type: 'aggregation', field: 'sequenced_by', keyword: false },
     },
     {
       id: 'study_id',
@@ -785,4 +786,14 @@ export function getMalariaHumanSpecificFilters<T extends MalariaHumanCaseRow>():
       gateByColumnVisibility: true,
     },
   ]
+
+  return filters.map((spec) => {
+    if (spec.type === 'multiSelect' && !spec.optionSource) {
+      return {
+        ...spec,
+        optionSource: { type: 'aggregation', field: spec.id, keyword: false },
+      }
+    }
+    return spec
+  })
 }

@@ -1,10 +1,10 @@
 export type RegionLevel = 'country' | 'province'
 
-export type RegionLineage = {
+export type RegionFacetValue = {
   id: string
   label: string
   count: number
-  kind?: 'lineage' | 'mutation'
+  kind?: 'value' | 'mutation'
 }
 
 export type RegionCentroid = {
@@ -18,7 +18,7 @@ export type RegionCentroid = {
   longitude: number
   latitude: number
   totalCount: number
-  lineages?: RegionLineage[]
+  values?: RegionFacetValue[]
 }
 
 export type MarkerSegment = {

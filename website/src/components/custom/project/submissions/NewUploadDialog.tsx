@@ -77,7 +77,7 @@ export function NewUploadDialog({
   const [titleError, setTitleError] = React.useState<string | null>(null)
   const [fileError, setFileError] = React.useState<string | null>(null)
   const [uploadedFiles, setUploadedFiles] = React.useState<any[]>([])
-  const [deletingFiles, setDeletingFiles] = React.useState<Set<string>>(new Set())
+  const [filesToDelete, setFilesToDelete] = React.useState<Set<string>>(new Set())
   const [loadingFiles, setLoadingFiles] = React.useState(false)
 
   const { data: pathogens } = useQuery({
@@ -167,18 +167,53 @@ export function NewUploadDialog({
   const templateUrl = templates?.[0]?.url
   const templateFilename = templates?.[0]?.filename || 'metadata_template.xlsx'
 
-  const hasTsvFile = React.useMemo(() => {
-    if (!files) return false
-    return Array.from(files).some(file => file.name.toLowerCase().endsWith('.tsv'))
-    }, [files])
+  const visibleUploadedFiles = React.useMemo(() => {
+    return uploadedFiles.filter(file => {
+      const fileId = file.id || file.file_id
+      if (!fileId || filesToDelete.has(fileId)) {
+        return false
+      }
+      
+      const fileName = file.filename || file.file_name || file.name || ''
+      if (fileName.toLowerCase().startsWith('isolate_sequence_')) {
+        return false
+      }
+      
+      return true
+    })
+  }, [uploadedFiles, filesToDelete])
 
-    const hasFastaFiles = React.useMemo(() => {
-    if (!files) return false
-    return Array.from(files).some(file => {
+  const hasTsvFile = React.useMemo(() => {
+    const hasNewTsv = files ? Array.from(files).some(file => file.name.toLowerCase().endsWith('.tsv')) : false
+    
+    if (isOverwrite && visibleUploadedFiles.length > 0) {
+      const hasUploadedTsv = visibleUploadedFiles.some(file => {
+        const fileName = file.filename || file.file_name || file.name || ''
+        const fileType = file.file_type || file.type || ''
+        return fileName.toLowerCase().endsWith('.tsv') || fileType.toLowerCase().includes('tsv')
+      })
+      return hasNewTsv || hasUploadedTsv
+    }
+    
+    return hasNewTsv
+  }, [files, isOverwrite, visibleUploadedFiles])
+
+  const hasFastaFiles = React.useMemo(() => {
+    const hasNewFasta = files ? Array.from(files).some(file => {
       const name = file.name.toLowerCase()
       return name.endsWith('.fasta') || name.endsWith('.fa')
-    })
-  }, [files])
+    }) : false
+
+    if (isOverwrite && visibleUploadedFiles.length > 0) {
+      const hasUploadedFasta = visibleUploadedFiles.some(file => {
+        const fileName = file.filename || file.file_name || file.name || ''
+        return fileName.toLowerCase().endsWith('.fasta') || fileName.toLowerCase().endsWith('.fa')
+      })
+      return hasNewFasta || hasUploadedFasta
+    }
+    
+    return hasNewFasta
+  }, [files, isOverwrite, visibleUploadedFiles])
 
   const reset = () => {
     setCurrentStep(1)
@@ -193,7 +228,7 @@ export function NewUploadDialog({
     setTitleError(null)
     setFileError(null)
     setUploadedFiles([])
-    setDeletingFiles(new Set())
+    setFilesToDelete(new Set())
     setLoadingFiles(false)
   }
 
@@ -201,6 +236,7 @@ export function NewUploadDialog({
     if (open) {
       setGenomicFormat(isOverwrite ? initialGenomicFormat : '')
       setTitle(isOverwrite ? submissionName : '')
+      setFilesToDelete(new Set())
       
       if (isOverwrite && submissionId) {
         loadExistingFiles()
@@ -225,44 +261,35 @@ export function NewUploadDialog({
                      submissionData.file_list ||
                      []
         
-        setUploadedFiles(Array.isArray(files) ? files : [])
+        const uploadedFilesArray = Array.isArray(files) ? files : []
+        setUploadedFiles(uploadedFilesArray)
       }
     } catch (error) {
+      console.error('Error loading files:', error)
     } finally {
       setLoadingFiles(false)
     }
   }
 
-  const handleDeleteUploadedFile = async (uploadedFile: any) => {
-    if (!submissionId) return
-    
+  const handleMarkFileForDeletion = (uploadedFile: any) => {
     const fileId = uploadedFile.id || uploadedFile.file_id
     if (!fileId) return
 
-    setDeletingFiles(prev => new Set([...prev, fileId]))
-    
-    try {
-      await analysisService.deleteSubmissionFile(projectId, submissionId, fileId)
-      setUploadedFiles(prev => prev.filter(f => (f.id || f.file_id) !== fileId))
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to delete file')
-    } finally {
-      setDeletingFiles(prev => {
-        const newSet = new Set(prev)
-        newSet.delete(fileId)
-        return newSet
-      })
-    }
+    setFilesToDelete(prev => {
+      const newSet = new Set(prev)
+      newSet.add(fileId)
+      return newSet
+    })
   }
 
   const handleCancel = () => {
-    if (uploading || deletingFiles.size > 0) return
+    if (uploading) return
     reset()
     onOpenChange(false)
   }
 
   const handleDialogClose = (v: boolean) => {
-    if (currentStep === 'uploading' || uploading || deletingFiles.size > 0) {
+    if (currentStep === 'uploading' || uploading) {
       return
     }
     onOpenChange(v)
@@ -276,7 +303,12 @@ export function NewUploadDialog({
       setTitleError('Title is required')
       return
     }
-
+  
+    if (isOverwrite && loadingFiles) {
+      setFileError('Please wait for existing files to load.')
+      return
+    }
+  
     if (!hasTsvFile) {
       setFileError('A metadata TSV file is required.')
       return
@@ -292,7 +324,7 @@ export function NewUploadDialog({
   
     try {
       if (isOverwrite && submissionId) {
-        const filesArray = Array.from(files!)
+        const filesArray = files ? Array.from(files) : []
         const totalFiles = filesArray.length
         
         if (!submissionId || submissionId === 'undefined' || submissionId.trim() === '') {
@@ -315,31 +347,30 @@ export function NewUploadDialog({
           throw new Error('Submission not found. Cannot perform overwrite operation.')
         }
         
-        if (uploadedFiles.length > 0) {
+        if (filesToDelete.size > 0) {
           setProgress(10)
-          setProgressStep('Removing existing files...')
+          setProgressStep('Removing marked files...')
           
           const deletionErrors: string[] = []
           let deletedCount = 0
+          const totalToDelete = filesToDelete.size
           
-          for (const existingFile of uploadedFiles) {
-            const fileId = existingFile.id || existingFile.file_id
-            const fileName = existingFile.filename || existingFile.file_name || existingFile.name || 'Unknown file'
+          for (const fileId of filesToDelete) {
+            const file = uploadedFiles.find(f => (f.id || f.file_id) === fileId)
+            const fileName = file ? (file.filename || file.file_name || file.name || 'Unknown file') : 'Unknown file'
             
-            if (fileId) {
-              try {
-                await analysisService.deleteSubmissionFile(projectId, submissionId, fileId)
-                deletedCount++
-                setProgressStep(`Removing existing files... (${deletedCount}/${uploadedFiles.length})`)
-              } catch (deleteError) {
-                const errorMessage = deleteError instanceof Error ? deleteError.message : 'Unknown error'
-                deletionErrors.push(`Failed to delete ${fileName}: ${errorMessage}`)
-              }
+            try {
+              await analysisService.deleteSubmissionFile(projectId, submissionId, fileId)
+              deletedCount++
+              setProgressStep(`Removing marked files... (${deletedCount}/${totalToDelete})`)
+            } catch (deleteError) {
+              const errorMessage = deleteError instanceof Error ? deleteError.message : 'Unknown error'
+              deletionErrors.push(`Failed to delete ${fileName}: ${errorMessage}`)
             }
           }
           
           if (deletionErrors.length > 0) {
-            const errorMsg = `Some existing files could not be removed:\n${deletionErrors.join('\n')}`
+            const errorMsg = `Some files could not be removed:\n${deletionErrors.join('\n')}`
             throw new Error(errorMsg)
           }
           
@@ -360,8 +391,15 @@ export function NewUploadDialog({
                                    submissionData.file_list ||
                                    []
               
-              if (Array.isArray(remainingFiles) && remainingFiles.length > 0) {
-                throw new Error(`File removal incomplete. ${remainingFiles.length} files still remain. Please try again.`)
+              const remainingFilesToDelete = Array.isArray(remainingFiles) 
+                ? remainingFiles.filter(f => {
+                    const fid = f.id || f.file_id
+                    return fid && filesToDelete.has(fid)
+                  })
+                : []
+              
+              if (remainingFilesToDelete.length > 0) {
+                throw new Error(`File removal incomplete. ${remainingFilesToDelete.length} marked files still remain. Please try again.`)
               }
             }
           } catch (verifyError) {
@@ -385,7 +423,6 @@ export function NewUploadDialog({
           }
         }
         
-        setUploadedFiles([])
         setProgress(20)
         for (let i = 0; i < filesArray.length; i++) {
           const file = filesArray[i]
@@ -595,7 +632,7 @@ export function NewUploadDialog({
           <>
             {currentStep === 1 ? (
               <>
-                <Button variant="outline" onClick={handleCancel} disabled={submitting || uploading || deletingFiles.size > 0}>
+                <Button variant="outline" onClick={handleCancel} disabled={submitting || uploading}>
                   Cancel
                 </Button>
                 <Button
@@ -608,12 +645,12 @@ export function NewUploadDialog({
               </>
             ) : (
               <>
-                <Button variant="outline" onClick={handleBack} disabled={submitting || uploading || deletingFiles.size > 0}>
+                <Button variant="outline" onClick={handleBack} disabled={submitting || uploading}>
                   Back
                 </Button>
                 <Button
                   onClick={handleSubmit}
-                  disabled={submitting || uploading || deletingFiles.size > 0}
+                  disabled={submitting || uploading || (isOverwrite && loadingFiles)}
                   className="bg-green-800 hover:bg-green-800/90 dark:bg-green-700 dark:hover:bg-green-700/90 text-white flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
@@ -837,7 +874,7 @@ export function NewUploadDialog({
                     </div>
                   )}
 
-                  {(files && files.length > 0) || (isOverwrite && uploadedFiles.length > 0) ? (
+                  {(files && files.length > 0) || (isOverwrite && visibleUploadedFiles.length > 0) ? (
                     <div className="pt-2 space-y-2">
                       {(() => {
                         const filesArray = files ? Array.from(files) : []
@@ -920,11 +957,10 @@ export function NewUploadDialog({
                               </div>
                             ))}
 
-                            {isOverwrite && uploadedFiles.map((uploadedFile) => {
+                            {isOverwrite && visibleUploadedFiles.map((uploadedFile) => {
                               const fileId = uploadedFile.id || uploadedFile.file_id
                               const fileName = uploadedFile.filename || uploadedFile.file_name || uploadedFile.name || 'Unknown file'
                               const fileType = uploadedFile.file_type || uploadedFile.type || 'Unknown'
-                              const isDeleting = fileId ? deletingFiles.has(fileId) : false
                               const isMetadata = fileType.toLowerCase().includes('tsv') || fileName.toLowerCase().endsWith('.tsv')
                               
                               return (
@@ -959,18 +995,12 @@ export function NewUploadDialog({
                                     </div>
                                   </div>
                                   <button
-                                    onClick={() => handleDeleteUploadedFile(uploadedFile)}
-                                    disabled={submitting || uploading || isDeleting || !fileId}
+                                    onClick={() => handleMarkFileForDeletion(uploadedFile)}
+                                    disabled={submitting || uploading || !fileId}
                                     className="inline-flex items-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 justify-center text-red-700 dark:text-red-400 hover:bg-red-100 hover:text-red-900 dark:hover:bg-red-800 dark:hover:text-red-50 h-7 w-7 flex-shrink-0"
                                   >
-                                    {isDeleting ? (
-                                      <Loader2 className="h-4 w-4 animate-spin" />
-                                    ) : (
-                                      <X className="h-4 w-4" />
-                                    )}
-                                    <span className="sr-only">
-                                      {isDeleting ? 'Deleting file...' : 'Delete uploaded file'}
-                                    </span>
+                                    <X className="h-4 w-4" />
+                                    <span className="sr-only">Remove uploaded file</span>
                                   </button>
                                 </div>
                               )

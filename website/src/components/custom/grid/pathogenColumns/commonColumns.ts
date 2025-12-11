@@ -62,7 +62,7 @@ export function getCommonColumns<T extends CommonCaseData>(): ColumnDef<T>[] {
 }
 
 export function getCommonFilters<T extends CommonCaseData>(): FilterSpec<T, any>[] {
-  return [
+  const filters: FilterSpec<T, any>[] = [
     f.text<T>('specimen_collector_sample_id', { gateByColumnVisibility: false }),
     f.multiSelect<T>('sample_collected_by', { gateByColumnVisibility: false }),
     f.dateRange<T>('sample_collection_date', { gateByColumnVisibility: false }),
@@ -80,4 +80,14 @@ export function getCommonFilters<T extends CommonCaseData>(): FilterSpec<T, any>
     { ...f.dateRange<T>('sequencing_date'), gateByColumnVisibility: true },
     { ...f.text<T>('reference_genome_accession'), gateByColumnVisibility: true },
   ]
+
+  return filters.map((spec) => {
+    if (spec.type === 'multiSelect' && !spec.optionSource) {
+      return {
+        ...spec,
+        optionSource: { type: 'aggregation', field: spec.id, keyword: false },
+      }
+    }
+    return spec
+  })
 }
