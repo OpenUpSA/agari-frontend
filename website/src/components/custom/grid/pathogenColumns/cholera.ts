@@ -46,6 +46,7 @@ export interface CholeraSpecificData {
   serogroup: string
   serotype: string
   lineage_name: string
+  biotype: string
 
   // Antimicrobial susceptibility testing result (7 total)
   azithromycin_resistance_phenotype: string
@@ -111,6 +112,7 @@ export function getCholeraSpecificColumns(): ColumnDef<CholeraCaseRow>[] {
     // Lineage and variant information
     c.text<CholeraCaseRow>('serogroup', 'Serogroup', { showByDefault: false, group: 'Pathogen Typing' }),
     c.text<CholeraCaseRow>('serotype', 'Serotype', { showByDefault: false, group: 'Pathogen Typing' }),
+    c.text<CholeraCaseRow>('biotype', 'Biotype', { showByDefault: false, group: 'Pathogen Typing' }),
     // lineage_name is already in common columns
 
     // Genomic features
