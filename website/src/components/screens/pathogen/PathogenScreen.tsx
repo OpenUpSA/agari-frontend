@@ -3,22 +3,30 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { PathogenPanel } from '@/components/custom/project/PathogenPanel'
-import { PathogenMapSidebar } from '@/components/pathogenDashboard/PathogenMapSidebar'
+import { PathogenMapSidebar, type LegendValue } from '@/components/pathogenDashboard/PathogenMapSidebar'
 import type { MapDisplayOption } from '@/components/pathogenDashboard/MapDisplayOptions'
 import type { LocationState } from '@/components/pathogenDashboard/LocationFilter'
 import africaTree from '@/constants/provinces'
 import {
+  DEFAULT_MAP_FILTER_OPTION,
+  MAP_FILTER_FIELDS,
+  PATHOGEN_MAP_FILTERS,
+  type MapFilterField,
+  type MapFilterFieldId,
+} from '@/constants/mapFilters'
+import {
   createEmptyRegionTree,
   useDashboardData,
   type PathogenMonthlyRegionTree,
-  type RegionLineageCounts,
+  type RegionFacetCounts,
 } from '@/hooks/useDashboardData'
 import { pathogenService } from '@/services/pathogenService'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 import { LibreMap } from '@/components/custom/LibreMap'
 import { MarkerSvgOverlay } from '@/components/custom/map-markers/MarkerSvgOverlay'
-import { RegionLineagePopup } from '@/components/custom/map-markers/RegionLineagePopup'
-import type { RegionCentroid, RegionLineage } from '@/components/custom/map-markers/types'
+import { RegionValuePopup } from '@/components/custom/map-markers/RegionValuePopup'
+import type { RegionCentroid, RegionFacetValue } from '@/components/custom/map-markers/types'
+import { getFacetColor } from '@/components/custom/map-markers/colors'
 import { FullscreenControl, NavigationControl, Popup, ScaleControl } from 'react-map-gl/maplibre'
 
 export interface PathogenScreenProps {
@@ -94,9 +102,32 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const [timeframe, setTimeframe] = React.useState<Timeframe>('12m')
   const [displayMonth, setDisplayMonth] = React.useState<Date | null>(null)
   const [selectedYear, setSelectedYear] = React.useState<number>(today.getFullYear())
-  const [mapDisplayOption, setMapDisplayOption] = React.useState<MapDisplayOption>('all')
+  const [mapDisplayOption, setMapDisplayOption] = React.useState<MapDisplayOption>(DEFAULT_MAP_FILTER_OPTION)
+  const [selectedValueIds, setSelectedValueIds] = React.useState<Set<string>>(new Set())
   const [currentLocation, setCurrentLocation] = React.useState<LocationState>({ level: 'africa' })
   const [hoveredFeature, setHoveredFeature] = React.useState<RegionCentroid | null>(null)
+
+  const mapFilterOptions = React.useMemo<MapFilterField[]>(() => {
+    const ids = pathogenType ? PATHOGEN_MAP_FILTERS[pathogenType] : null
+    const optionIds = ids && ids.length ? ids : [DEFAULT_MAP_FILTER_OPTION]
+    return optionIds.map((id) => MAP_FILTER_FIELDS[id] ?? MAP_FILTER_FIELDS[DEFAULT_MAP_FILTER_OPTION])
+  }, [pathogenType])
+
+  const activeField = React.useMemo(
+    () => MAP_FILTER_FIELDS[mapDisplayOption] ?? MAP_FILTER_FIELDS[DEFAULT_MAP_FILTER_OPTION],
+    [mapDisplayOption]
+  )
+
+  React.useEffect(() => {
+    if (!mapFilterOptions.find((option) => option.id === mapDisplayOption)) {
+      setMapDisplayOption(mapFilterOptions[0]?.id ?? DEFAULT_MAP_FILTER_OPTION)
+      setSelectedValueIds(new Set())
+    }
+  }, [mapDisplayOption, mapFilterOptions])
+
+  React.useEffect(() => {
+    setSelectedValueIds(new Set())
+  }, [mapDisplayOption])
   const handleFeatureClick = React.useCallback((feature: RegionCentroid) => {
     setHoveredFeature(feature)
     if (feature.clusterSize && feature.clusterSize > 1) {
@@ -123,8 +154,9 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       getRegionAggData({
         type: 'year',
         year: selectedYear,
+        facetId: (activeField.sourceKey as MapFilterFieldId) ?? 'lineage',
       }),
-    [getRegionAggData, selectedYear]
+    [activeField.sourceKey, getRegionAggData, selectedYear]
   )
 
   const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
@@ -225,6 +257,17 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     setDisplayMonth(new Date(Date.UTC(thisYear, new Date().getUTCMonth(), 1)))
   }
 
+  const handleStackedAreaMonthClick = React.useCallback(
+    (date: Date) => {
+      const year = date.getUTCFullYear()
+      const clampedYear = Math.min(Math.max(year, dashboardData.minYear), dashboardData.maxYear)
+      setSelectedYear(clampedYear)
+      setDisplayMonth(new Date(Date.UTC(clampedYear, date.getUTCMonth(), 1)))
+      setTimeframe('monthly')
+    },
+    [dashboardData.maxYear, dashboardData.minYear]
+  )
+
   const isCurrentMonthSelected =
     !!displayMonth &&
     displayMonth.getUTCFullYear() === today.getUTCFullYear() &&
@@ -305,10 +348,25 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     []
   )
 
+  const summarizeCounts = React.useCallback(
+    (counts?: RegionFacetCounts | null, selectionOverride?: Set<string>) => {
+      if (!counts) return { total: 0, values: [] as RegionFacetValue[] }
+      const selection = selectionOverride ?? selectedValueIds
+      const values = Object.entries(counts.byValue)
+        .filter(([, count]) => count > 0)
+        .map(([id, count]) => ({ id, label: id, count, kind: 'value' as const }))
+        .sort((a, b) => b.count - a.count)
+      const filteredValues = selection.size === 0 ? values : values.filter((v) => selection.has(v.id))
+      const total = filteredValues.reduce((sum, v) => sum + v.count, 0)
+      return { total, values: filteredValues }
+    },
+    [selectedValueIds]
+  )
+
   const graphData = monthlyMonths.map((m) => {
     const bucket = bucketByKey.get(monthKey(m.year, m.month))
     const node = getCountsNodeForLocation(bucket?.tree, locationForData)
-    return node?.counts?.total ?? 0
+    return summarizeCounts(node?.counts).total
   })
 
   const graphStartDate = monthlyMonths.length
@@ -326,7 +384,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       : `New isolates in ${selectedYear}`
 
   const countLookup = React.useMemo(() => {
-    const map = new Map<string, RegionLineageCounts>()
+    const map = new Map<string, RegionFacetCounts>()
     const walk = (node: PathogenMonthlyRegionTree['tree'] | undefined, path: string[]) => {
       if (!node) return
       const nextPath = [...path, node.name]
@@ -348,7 +406,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   }
 
   const provinceTree = africaTree as unknown as ProvinceNode
-  const emptyCounts = React.useMemo<RegionLineageCounts>(() => ({ total: 0, byLineage: {} }), [])
+  const emptyCounts = React.useMemo<RegionFacetCounts>(() => ({ total: 0, byValue: {} }), [])
   const getCountsForPath = React.useCallback(
     (path: string[]) => countLookup.get(path.join('|')) ?? emptyCounts,
     [countLookup, emptyCounts]
@@ -362,7 +420,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       ?.filter((child) => child.type === 'subregion')
       .map((region) => ({
         name: region.name,
-        count: getCountsForPath([provinceTree.name, region.name]).total,
+        count: summarizeCounts(getCountsForPath([provinceTree.name, region.name])).total,
       })) ?? []
 
   const countryData = React.useMemo(() => {
@@ -371,11 +429,11 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       const countries = regionNode?.children?.filter((child) => child.type === 'country') ?? []
       return countries.map((country) => ({
         name: country.name,
-        count: getCountsForPath([provinceTree.name, regionNode?.name ?? '', country.name]).total,
+        count: summarizeCounts(getCountsForPath([provinceTree.name, regionNode?.name ?? '', country.name])).total,
       }))
     }
     return []
-  }, [currentLocation, provinceTree, getCountsForPath])
+  }, [currentLocation, provinceTree, getCountsForPath, summarizeCounts])
 
   const provinceData = React.useMemo(() => {
     if (currentLocation.level === 'country' && currentLocation.region && currentLocation.country) {
@@ -384,16 +442,18 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       const provinces = countryNode?.children?.filter((child) => child.type === 'province') ?? []
       return provinces.map((province) => ({
         name: province.name,
-        count: getCountsForPath([
-          provinceTree.name,
-          regionNode?.name ?? '',
-          countryNode?.name ?? '',
-          province.name,
-        ]).total,
+        count: summarizeCounts(
+          getCountsForPath([
+            provinceTree.name,
+            regionNode?.name ?? '',
+            countryNode?.name ?? '',
+            province.name,
+          ])
+        ).total,
       }))
     }
     return []
-  }, [currentLocation, provinceTree, getCountsForPath])
+  }, [currentLocation, provinceTree, getCountsForPath, summarizeCounts])
 
   // Debug logging removed now that aggregation wiring is verified and data issues are known.
 
@@ -475,23 +535,123 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
 
   const activeCounts = React.useMemo(() => {
     const node = getCountsNodeForLocation(activeBucket?.tree, locationForData)
-    return node?.counts?.total ?? 0
-  }, [activeBucket?.tree, getCountsNodeForLocation, locationForData])
+    return summarizeCounts(node?.counts).total
+  }, [activeBucket?.tree, getCountsNodeForLocation, locationForData, summarizeCounts])
+
+  const legendSummary = React.useMemo(
+    () => {
+      if (mapDisplayOption === 'all') return { total: 0, values: [] as RegionFacetValue[] }
+      const node = getCountsNodeForLocation(activeBucket?.tree, locationForData)
+      return summarizeCounts(node?.counts, new Set())
+    },
+    [activeBucket?.tree, getCountsNodeForLocation, locationForData, mapDisplayOption, summarizeCounts]
+  )
+
+  const legendValues = React.useMemo<LegendValue[]>(() => {
+    if (mapDisplayOption === 'all') return []
+    return legendSummary.values.map((value) => ({
+      id: value.id,
+      label: value.label,
+      count: value.count,
+      color: getFacetColor(value),
+    }))
+  }, [legendSummary, mapDisplayOption])
+
+  React.useEffect(() => {
+    if (mapDisplayOption === 'all') return
+    const available = new Set(legendValues.map((v) => v.id))
+    setSelectedValueIds((prev) => {
+      if (prev.size === 0) return prev
+      const filtered = new Set(Array.from(prev).filter((id) => available.has(id)))
+      if (filtered.size === prev.size) return prev
+      return filtered
+    })
+  }, [legendValues, mapDisplayOption])
+
+  const stackedAreaCategories = React.useMemo(() => legendValues.map((value) => value.id), [legendValues])
+
+  const stackedAreaColors = React.useMemo(() => {
+    const colorMap: Record<string, string> = {}
+    legendValues.forEach((value) => {
+      colorMap[value.id] = value.color
+    })
+    return colorMap
+  }, [legendValues])
+
+  const stackedAreaData = React.useMemo(() => {
+    if (mapDisplayOption === 'all' || stackedAreaCategories.length === 0) return []
+    return monthlyMonths.map((m) => {
+      const bucket = bucketByKey.get(monthKey(m.year, m.month))
+      const node = getCountsNodeForLocation(bucket?.tree, locationForData)
+      const counts = node?.counts
+      const row: Record<string, number | string> = {
+        date: new Date(Date.UTC(m.year, m.month - 1, 1)).toISOString(),
+      }
+      stackedAreaCategories.forEach((id) => {
+        row[id] = counts?.byValue[id] ?? 0
+      })
+      return row
+    })
+  }, [
+    bucketByKey,
+    getCountsNodeForLocation,
+    locationForData,
+    mapDisplayOption,
+    monthlyMonths,
+    stackedAreaCategories,
+  ])
+
+  const stackedAreaStartDate = React.useMemo(
+    () =>
+      monthlyMonths.length
+        ? new Date(Date.UTC(monthlyMonths[0].year, monthlyMonths[0].month - 1, 1))
+        : null,
+    [monthlyMonths]
+  )
+
+  const stackedAreaEndDate = React.useMemo(
+    () =>
+      monthlyMonths.length
+        ? new Date(
+            Date.UTC(
+              monthlyMonths[monthlyMonths.length - 1].year,
+              monthlyMonths[monthlyMonths.length - 1].month,
+              0
+            )
+          )
+        : null,
+    [monthlyMonths]
+  )
+
+  const handleToggleLegendValue = React.useCallback(
+    (valueId: string) => {
+      const availableIds = legendValues.map((v) => v.id)
+      setSelectedValueIds((prev) => {
+        const working = prev.size === 0 ? new Set(availableIds) : new Set(prev)
+        if (working.has(valueId)) {
+          working.delete(valueId)
+        } else {
+          working.add(valueId)
+        }
+        if (working.size === 0 || working.size === availableIds.length) return new Set()
+        return working
+      })
+    },
+    [legendValues]
+  )
+
+  const handleSelectAllLegendValues = React.useCallback(() => setSelectedValueIds(new Set()), [])
 
   const regionFeatures = React.useMemo<RegionCentroid[]>(() => {
     if (!activeBucket) return []
     const features: RegionCentroid[] = []
-
-    const lineageList = (counts: RegionLineageCounts): RegionLineage[] =>
-      Object.entries(counts.byLineage)
-        .map(([id, count]) => ({ id, label: id, count, kind: 'lineage' as const }))
-        .sort((a, b) => b.count - a.count)
 
     activeBucket.tree.children?.forEach(subregion => {
       const regionNode = findChild(provinceTree, subregion.name, 'subregion')
       subregion.children?.forEach(country => {
         const countryNode = findChild(regionNode, country.name, 'country')
         if (countryNode?.centroid) {
+          const summary = summarizeCounts(country.counts)
           features.push({
             id: `country-${subregion.name}|${country.name}`,
             name: country.name,
@@ -500,14 +660,15 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
             countryName: country.name,
             longitude: countryNode.centroid[0],
             latitude: countryNode.centroid[1],
-            totalCount: country.counts.total,
-            lineages: lineageList(country.counts)
+            totalCount: summary.total,
+            values: summary.values,
           })
         }
 
         country.children?.forEach(province => {
           const provinceNode = findChild(countryNode, province.name, 'province')
           if (!provinceNode?.centroid) return
+          const summary = summarizeCounts(province.counts)
           features.push({
             id: `province-${subregion.name}|${country.name}|${province.name}`,
             name: province.name,
@@ -517,8 +678,8 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
             provinceName: province.name,
             longitude: provinceNode.centroid[0],
             latitude: provinceNode.centroid[1],
-            totalCount: province.counts.total,
-            lineages: lineageList(province.counts)
+            totalCount: summary.total,
+            values: summary.values,
           })
         })
       })
@@ -535,10 +696,9 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     }
 
     return features.filter(matchesLocation)
-  }, [activeBucket, findChild, locationForData])
+  }, [activeBucket, findChild, locationForData, summarizeCounts])
 
-  const lineagesEnabled = mapDisplayOption === 'lineages'
-  const holeProgress = lineagesEnabled ? 1 : 0
+  const holeProgress = mapDisplayOption === 'all' ? 0 : 1
 
   return (
     <Tabs defaultValue="map" value={activeTab} onValueChange={handleTabChange}>
@@ -584,6 +744,19 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
                 graphEndDate={graphEndDate}
                 mapDisplayOption={mapDisplayOption}
                 onMapDisplayChange={setMapDisplayOption}
+                mapDisplayOptions={mapFilterOptions}
+                legendValues={legendValues}
+                legendTitle={activeField.pluralTitle}
+                selectedLegendValues={selectedValueIds}
+                onToggleLegendValue={handleToggleLegendValue}
+                onSelectAllLegendValues={handleSelectAllLegendValues}
+                stackedAreaData={stackedAreaData}
+                stackedAreaCategories={stackedAreaCategories}
+                stackedAreaColors={stackedAreaColors}
+                stackedAreaStartDate={stackedAreaStartDate}
+                stackedAreaEndDate={stackedAreaEndDate}
+                stackedAreaCurrentDate={displayMonth ?? latestMonthDate}
+                onStackedAreaMonthClick={handleStackedAreaMonthClick}
                 currentLocation={currentLocation}
                 onLocationChange={setCurrentLocation}
                 regionData={regionData}
@@ -605,7 +778,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
                     onHoverFeatureChange={setHoveredFeature}
                     onClickFeature={handleFeatureClick}
                   />
-                  {hoveredFeature && hoveredFeature.lineages && hoveredFeature.lineages.some(l => l.count > 0) && (
+                  {hoveredFeature && hoveredFeature.values && hoveredFeature.values.some(l => l.count > 0) && (
                     <Popup
                       longitude={hoveredFeature.longitude}
                       latitude={hoveredFeature.latitude}
@@ -614,7 +787,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
                       closeButton={false}
                       offset={12}
                     >
-                      <RegionLineagePopup feature={hoveredFeature} />
+                      <RegionValuePopup feature={hoveredFeature} />
                     </Popup>
                   )}
                   <NavigationControl/>

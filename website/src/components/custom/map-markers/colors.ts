@@ -1,4 +1,4 @@
-import type { RegionLineage } from './types'
+import type { RegionFacetValue } from './types'
 
 const BASE_COLORS: string[] = [
   '#2ca02c',
@@ -29,26 +29,26 @@ const darken = (color: string, amount: number) => {
   return `#${((newR << 16) | (newG << 8) | newB).toString(16).padStart(6, '0')}`
 }
 
-export const LINEAGE_COLORS: string[] = [
+export const FACET_COLORS: string[] = [
   ...BASE_COLORS,
   ...BASE_COLORS.map(c => darken(c, 40)),
   ...BASE_COLORS.map(c => darken(c, 20)),
   ...BASE_COLORS.map(c => darken(c, 60))
 ].slice(0, 32)
 
-const lineageToColorIndex = new Map<string, number>()
-const indexToLineage = new Map<number, string>()
+const valueToColorIndex = new Map<string, number>()
+const indexToValue = new Map<number, string>()
 
-export const getLineageColor = (lineage: RegionLineage | string): string => {
-  const id = typeof lineage === 'string' ? lineage : lineage.id
-  const existing = lineageToColorIndex.get(id)
-  if (existing !== undefined) return LINEAGE_COLORS[existing]
+export const getFacetColor = (value: RegionFacetValue | string): string => {
+  const id = typeof value === 'string' ? value : value.id
+  const existing = valueToColorIndex.get(id)
+  if (existing !== undefined) return FACET_COLORS[existing]
 
   let hash = 0
   for (let i = 0; i < id.length; i++) hash = id.charCodeAt(i) + ((hash << 5) - hash)
 
   const BLOCK_SIZE = 8
-  const NUM_BLOCKS = Math.floor(LINEAGE_COLORS.length / BLOCK_SIZE)
+  const NUM_BLOCKS = Math.floor(FACET_COLORS.length / BLOCK_SIZE)
 
   let assignedIndex = -1
 
@@ -57,19 +57,19 @@ export const getLineageColor = (lineage: RegionLineage | string): string => {
     let blockIndex = Math.abs(hash) % BLOCK_SIZE
     for (let i = 0; i < BLOCK_SIZE; i++) {
       const candidateIndex = blockStart + ((blockIndex + i) % BLOCK_SIZE)
-      if (!indexToLineage.has(candidateIndex)) {
+      if (!indexToValue.has(candidateIndex)) {
         assignedIndex = candidateIndex
         break
       }
-      if (indexToLineage.get(candidateIndex) === id) return LINEAGE_COLORS[candidateIndex]
+      if (indexToValue.get(candidateIndex) === id) return FACET_COLORS[candidateIndex]
     }
     if (assignedIndex !== -1) break
   }
 
-  const index = assignedIndex !== -1 ? assignedIndex : Math.abs(hash) % LINEAGE_COLORS.length
+  const index = assignedIndex !== -1 ? assignedIndex : Math.abs(hash) % FACET_COLORS.length
 
-  lineageToColorIndex.set(id, index)
-  indexToLineage.set(index, id)
+  valueToColorIndex.set(id, index)
+  indexToValue.set(index, id)
 
-  return LINEAGE_COLORS[index]
+  return FACET_COLORS[index]
 }

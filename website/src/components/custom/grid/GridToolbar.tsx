@@ -1,23 +1,18 @@
-import * as React from 'react'
 import { Button } from '@/components/ui/button'
-import { Hash, X, SlidersHorizontal } from 'lucide-react'
+import { X } from 'lucide-react'
+import * as React from 'react'
 import type { ColumnDef } from '../grid/useDataGrid'
-import type { FilterRegistry, FilterEntry, FilterSpec, FilterType, DateRange as RegistryDateRange } from './filters/registry'
-import { TextFilter } from './filters/TextFilter'
-import { DateRangeFilter, type DateRange as FilterDateRange } from './filters/DateRangeFilter'
-import { NumberRangeFilter } from './filters/NumberRangeFilter'
-import { MultiSelectFilter } from './filters/MultiSelectFilter'
 import { ArrayAnyFilter } from './filters/ArrayAnyFilter'
-import { GeoRangeFilter } from './filters/GeoRangeFilter'
 import { CountryFilter } from './filters/CountryFilter'
-import { LineageFilter } from './filters/LineageFilter'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Checkbox } from '@/components/ui/checkbox'
+import { DateRangeFilter, type DateRange as FilterDateRange } from './filters/DateRangeFilter'
+import { GeoRangeFilter } from './filters/GeoRangeFilter'
 import { getFilterIcon } from './filters/icons'
+import { LineageFilter } from './filters/LineageFilter'
+import { MultiSelectFilter } from './filters/MultiSelectFilter'
+import { NumberRangeFilter } from './filters/NumberRangeFilter'
+import type { FilterEntry, FilterRegistry, FilterType } from './filters/registry'
+import { TextFilter } from './filters/TextFilter'
+import provincesTree from '@/constants/provinces'
 
 type ColumnVisibility = Record<string, boolean>
 
@@ -38,6 +33,8 @@ export function GridToolbar<T>({
   onChange,
   className = '',
 }: GridToolbarProps<T>) {
+  const provinceMap = React.useMemo(() => buildProvinceMap(provincesTree as any), [])
+
   React.useEffect(() => {
     onChange?.()
   }, [registry.signature])
@@ -112,7 +109,13 @@ export function GridToolbar<T>({
     <div className={`space-y-3 ${className}`}>
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {visibleEntries.map((entry) => (
-          <FilterControl key={entry.spec.id} entry={entry} columns={columns} />
+          <FilterControl
+            key={entry.spec.id}
+            entry={entry}
+            columns={columns}
+            registry={registry}
+            provinceMap={provinceMap}
+          />
         ))}
       </div>
 
@@ -134,7 +137,17 @@ export function GridToolbar<T>({
   )
 }
 
-function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; columns?: ColumnDef<T>[] }) {
+function FilterControl<T>({
+  entry,
+  columns,
+  registry,
+  provinceMap,
+}: {
+  entry: FilterEntry<T, any>
+  columns?: ColumnDef<T>[]
+  registry: FilterRegistry<T>
+  provinceMap: Map<string, string[]>
+}) {
   const { spec, value, setValue, options, bounds } = entry
   
   const label = React.useMemo(() => {
@@ -143,6 +156,8 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
   }, [spec.id, columns])
 
   const icon = getFilterIcon(spec.id)
+
+  console.log(spec)
 
   switch (spec.type) {
     case 'text':
@@ -197,7 +212,11 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
     }
 
     case 'multiSelect': {
-      const opts = options ?? []
+      const baseOptions = options ?? []
+      const opts =
+        spec.id === 'geo_loc_name_state_province_territory'
+          ? restrictProvinces(baseOptions, registry, provinceMap)
+          : baseOptions
       
       if (spec.id === 'geo_loc_name_country') {
         return (
@@ -219,6 +238,7 @@ function FilterControl<T>({ entry, columns }: { entry: FilterEntry<T, any>; colu
         )
       }
       
+      console.log(spec.id + ' falltgrough', opts)
       return (
         <MultiSelectFilter
           label={label}
@@ -280,4 +300,51 @@ function getDefaultValueForColumnType(filterType: FilterType): any {
     default:
       return ''
   }
+}
+
+type ProvinceNode = { name: string; type: string; children?: ProvinceNode[] }
+
+function buildProvinceMap(root: ProvinceNode): Map<string, string[]> {
+  const map = new Map<string, string[]>()
+
+  const visit = (node: ProvinceNode, currentCountry?: string) => {
+    let country = currentCountry
+    if (node.type === 'country') {
+      country = node.name
+    }
+    if (node.type === 'province' && country) {
+      const list = map.get(country) ?? []
+      list.push(node.name)
+      map.set(country, list)
+    }
+    node.children?.forEach((child) => visit(child, country))
+  }
+
+  visit(root, undefined)
+  map.forEach((list, key) => {
+    const deduped = Array.from(new Set(list))
+    deduped.sort((a, b) => a.localeCompare(b))
+    map.set(key, deduped)
+  })
+  return map
+}
+
+function restrictProvinces<T>(
+  baseOptions: readonly string[],
+  registry: FilterRegistry<T>,
+  provinceMap: Map<string, string[]>
+): readonly string[] {
+  const countryEntry = registry.entries.find((e) => e.spec.id === 'geo_loc_name_country')
+  const selected = countryEntry?.value instanceof Set ? Array.from(countryEntry.value) : []
+  if (!selected.length) return baseOptions
+
+  const scoped: string[] = []
+  selected.forEach((country) => {
+    const provinces = provinceMap.get(country)
+    if (provinces) scoped.push(...provinces)
+  })
+  if (scoped.length === 0) return baseOptions
+  const unique = Array.from(new Set(scoped))
+  unique.sort((a, b) => a.localeCompare(b))
+  return unique
 }

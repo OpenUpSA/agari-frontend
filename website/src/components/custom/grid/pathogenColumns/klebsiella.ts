@@ -164,7 +164,7 @@ export function getKlebsiellaSpecificColumns(): ColumnDef<KlebsiellaCaseRow>[] {
 }
 
 export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): FilterSpec<T, any>[] {
-  return [
+  const filters: FilterSpec<T, any>[] = [
     {
       id: 'organism',
       type: 'multiSelect' as const,
@@ -178,6 +178,7 @@ export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): Fil
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).sequenced_by,
       gateByColumnVisibility: true,
+      optionSource: { type: 'aggregation', field: 'sequenced_by', keyword: false },
     },
     {
       id: 'specimen_source_material_category',
@@ -192,6 +193,13 @@ export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): Fil
       defaultValue: new Set<string>(),
       getValue: (r: T) => (r as any).biospecimen,
       gateByColumnVisibility: true,
+    },
+    {
+      id: 'study_id',
+      type: 'text' as const,
+      defaultValue: '',
+      getValue: (r: T) => (r as any).study_id,
+      gateByColumnVisibility: false,
     },
     
     // Sample Collection
@@ -535,4 +543,14 @@ export function getKlebsiellaSpecificFilters<T extends KlebsiellaCaseRow>(): Fil
       gateByColumnVisibility: true,
     },
   ]
+
+  return filters.map((spec) => {
+    if (spec.type === 'multiSelect' && !spec.optionSource) {
+      return {
+        ...spec,
+        optionSource: { type: 'aggregation', field: spec.id, keyword: false },
+      }
+    }
+    return spec
+  })
 }

@@ -262,7 +262,7 @@ export function useFilterRegistry<T>(
 
       return { ...entry, options, bounds }
     })
-  }, [rows, stateEntries, resolveAccessorById])
+  }, [rows, stateEntries, resolveAccessorById, injectedOptions, injectedBounds])
 
   const helpers: PredicateHelpers<T> = React.useMemo(
     () => ({
