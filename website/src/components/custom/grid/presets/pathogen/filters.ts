@@ -2,10 +2,6 @@ import { f } from '@/components/custom/grid/filters/builders'
 import type { FilterSpec } from '@/components/custom/grid/filters/registry'
 import type { PathogenRow } from './types'
 
-/**
- * Pathogen filters preset — mirrors the prototype filter surface with minimal config.
- * Each entry uses one-line DSL helpers and accessors into PathogenRow.
- */
 export function pathogenFilters(): FilterSpec<PathogenRow, any>[] {
   return [
     f.text<PathogenRow>('isolateId', { getValue: (r) => r.isolateId, gateByColumnVisibility: false }),
