@@ -1,5 +1,5 @@
 import type { RegionCentroid, RegionLevel, MarkerMode, MarkerSegment } from './types'
-import { LINEAGE_COLORS, getLineageColor } from './colors'
+import { FACET_COLORS, getFacetColor } from './colors'
 
 export const getZoomWeight = (level: RegionLevel, zoom: number): number => {
   if (level === 'country') return zoom < 5 ? 1 : 0
@@ -8,14 +8,16 @@ export const getZoomWeight = (level: RegionLevel, zoom: number): number => {
 
 export const computeMarkerSegments = (feature: RegionCentroid, mode: MarkerMode): MarkerSegment[] => {
   const segments: MarkerSegment[] = []
-  if (mode === 'circle' || !feature.lineages || feature.lineages.length === 0) {
-    segments.push({ index: 0, fraction: 1, color: LINEAGE_COLORS[0] })
+  if (mode === 'circle' || !feature.values || feature.values.length === 0) {
+    segments.push({ index: 0, fraction: 1, color: FACET_COLORS[0] })
     return segments
   }
-  const positive = feature.lineages.filter(l => l.count > 0)
-  if (positive.length === 1) return [{ index: 0, fraction: 1, color: getLineageColor(positive[0]) }]
+  const positive = feature.values.filter(l => l.count > 0)
+  if (positive.length === 1) return [{ index: 0, fraction: 1, color: getFacetColor(positive[0]) }]
   const total = positive.reduce((sum, l) => sum + l.count, 0) || 1
-  positive.forEach((lineage, i) => segments.push({ index: i, fraction: lineage.count / total, color: getLineageColor(lineage) }))
+  positive.forEach((value, i) =>
+    segments.push({ index: i, fraction: value.count / total, color: getFacetColor(value) })
+  )
   return segments
 }
 

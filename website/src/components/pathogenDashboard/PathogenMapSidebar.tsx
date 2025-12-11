@@ -7,8 +7,17 @@ import type { MapDisplayOption } from './MapDisplayOptions';
 import { PathogenStatsCard } from './PathogenStatsCard';
 import { LocationFilter } from './LocationFilter';
 import type { LocationState } from './LocationFilter';
+import type { MapFilterField } from '@/constants/mapFilters';
+import { StackedAreaChart } from './StackedAreaChart';
 
 type Timeframe = 'monthly' | '12m';
+
+export type LegendValue = {
+  id: string;
+  label: string;
+  count: number;
+  color: string;
+}
 
 interface PathogenMapSidebarProps {
   // Date/Timeframe controls
@@ -39,6 +48,19 @@ interface PathogenMapSidebarProps {
   // Map display
   mapDisplayOption: MapDisplayOption;
   onMapDisplayChange: (value: MapDisplayOption) => void;
+  mapDisplayOptions: MapFilterField[];
+  legendValues?: LegendValue[];
+  legendTitle?: string;
+  selectedLegendValues?: Set<string>;
+  onToggleLegendValue?: (valueId: string) => void;
+  onSelectAllLegendValues?: () => void;
+  stackedAreaData?: Array<Record<string, number | string>>;
+  stackedAreaCategories?: string[];
+  stackedAreaColors?: Record<string, string>;
+  stackedAreaStartDate?: Date | null;
+  stackedAreaEndDate?: Date | null;
+  stackedAreaCurrentDate?: Date | null;
+  onStackedAreaMonthClick?: (date: Date) => void;
   
   // Location filter
   currentLocation: LocationState;
@@ -81,6 +103,19 @@ export function PathogenMapSidebar({
   graphEndDate,
   mapDisplayOption,
   onMapDisplayChange,
+  mapDisplayOptions,
+  legendValues,
+  legendTitle,
+  selectedLegendValues,
+  onToggleLegendValue,
+  onSelectAllLegendValues,
+  stackedAreaData,
+  stackedAreaCategories,
+  stackedAreaColors,
+  stackedAreaStartDate,
+  stackedAreaEndDate,
+  stackedAreaCurrentDate,
+  onStackedAreaMonthClick,
   currentLocation,
   onLocationChange,
   regionData,
@@ -208,23 +243,83 @@ export function PathogenMapSidebar({
           <CardTitle className="text-base font-semibold">Map Display</CardTitle>
         </CardHeader>
         <CardContent>
-          <MapDisplayOptions value={mapDisplayOption} onChange={onMapDisplayChange} />
+          <MapDisplayOptions value={mapDisplayOption} options={mapDisplayOptions} onChange={onMapDisplayChange} />
         </CardContent>
       </Card>
 
-      {mapDisplayOption === 'lineages' && false && (
+      {mapDisplayOption !== 'all' && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">Lineage proportions</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-base font-semibold">{legendTitle || 'Filter values'}</CardTitle>
+            {legendValues && legendValues.length > 0 && (
+              <button
+                type="button"
+                onClick={onSelectAllLegendValues}
+                className="text-xs font-medium text-green-800 hover:text-green-900 dark:text-green-300 dark:hover:text-green-200"
+              >
+                Select all
+              </button>
+            )}
           </CardHeader>
           <CardContent>
-            <div className="h-40 w-full rounded-lg border border-dashed border-gray-300 dark:border-gray-700 flex items-center justify-center">
-              <span className="text-sm text-gray-500 dark:text-gray-400">Lineage graph placeholder</span>
-            </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-3">
-              Lineage view will visualize lineage proportions over time. Placeholder shown while graph is under
-              construction.
-            </p>
+            {legendValues && legendValues.length > 0 ? (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {legendValues.map((item) => {
+                  const isSelected =
+                    !selectedLegendValues?.size || selectedLegendValues?.has(item.id)
+                  return (
+                    <label
+                      key={item.id}
+                      className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-50 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => onToggleLegendValue?.(item.id)}
+                        className="h-4 w-4 accent-green-800 focus:outline-none focus:ring-0 border-gray-300 dark:border-gray-600 dark:bg-gray-700"
+                        style={{ accentColor: '#166534' }}
+                      />
+                      <span
+                        className="inline-block h-3 w-3 rounded-sm border border-gray-200"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <span className="flex-1 truncate">{item.label}</span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400 tabular-nums">
+                        {item.count}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500 dark:text-gray-400">No values available for this view.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {mapDisplayOption !== 'all' &&
+        stackedAreaData &&
+        stackedAreaData.length > 0 &&
+        stackedAreaCategories &&
+        stackedAreaCategories.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base font-semibold">
+              {legendTitle ? `${legendTitle} over time` : 'Value proportions over time'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <StackedAreaChart
+              data={stackedAreaData}
+              categories={stackedAreaCategories}
+              colors={stackedAreaColors ?? {}}
+              className="min-h-[8rem] lg:min-h-[6rem]"
+              startDate={stackedAreaStartDate ?? undefined}
+              endDate={stackedAreaEndDate ?? undefined}
+              currentDate={stackedAreaCurrentDate ?? undefined}
+              onMonthClick={onStackedAreaMonthClick}
+            />
           </CardContent>
         </Card>
       )}

@@ -38,13 +38,15 @@ export const MarkerSvgOverlay: React.FC<MarkerSvgOverlayProps> = (props) => {
   const clusteredFeatures = React.useMemo(() => {
     if (!map) return visibleFeatures
 
-    const combineLineages = (items: typeof visibleFeatures) => {
-      const totals = new Map<string, { id: string, label: string, count: number, kind?: 'lineage' | 'mutation' }>()
+    const combineValues = (items: typeof visibleFeatures) => {
+      const totals = new Map<string, { id: string, label: string, count: number, kind?: 'value' | 'mutation' }>()
       items.forEach(({ feature }) => {
-        feature.lineages?.forEach(l => {
-          const existing = totals.get(l.id)
-          totals.set(l.id, { id: l.id, label: l.label, kind: l.kind, count: (existing?.count ?? 0) + l.count })
-        })
+        feature.values
+          ?.filter(l => l.count > 0)
+          .forEach(l => {
+            const existing = totals.get(l.id)
+            totals.set(l.id, { id: l.id, label: l.label, kind: l.kind, count: (existing?.count ?? 0) + l.count })
+          })
       })
       return Array.from(totals.values()).sort((a, b) => b.count - a.count)
     }
@@ -91,7 +93,7 @@ export const MarkerSvgOverlay: React.FC<MarkerSvgOverlayProps> = (props) => {
             longitude: centroid.lng / (centroid.weight || members.length),
             latitude: centroid.lat / (centroid.weight || members.length),
             totalCount: total,
-            lineages: combineLineages(members)
+            values: combineValues(members)
           },
           zoomWeight: entry.zoomWeight
         })

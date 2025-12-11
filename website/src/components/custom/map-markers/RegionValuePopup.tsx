@@ -1,14 +1,14 @@
 import * as React from 'react'
 import type { RegionCentroid } from './types'
-import { getLineageColor } from './colors'
+import { getFacetColor } from './colors'
 
-type RegionLineagePopupProps = {
+type RegionValuePopupProps = {
   feature: RegionCentroid
 }
 
-export const RegionLineagePopup: React.FC<RegionLineagePopupProps> = ({ feature }) => {
-  const lineages = feature.lineages?.filter(l => l.count > 0) ?? []
-  if (lineages.length === 0) return null
+export const RegionValuePopup: React.FC<RegionValuePopupProps> = ({ feature }) => {
+  const values = feature.values?.filter(l => l.count > 0) ?? []
+  if (values.length === 0) return null
 
   return (
     <div style={{ minWidth: 180, backgroundColor: 'var(--white)' }}>
@@ -20,10 +20,13 @@ export const RegionLineagePopup: React.FC<RegionLineagePopupProps> = ({ feature 
         {feature.level === 'country' ? 'Country' : 'Province'} • Total: {feature.totalCount}
       </div>
       <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 4 }}>
-        {lineages.map((lin) => {
-          const color = getLineageColor(lin)
+        {values.map((value) => {
+          const color = getFacetColor(value)
           return (
-            <li key={lin.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'black' }}>
+            <li
+              key={value.id}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'black' }}
+            >
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span
                   style={{
@@ -33,9 +36,9 @@ export const RegionLineagePopup: React.FC<RegionLineagePopupProps> = ({ feature 
                     background: color
                   }}
                 />
-                {lin.label}
+                {value.label}
               </span>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{lin.count}</span>
+              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{value.count}</span>
             </li>
           )
         })}

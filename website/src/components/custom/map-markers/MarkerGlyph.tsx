@@ -45,7 +45,7 @@ export const MarkerGlyph: React.FC<MarkerGlyphProps> = (props) => {
 
   const circleSegs = computeMarkerSegments(feature, modeCircle)
   const donutSegs = computeMarkerSegments(feature, modeDonut)
-  const lineageOpacity = progress
+  const valueOpacity = progress
   const monoOpacity = 1 - progress
 
   const ringThickness = Math.max(1, chartRadius - holeRadius)
@@ -118,7 +118,7 @@ export const MarkerGlyph: React.FC<MarkerGlyphProps> = (props) => {
         />
       )}
       {renderSegments(circleSegs, monoOpacity, 'mono')}
-      {renderSegments(donutSegs, lineageOpacity, 'lineage')}
+      {renderSegments(donutSegs, valueOpacity, 'value')}
       {holeRadius > 0 && <circle cx={0} cy={0} r={holeRadius} fill="#ddd" style={{ transition: `r ${TRANSITION_MS}ms ease` }} />}
       <text
         x={0}
