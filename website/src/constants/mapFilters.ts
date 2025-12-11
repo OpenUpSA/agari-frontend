@@ -141,7 +141,7 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
     pluralTitle: 'Sequencing types',
     valueLabel: 'Sequencing type',
     sourceKey: 'sequencing_type',
-    sourceField: 'sequencing_type.keyword',
+    sourceField: 'sequence_type.keyword',
   },
   resistance_phenotype: {
     id: 'resistance_phenotype',
