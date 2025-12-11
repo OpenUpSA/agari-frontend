@@ -126,20 +126,12 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
     const expiresAt = payload.exp;
     
     if (now >= expiresAt - 30) {
-      try {
-        token = await authService.refreshAccessToken();
-      } catch (refreshError) {
-        console.error('Token refresh failed:', refreshError);
-        await authService.logout();
-        throw new Error('Authentication session expired. Please login again.');
-      }
+      token = await authService.refreshAccessToken();
     }
   } catch (tokenCheckError) {
     try {
       token = await authService.refreshAccessToken();
     } catch (refreshError) {
-      console.error('Token refresh failed after check error:', refreshError);
-      await authService.logout();
       throw new Error('Authentication session expired. Please login again.');
     }
   }
@@ -196,12 +188,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
         }
         const response = await fetchWithTimeout(url, options, timeoutMs);
 
-        if (response.status === 401 || response.status === 403) {
-          console.error('Authentication error - logging out');
-          await authService.logout();
-          throw new Error('Authentication session expired. Please login again.');
-        }
-
         if (response.ok && isProjectRequest && response.status === 200) {
           const responseText = await response.text();
           
@@ -229,10 +215,6 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
         lastError = error as Error;
         
         if (error instanceof Error) {
-          if (error.message.includes('Authentication session expired')) {
-            throw error;
-          }
-          
           if (error.message.includes('401') || 
               error.message.includes('403') || 
               error.message.includes('400') || 
@@ -304,9 +286,7 @@ export const songApi = {
 export const scoreApi = {
   initUpload: async (objectId: string, fileSize: number, md5: string) => {
     const token = authService.getToken();
-    if (!token) {
-      throw new Error('No authentication token available');
-    }
+    if (!token) throw new Error('No authentication token available');
     
     const body = `fileSize=${fileSize}&md5=${md5}&overwrite=true`;
     
@@ -319,12 +299,6 @@ export const scoreApi = {
         },
         body: body,
       });
-
-      if (response.status === 401 || response.status === 403) {
-        console.error('Authentication error in initUpload - logging out');
-        await authService.logout();
-        throw new Error('Authentication session expired. Please login again.');
-      }
       
       if (!response.ok) {
         const responseText = await response.text();
