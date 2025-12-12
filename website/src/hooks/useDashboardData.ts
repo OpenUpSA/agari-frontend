@@ -46,6 +46,7 @@ export interface PathogenMonthlyRegionTree {
   year: number
   month: number
   tree: RegionNodeWithCounts
+  unmatchedProvinces?: Record<string, Record<string, RegionFacetCounts>> // country -> province -> counts
 }
 
 export interface RegionTreeAggregations {
@@ -429,13 +430,13 @@ export const useDashboardData = (): UseDashboardDataResult => {
         now: options?.now,
       })
 
-      const byPathogen: Record<string, { year: number; month: number; tree: RegionNodeWithCounts; lookup: RegionLookup }[]> = {}
+      const byPathogen: Record<string, { year: number; month: number; tree: RegionNodeWithCounts; lookup: RegionLookup; unmatched: Record<string, Record<string, RegionFacetCounts>> }[]> = {}
 
       const ensureBuckets = (pathogenKey: string) => {
         if (byPathogen[pathogenKey]) return byPathogen[pathogenKey]
         byPathogen[pathogenKey] = months.map(({ year, month }) => {
           const { tree, lookup } = buildRegionTreeWithLookup()
-          return { year, month, tree, lookup }
+          return { year, month, tree, lookup, unmatched: {} }
         })
         return byPathogen[pathogenKey]
       }
@@ -454,6 +455,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
         const provinceRaw = strings[stateId] ?? ''
         const normalizedCountryKey = normalizeCountryKey(countryRaw)
         const normalizedProvinceKey = normalizeProvinceKey(provinceRaw)
+        const provinceKey = provinceRaw ? normalizedProvinceKey || provinceRaw : 'Unknown'
 
         const applyToBucket = (bucketIndex: number) => {
           const bucket = buckets[bucketIndex]
@@ -464,7 +466,32 @@ export const useDashboardData = (): UseDashboardDataResult => {
             bucket.lookup.countries.get(countryRaw) || bucket.lookup.countryIndex.get(normalizedCountryKey)
           const targetNode = provinceNode ?? countryNode
 
-          addCounts(targetNode ?? countryNode, valueId, count)
+          if (provinceNode) {
+            addCounts(provinceNode, valueId, count)
+            return
+          }
+
+          const recordUnmatched = () => {
+            const byCountry = bucket.unmatched[countryRaw || 'Unknown'] || (bucket.unmatched[countryRaw || 'Unknown'] = {})
+            const provinceCounts = byCountry[provinceKey] || (byCountry[provinceKey] = { total: 0, byValue: {} })
+            addCounts({ name: provinceRaw || 'Unknown', counts: provinceCounts }, valueId, count)
+            if (process.env.NODE_ENV !== 'production' && count > 0) {
+              console.debug('Unmatched province count', {
+                country: countryRaw || 'Unknown',
+                province: provinceRaw || 'Unknown',
+                count,
+                valueId,
+              })
+            }
+          }
+
+          if (countryNode) {
+            addCounts(countryNode, valueId, count)
+            recordUnmatched()
+            return
+          }
+
+          recordUnmatched()
         }
 
         applyToBucket(targetIndex)
@@ -496,13 +523,21 @@ export const useDashboardData = (): UseDashboardDataResult => {
               totalBucket.lookup.countryIndex.get(normalizeCountryKey(countryName))
             mergeFacetCounts(targetCountry, countryNode.counts)
           })
+
+          Object.entries(monthlyBucket.unmatched).forEach(([countryName, provinces]) => {
+            const totalCountry = (totalBucket.unmatched[countryName] ||= {})
+            Object.entries(provinces).forEach(([provinceKey, counts]) => {
+              const totalCounts = (totalCountry[provinceKey] ||= { total: 0, byValue: {} })
+              mergeFacetCounts({ name: provinceKey, counts: totalCounts }, counts)
+            })
+          })
         }
       })
 
       const cleaned: Record<string, PathogenMonthlyRegionTree[]> = {}
 
       Object.entries(byPathogen).forEach(([pathogenKey, buckets]) => {
-        cleaned[pathogenKey] = buckets.map(({ year, month, tree }) => {
+        cleaned[pathogenKey] = buckets.map(({ year, month, tree, unmatched }) => {
           const rollupOnly = (node: RegionNodeWithCounts): RegionNodeWithCounts => {
             const childResults = node.children?.map(child => rollupOnly(child)) ?? []
             let total = node.counts.total
@@ -522,7 +557,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
           }
 
           const rolledUp = rollupOnly(tree)
-          return { year, month, tree: rolledUp }
+          return { year, month, tree: rolledUp, unmatchedProvinces: unmatched }
         })
       })
 

@@ -71,10 +71,10 @@ export const DateControlCard: React.FC<DateControlCardProps> = ({
               <span className="sr-only">Next year</span>
             </Button>
           </div>
-          <Button variant="outline" size="sm" className="h-9 w-full mt-4">
+          {/* <Button variant="outline" size="sm" className="h-9 w-full mt-4">
             <Download className="mr-2 h-4 w-4" />
             Download report
-          </Button>
+          </Button> */}
         </div>
       </CardContent>
     </Card>

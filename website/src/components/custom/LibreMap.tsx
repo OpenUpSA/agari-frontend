@@ -110,9 +110,7 @@ export const LibreMap = React.forwardRef<MapRef, MapComponentProps>(function Map
 
   const handleLoad = React.useCallback(
     (event:any) => {
-      console.log('map loaded')
       const map = innerRef.current?.getMap?.()
-      console.log("MAP", map)
       map?.resize()
       onLoad?.(event)
     },
