@@ -85,7 +85,7 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
     pluralTitle: 'Drug resistance',
     valueLabel: 'Drug resistance',
     sourceKey: 'drug_resistance',
-    sourceField: 'drug_resistance.keyword',
+    sourceField: 'drug_resistance_type.keyword',
   },
   diagnostic_resistance: {
     id: 'diagnostic_resistance',
@@ -93,7 +93,7 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
     pluralTitle: 'Diagnostic resistance',
     valueLabel: 'Diagnostic resistance',
     sourceKey: 'diagnostic_resistance',
-    sourceField: 'diagnostic_resistance.keyword',
+    sourceField: 'diagnostic_resistance_type.keyword',
   },
   resistance_type: {
     id: 'resistance_type',
@@ -101,7 +101,7 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
     pluralTitle: 'Resistance types',
     valueLabel: 'Resistance type',
     sourceKey: 'resistance_type',
-    sourceField: 'resistance_type.keyword',
+    sourceField: 'insecticide_resistance_type.keyword',
   },
   resistance_mechanism: {
     id: 'resistance_mechanism',
@@ -109,7 +109,7 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
     pluralTitle: 'Resistance mechanisms',
     valueLabel: 'Resistance mechanism',
     sourceKey: 'resistance_mechanism',
-    sourceField: 'resistance_mechanism.keyword',
+    sourceField: 'insecticide_resistance_mechanism.keyword',
   },
   other_lineages: {
     id: 'other_lineages',
