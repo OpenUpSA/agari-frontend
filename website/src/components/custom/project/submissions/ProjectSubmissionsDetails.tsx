@@ -831,7 +831,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           setSequenceErrors([])
         }
   
-        if (validationResult.validated && typeof validationResult.validated === 'number' && validationResult.validated > 0) {
+          if (typeof validationResult.total_isolates === 'number' || typeof validationResult.validated === 'number') {
           const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
             ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
             : null

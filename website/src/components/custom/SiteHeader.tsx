@@ -6,6 +6,7 @@ import { ChevronDown, Settings, User, LogOut, Laptop, Moon, Sun, Menu } from 'lu
 import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useUser } from '@/components/providers/UserProvider'
 import { Logo } from '@/components/custom/Logo'
+import { AfCDCLogo } from '@/components/custom/AfCDCLogo'
 import { useUserPrefs } from '@/hooks/useUserPrefs'
 
 const pathogenLinks: Record<string, string> = {
@@ -94,9 +95,13 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
       <div className="max-w-[1440px] mx-auto px-6">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-center gap-6">
-            <Link to="/" aria-label="Homepage">
-              <Logo themeOverride={isLightHeaderRoute ? 'light' : undefined} />
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link to="/" aria-label="Homepage">
+                <Logo themeOverride={isLightHeaderRoute ? 'light' : undefined} />
+              </Link>
+              <div className={`h-8 w-px ${isLightHeaderRoute ? 'bg-gray-300' : 'bg-gray-300 dark:bg-gray-700'}`} />
+              <AfCDCLogo themeOverride={isLightHeaderRoute ? 'light' : undefined} />
+            </div>
 
             <div className="flex gap-1">
               {currentUser && <Link to="/dashboard">

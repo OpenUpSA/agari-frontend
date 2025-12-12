@@ -165,7 +165,6 @@ export function MembersSection({
     }
 
     try {
-      // Backend does NOT send email notification when user is enabled (only when disabled)
       const response = await folioApi.enableUser(member.id);
 
       if (!response.ok) {
@@ -190,20 +189,19 @@ export function MembersSection({
     }
 
     try {
-      const response = await folioApi.disableUser(member.id);
-
+      const response = await folioApi.hardDeleteUser(member.id);
       if (!response.ok) {
         throw new Error(`Failed to delete user: ${response.status}`);
       }
 
       toast.success(`Successfully deleted ${member.name} from the platform.`);
-
-      if (onMemberUpdated) {
-        onMemberUpdated();
-      }
-
+  
       setDeleteDialogOpen(false);
       setMemberToDelete(null);
+  
+      if (onMemberUpdated) {
+        await onMemberUpdated();
+      }
     } catch (error) {
       console.error('Failed to delete user:', error);
       toast.error(`Failed to delete ${member.name}`);

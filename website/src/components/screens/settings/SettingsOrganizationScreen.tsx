@@ -271,9 +271,9 @@ export function SettingsOrganizationScreen() {
     setIsInviteDialogOpen(true)
   }
 
-  const handleMemberUpdated = React.useCallback(() => {
+  const handleMemberUpdated = React.useCallback(async () => {
     if (orgId) {
-      queryClient.refetchQueries({ queryKey: ['organisation-members', orgId] });
+      await queryClient.invalidateQueries({ queryKey: ['organisation-members', orgId] });
     }
   }, [orgId, queryClient]);
 
@@ -365,20 +365,25 @@ export function SettingsOrganizationScreen() {
         );
         
         const validResults = results
-          .map((r, index) => {
-            if (r.status === 'fulfilled' && r.value !== null) {
+        .map((r, index) => {
+          if (r.status === 'fulfilled' && r.value !== null) {
+            const projectId = userAssignedProjectIds[index];
+            const isFallbackTitle = r.value.title === `Project ${projectId}`;
+            if (!isFallbackTitle) {
               return r.value;
-            } else {
-              const projectId = userAssignedProjectIds[index];
-              return { id: projectId, title: `Project ${projectId}` };
             }
-          })
-          .filter(project => project !== null);
+          }
+          return null;
+        })
+        .filter((project): project is {id: string; title: string} => project !== null);
         userAssignedProjects.push(...validResults);
       }
       
+      const validProjectIds = new Set(userAssignedProjects.map(p => p.id));
+      const filteredUserRoles = userRoles.filter(role => validProjectIds.has(role.projectId));
+      
       setManageRoleData({
-        projectRoles: userRoles,
+        projectRoles: filteredUserRoles,
         availableProjects: userAssignedProjects
       });
       

@@ -5,6 +5,7 @@ import { PathogenCard } from '@/components/dashboard/PathogenCard';
 import { useDashboardData, type PathogenMonthlyCountries } from '@/hooks/useDashboardData';
 import { pathogenService } from '@/services/pathogenService';
 import { getAfricanCountries } from '@/utils/provinceUtils';
+import Footer from '@/components/landing/components/Footer';
 
 type Timeframe = 'monthly' | '12m';
 
@@ -411,6 +412,9 @@ export default function DashboardScreen() {
           </div>
         </div>
       </div>
+
+      {/* Footer */}
+      <Footer />
     </>
   );
 }

@@ -415,6 +415,11 @@ export const folioApi = {
       method: 'POST',
     }),
 
+  hardDeleteUser: (userId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}/hard-delete`, {
+      method: 'DELETE',
+    }),
+
   updateUserProfile: async (userId: string, data: { 
     name?: string; 
     surname?: string; 
