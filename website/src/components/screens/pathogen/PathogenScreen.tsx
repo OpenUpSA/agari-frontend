@@ -20,6 +20,7 @@ import {
   type PathogenMonthlyRegionTree,
   type RegionFacetCounts,
 } from '@/hooks/useDashboardData'
+import { normalizeCountryKey } from '@/constants/locationAliases'
 import { pathogenService } from '@/services/pathogenService'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 import { LibreMap } from '@/components/custom/LibreMap'
@@ -28,9 +29,18 @@ import { RegionValuePopup } from '@/components/custom/map-markers/RegionValuePop
 import type { RegionCentroid, RegionFacetValue } from '@/components/custom/map-markers/types'
 import { getFacetColor } from '@/components/custom/map-markers/colors'
 import { FullscreenControl, NavigationControl, Popup, ScaleControl } from 'react-map-gl/maplibre'
+import { downloadPathogenMapReport } from '@/utils/pathogenMapReport'
+import { toast } from 'sonner'
 
 export interface PathogenScreenProps {
   pathogenSlug: string
+}
+
+const debugLog = (...args: unknown[]) => {
+  if (process.env.NODE_ENV !== 'production') {
+    // eslint-disable-next-line no-console
+    console.log(...args)
+  }
 }
 
 type Timeframe = 'monthly' | '12m'
@@ -286,11 +296,6 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
         : (latestMonthDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
       : `Jan ${selectedYear} - Dec ${selectedYear}`
 
-  const handleDownload = () => {
-    console.log('Download report')
-    // TODO: Implement download logic
-  }
-
   const pathogenRegionBuckets: PathogenMonthlyRegionTree[] = React.useMemo(() => {
     if (pathogenId && regionAggData.byPathogen[pathogenId]) {
       return regionAggData.byPathogen[pathogenId]
@@ -350,7 +355,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
 
   const summarizeCounts = React.useCallback(
     (counts?: RegionFacetCounts | null, selectionOverride?: Set<string>) => {
-      if (!counts) return { total: 0, values: [] as RegionFacetValue[] }
+      if (!counts || !counts.byValue) return { total: 0, values: [] as RegionFacetValue[] }
       const selection = selectionOverride ?? selectedValueIds
       const values = Object.entries(counts.byValue)
         .filter(([, count]) => count > 0)
@@ -363,17 +368,64 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     [selectedValueIds]
   )
 
-  const graphData = monthlyMonths.map((m) => {
-    const bucket = bucketByKey.get(monthKey(m.year, m.month))
-    const node = getCountsNodeForLocation(bucket?.tree, locationForData)
-    return summarizeCounts(node?.counts).total
-  })
+  const mergeCountsMutable = React.useCallback((target: RegionFacetCounts, source?: RegionFacetCounts | null) => {
+    if (!source) return
+    target.total += source.total
+    Object.entries(source.byValue).forEach(([id, value]) => {
+      target.byValue[id] = (target.byValue[id] ?? 0) + value
+    })
+  }, [])
 
-  const graphStartDate = monthlyMonths.length
-    ? new Date(Date.UTC(monthlyMonths[0].year, monthlyMonths[0].month - 1, 1)).toISOString()
-    : today.toISOString()
-  const graphEndDate = new Date(Date.UTC(selectedYear, 11, 31)).toISOString()
-  const hasCurrentMonthData = monthlyMonths.length > 0
+  const mergeCounts = React.useCallback((a?: RegionFacetCounts | null, b?: RegionFacetCounts | null): RegionFacetCounts => {
+    const result: RegionFacetCounts = { total: 0, byValue: {} }
+    const apply = (src?: RegionFacetCounts | null) => {
+      if (!src) return
+      result.total += src.total
+      Object.entries(src.byValue).forEach(([id, value]) => {
+        result.byValue[id] = (result.byValue[id] ?? 0) + value
+      })
+    }
+    apply(a)
+    apply(b)
+    return result
+  }, [])
+
+  const aggregateCounts = React.useCallback(
+    (list: Array<RegionFacetCounts | null | undefined>) =>
+      list.reduce<RegionFacetCounts>(
+        (acc, counts) => mergeCounts(acc, counts),
+        { total: 0, byValue: {} }
+      ),
+    [mergeCounts]
+  )
+
+  const computeUnknownProvinceCounts = React.useCallback(
+    (countryCounts?: RegionFacetCounts | null, provinceCounts: Array<RegionFacetCounts | null | undefined> = []) => {
+      if (!countryCounts) return null
+      const provinceTotals = aggregateCounts(provinceCounts)
+      const byValue: Record<string, number> = {}
+      let total = 0
+
+      const keys = new Set([...Object.keys(countryCounts.byValue), ...Object.keys(provinceTotals.byValue)])
+      keys.forEach((key) => {
+        const remaining = (countryCounts.byValue[key] ?? 0) - (provinceTotals.byValue[key] ?? 0)
+        if (remaining > 0) {
+          byValue[key] = remaining
+          total += remaining
+        }
+      })
+
+      const totalRemaining = countryCounts.total - provinceTotals.total
+      if (total <= 0 && totalRemaining > 0) {
+        // Fallback in case per-value subtraction missed counts (e.g. value not present in byValue)
+        total = totalRemaining
+      }
+
+      if (total <= 0) return null
+      return { total, byValue }
+    },
+    [aggregateCounts]
+  )
 
   const isolateLabel =
     timeframe === 'monthly'
@@ -407,10 +459,151 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
 
   const provinceTree = africaTree as unknown as ProvinceNode
   const emptyCounts = React.useMemo<RegionFacetCounts>(() => ({ total: 0, byValue: {} }), [])
+  const regionByCountry = React.useMemo(() => {
+    const map = new Map<string, string>()
+    provinceTree.children?.forEach((region) => {
+      if (region.type !== 'subregion') return
+      region.children?.forEach((country) => {
+        if (country.type === 'country') {
+          map.set(country.name, region.name)
+        }
+      })
+    })
+    return map
+  }, [provinceTree])
+
+  const regionByNormalized = React.useMemo(() => {
+    const map = new Map<string, string>()
+    provinceTree.children?.forEach((region) => {
+      if (region.type !== 'subregion') return
+      region.children?.forEach((country) => {
+        if (country.type === 'country') {
+          map.set(normalizeCountryKey(country.name), region.name)
+        }
+      })
+    })
+    return map
+  }, [provinceTree])
+
+  const countryByNormalized = React.useMemo(() => {
+    const map = new Map<string, string>()
+    provinceTree.children?.forEach((region) => {
+      if (region.type !== 'subregion') return
+      region.children?.forEach((country) => {
+        if (country.type === 'country') {
+          map.set(normalizeCountryKey(country.name), country.name)
+        }
+      })
+    })
+    return map
+  }, [provinceTree])
+
+  const aggregateUnmatched = React.useCallback(
+    (bucket: PathogenMonthlyRegionTree | null | undefined) => {
+      const byCountry = new Map<string, RegionFacetCounts>() // always used for Unknown rows/markers
+      const extraByRegion = new Map<string, RegionFacetCounts>() // only for countries not present in tree
+      const extraContinent: RegionFacetCounts = { total: 0, byValue: {} }
+      const seenCountries = new Set<string>()
+
+      if (!bucket) return { byCountry, extraByRegion, extraContinent }
+
+      const addExtrasToMaps = (countryName: string, counts?: RegionFacetCounts | null) => {
+        if (!counts || counts.total <= 0) return
+        const normalized = normalizeCountryKey(countryName)
+        const canonicalCountry = countryByNormalized.get(normalized) ?? countryName
+        const regionName = regionByCountry.get(canonicalCountry) || regionByNormalized.get(normalized)
+
+        if (regionName) {
+          const regionCounts = extraByRegion.get(regionName) ?? { total: 0, byValue: {} }
+          extraByRegion.set(regionName, mergeCounts(regionCounts, counts))
+        }
+        mergeCountsMutable(extraContinent, counts)
+      }
+
+      bucket.tree.children?.forEach((subregion) => {
+        subregion.children?.forEach((country) => {
+          const provinceSummaries = country.children?.map((p) => p.counts) ?? []
+          const normalized = normalizeCountryKey(country.name)
+          const canonicalCountry = countryByNormalized.get(normalized) ?? country.name
+          seenCountries.add(canonicalCountry)
+
+          const explicitUnmatched = bucket.unmatchedProvinces?.[country.name]
+          const unknownCounts = explicitUnmatched
+            ? aggregateCounts(Object.values(explicitUnmatched))
+            : computeUnknownProvinceCounts(country.counts, provinceSummaries)
+
+          if (unknownCounts && unknownCounts.total > 0) {
+            byCountry.set(canonicalCountry, unknownCounts)
+          }
+        })
+      })
+
+      if (bucket.unmatchedProvinces) {
+        Object.entries(bucket.unmatchedProvinces).forEach(([countryName, provinces]) => {
+          const normalized = normalizeCountryKey(countryName)
+          const canonicalCountry = countryByNormalized.get(normalized) ?? countryName
+          if (seenCountries.has(canonicalCountry)) return
+          const aggregated = aggregateCounts(Object.values(provinces))
+          if (aggregated.total > 0) {
+            byCountry.set(canonicalCountry, aggregated)
+            addExtrasToMaps(canonicalCountry, aggregated)
+          }
+        })
+      }
+
+      if (process.env.NODE_ENV !== 'production') {
+        // debugLog('Unmatched summary', {
+        //   bucket: bucket ? `${bucket.year}-${bucket.month}` : 'none',
+        //   countriesWithUnknown: Array.from(byCountry.keys()),
+        //   totalUnknownFromMissingCountries: extraContinent.total,
+        // })
+      }
+
+      return { byCountry, extraByRegion, extraContinent }
+    },
+    [aggregateCounts, computeUnknownProvinceCounts, countryByNormalized, mergeCounts, mergeCountsMutable, regionByCountry, regionByNormalized]
+  )
+
+  const unmatchedActive = React.useMemo(() => aggregateUnmatched(activeBucket), [activeBucket, aggregateUnmatched])
+  const getCountsWithUnmatched = React.useCallback(
+    (bucket: PathogenMonthlyRegionTree | null | undefined, location: LocationState) => {
+      const baseNode = getCountsNodeForLocation(bucket?.tree, location)
+      const aggregates = aggregateUnmatched(bucket)
+
+      if (location.level === 'country') {
+        return baseNode?.counts ?? aggregates.byCountry.get(location.country) ?? emptyCounts
+      }
+
+      if (location.level === 'region' && location.region) {
+        const extra = aggregates.extraByRegion.get(location.region)
+        return mergeCounts(baseNode?.counts, extra)
+      }
+
+      if (location.level === 'africa') {
+        return mergeCounts(baseNode?.counts, aggregates.extraContinent)
+      }
+
+      return baseNode?.counts ?? emptyCounts
+    },
+    [aggregateUnmatched, emptyCounts, getCountsNodeForLocation, mergeCounts]
+  )
   const getCountsForPath = React.useCallback(
     (path: string[]) => countLookup.get(path.join('|')) ?? emptyCounts,
     [countLookup, emptyCounts]
   )
+
+  const graphData = monthlyMonths.map((m) => {
+    const bucket = bucketByKey.get(monthKey(m.year, m.month))
+    const combined = getCountsWithUnmatched(bucket ?? null, locationForData)
+    return summarizeCounts(combined).total
+  })
+
+  const graphStartDate = monthlyMonths.length
+    ? new Date(Date.UTC(monthlyMonths[0].year, monthlyMonths[0].month - 1, 1)).toISOString()
+    : today.toISOString()
+  const graphEndDate = new Date(Date.UTC(selectedYear, 11, 31)).toISOString()
+  const hasCurrentMonthData = monthlyMonths.length > 0
+
 
   const findChild = (node: ProvinceNode | undefined, name: string, type?: ProvinceNode['type']) =>
     node?.children?.find((child) => child.name === name && (!type || child.type === type))
@@ -420,7 +613,12 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       ?.filter((child) => child.type === 'subregion')
       .map((region) => ({
         name: region.name,
-        count: summarizeCounts(getCountsForPath([provinceTree.name, region.name])).total,
+        count: summarizeCounts(
+          mergeCounts(
+            getCountsForPath([provinceTree.name, region.name]),
+            unmatchedActive.extraByRegion.get(region.name)
+          )
+        ).total,
       })) ?? []
 
   const countryData = React.useMemo(() => {
@@ -429,18 +627,23 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       const countries = regionNode?.children?.filter((child) => child.type === 'country') ?? []
       return countries.map((country) => ({
         name: country.name,
-        count: summarizeCounts(getCountsForPath([provinceTree.name, regionNode?.name ?? '', country.name])).total,
+        count: summarizeCounts(
+          mergeCounts(
+            getCountsForPath([provinceTree.name, regionNode?.name ?? '', country.name]),
+            null // base tree country counts already include unmatched; extras handled separately
+          )
+        ).total,
       }))
     }
     return []
-  }, [currentLocation, provinceTree, getCountsForPath, summarizeCounts])
+  }, [currentLocation, getCountsForPath, mergeCounts, provinceTree, summarizeCounts, unmatchedActive])
 
   const provinceData = React.useMemo(() => {
     if (currentLocation.level === 'country' && currentLocation.region && currentLocation.country) {
       const regionNode = findChild(provinceTree, currentLocation.region, 'subregion')
       const countryNode = findChild(regionNode, currentLocation.country, 'country')
       const provinces = countryNode?.children?.filter((child) => child.type === 'province') ?? []
-      return provinces.map((province) => ({
+      const rows = provinces.map((province) => ({
         name: province.name,
         count: summarizeCounts(
           getCountsForPath([
@@ -451,9 +654,24 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
           ])
         ).total,
       }))
+
+      const unmatchedCounts =
+        unmatchedActive.byCountry.get(currentLocation.country) ||
+        computeUnknownProvinceCounts(
+          getCountsForPath([provinceTree.name, regionNode?.name ?? '', countryNode?.name ?? '']),
+          provinces.map((p) =>
+            getCountsForPath([provinceTree.name, regionNode?.name ?? '', countryNode?.name ?? '', p.name])
+          )
+        )
+      const unknownCount = summarizeCounts(unmatchedCounts).total
+      if (unknownCount > 0) {
+        rows.push({ name: 'Unknown', count: unknownCount })
+      }
+
+      return rows
     }
     return []
-  }, [currentLocation, provinceTree, getCountsForPath, summarizeCounts])
+  }, [computeUnknownProvinceCounts, currentLocation, getCountsForPath, provinceTree, summarizeCounts, unmatchedActive])
 
   // Debug logging removed now that aggregation wiring is verified and data issues are known.
 
@@ -534,17 +752,17 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const currentBounds = React.useMemo(() => getBoundsForLocation(currentLocation), [currentLocation, getBoundsForLocation])
 
   const activeCounts = React.useMemo(() => {
-    const node = getCountsNodeForLocation(activeBucket?.tree, locationForData)
-    return summarizeCounts(node?.counts).total
-  }, [activeBucket?.tree, getCountsNodeForLocation, locationForData, summarizeCounts])
+    const combined = getCountsWithUnmatched(activeBucket, locationForData)
+    return summarizeCounts(combined).total
+  }, [activeBucket, getCountsWithUnmatched, locationForData, summarizeCounts])
 
   const legendSummary = React.useMemo(
     () => {
       if (mapDisplayOption === 'all') return { total: 0, values: [] as RegionFacetValue[] }
-      const node = getCountsNodeForLocation(activeBucket?.tree, locationForData)
-      return summarizeCounts(node?.counts, new Set())
+      const combined = getCountsWithUnmatched(activeBucket, locationForData)
+      return summarizeCounts(combined, new Set())
     },
-    [activeBucket?.tree, getCountsNodeForLocation, locationForData, mapDisplayOption, summarizeCounts]
+    [activeBucket, getCountsWithUnmatched, locationForData, mapDisplayOption, summarizeCounts]
   )
 
   const legendValues = React.useMemo<LegendValue[]>(() => {
@@ -556,6 +774,62 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
       color: getFacetColor(value),
     }))
   }, [legendSummary, mapDisplayOption])
+
+  const handleDownload = React.useCallback(() => {
+    const monthlyBucketsForYear =
+      timeframe === '12m'
+        ? pathogenRegionBuckets.filter((bucket) => bucket.year === selectedYear && bucket.month !== 0)
+        : []
+    const bucketsForReport =
+      timeframe === '12m' && monthlyBucketsForYear.length > 0
+        ? monthlyBucketsForYear
+        : activeBucket
+        ? [activeBucket]
+        : []
+    const primaryBucket = bucketsForReport[0] ?? activeBucket
+    if (!primaryBucket) {
+      toast.error('No data available to download for this view.')
+      return
+    }
+    const locationForReport =
+      locationForData.level === 'country'
+        ? { level: 'country', region: locationForData.region, country: locationForData.country }
+        : locationForData
+    try {
+      const result = downloadPathogenMapReport({
+        pathogenName: title(pathogenSlug),
+        pathogenSlug,
+        displayDateString,
+        bucket: primaryBucket,
+        buckets: bucketsForReport,
+        activeField,
+        mapDisplayOption,
+        selectedValueIds,
+        legendValues,
+        locationForData: locationForReport,
+        summarizeCounts,
+      })
+      if (!result) {
+        toast.error('Unable to generate report.')
+      }
+    } catch (error) {
+      console.error('Failed to download pathogen map report', error)
+      toast.error('Failed to download report')
+    }
+  }, [
+    activeBucket,
+    activeField,
+    displayDateString,
+    legendValues,
+    locationForData,
+    mapDisplayOption,
+    pathogenSlug,
+    pathogenRegionBuckets,
+    selectedValueIds,
+    selectedYear,
+    summarizeCounts,
+    timeframe,
+  ])
 
   React.useEffect(() => {
     if (mapDisplayOption === 'all') return
@@ -582,8 +856,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     if (mapDisplayOption === 'all' || stackedAreaCategories.length === 0) return []
     return monthlyMonths.map((m) => {
       const bucket = bucketByKey.get(monthKey(m.year, m.month))
-      const node = getCountsNodeForLocation(bucket?.tree, locationForData)
-      const counts = node?.counts
+      const counts = getCountsWithUnmatched(bucket ?? null, locationForData)
       const row: Record<string, number | string> = {
         date: new Date(Date.UTC(m.year, m.month - 1, 1)).toISOString(),
       }
@@ -594,7 +867,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     })
   }, [
     bucketByKey,
-    getCountsNodeForLocation,
+    getCountsWithUnmatched,
     locationForData,
     mapDisplayOption,
     monthlyMonths,
@@ -645,11 +918,26 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const regionFeatures = React.useMemo<RegionCentroid[]>(() => {
     if (!activeBucket) return []
     const features: RegionCentroid[] = []
+    if (process.env.NODE_ENV !== 'production') {
+      const unmatched = unmatchedActive.byCountry
+      const locationKey =
+        locationForData.level === 'country'
+          ? locationForData.country
+          : locationForData.level === 'region'
+          ? locationForData.region
+          : 'africa'
+      // debugLog('Building features', {
+      //   location: locationForData,
+      //   unmatchedCountries: Array.from(unmatched.keys()),
+      //   unmatchedForLocation: locationKey ? unmatched.get(locationKey) : undefined,
+      // })
+    }
 
     activeBucket.tree.children?.forEach(subregion => {
       const regionNode = findChild(provinceTree, subregion.name, 'subregion')
       subregion.children?.forEach(country => {
         const countryNode = findChild(regionNode, country.name, 'country')
+        const provinceSummaries = country.children?.map((p) => p.counts) ?? []
         if (countryNode?.centroid) {
           const summary = summarizeCounts(country.counts)
           features.push({
@@ -682,21 +970,40 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
             values: summary.values,
           })
         })
+
+        const unmatchedAggregates =
+          unmatchedActive.byCountry.get(country.name) ||
+          computeUnknownProvinceCounts(country.counts, provinceSummaries)
+        if (unmatchedAggregates && countryNode?.centroid) {
+          const summary = summarizeCounts(unmatchedAggregates)
+          features.push({
+            id: `province-unmatched-${subregion.name}|${country.name}|unknown`,
+            name: 'Unknown',
+            level: 'province',
+            regionName: subregion.name,
+            countryName: country.name,
+            provinceName: 'Unknown',
+            longitude: countryNode.centroid![0],
+            latitude: countryNode.centroid![1],
+            totalCount: summary.total,
+            values: summary.values,
+          })
+        }
       })
     })
 
-    const matchesLocation = (feature: RegionCentroid) => {
-      if (locationForData.level === 'region') {
-        return feature.regionName === locationForData.region
+      const matchesLocation = (feature: RegionCentroid) => {
+        if (locationForData.level === 'region') {
+          return feature.regionName === locationForData.region
+        }
+        if (locationForData.level === 'country') {
+          return feature.countryName === locationForData.country
+        }
+        return true
       }
-      if (locationForData.level === 'country') {
-        return feature.countryName === locationForData.country
-      }
-      return true
-    }
 
     return features.filter(matchesLocation)
-  }, [activeBucket, findChild, locationForData, summarizeCounts])
+  }, [activeBucket, findChild, locationForData, summarizeCounts, unmatchedActive])
 
   const holeProgress = mapDisplayOption === 'all' ? 0 : 1
 
