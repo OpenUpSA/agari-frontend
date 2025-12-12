@@ -127,22 +127,22 @@ export function NewUploadDialog({
     const pathogenName = pathogen.name.toLowerCase()
     
     const pathogenTemplateMap: Record<string, string> = {
-      'cholera': 'cholera',
-      'mpox': 'mpox',
-      'klebsiella': 'klebsiella_pneumoniae',
-      'klebsiella_pneumoniae': 'klebsiella_pneumoniae',
-      'klebsiella pneumoniae': 'klebsiella_pneumoniae',
-      'covid-19': 'SARS-CoV-2_template_2',
-      'covid19': 'SARS-CoV-2_template_2',
-      'sars-cov-2': 'SARS-CoV-2_template_2',
-      'malaria_human': 'malaria_human_template',
-      'malaria-human': 'malaria_human_template',
-      'malaria human': 'malaria_human_template',
-      'malaria - human': 'malaria_human_template',
-      'malaria_vector': 'malaria_vector_template',
-      'malaria-vector': 'malaria_vector_template',
-      'malaria vector': 'malaria_vector_template',
-      'malaria - vector': 'malaria_vector_template',
+      'cholera': 'Cholera ',
+      'mpox': 'Mpox ',
+      'klebsiella': 'Klebsiella ',
+      'klebsiella_pneumoniae': 'Klebsiella ',
+      'klebsiella pneumoniae': 'Klebsiella ',
+      'covid-19': 'SARS-CoV-2',
+      'covid19': 'SARS-CoV-2',
+      'sars-cov-2': 'SARS-CoV-2',
+      'malaria_human': 'Malaria(human)',
+      'malaria-human': 'Malaria(human)',
+      'malaria human': 'Malaria(human)',
+      'malaria - human': 'Malaria(human)',
+      'malaria_vector': 'Malaria(vector)',
+      'malaria-vector': 'Malaria(vector)',
+      'malaria vector': 'Malaria(vector)',
+      'malaria - vector': 'Malaria(vector)',
     }
     
     const templateName = pathogenTemplateMap[pathogenName]
@@ -150,16 +150,9 @@ export function NewUploadDialog({
       return null
     }
     
-    if (templateName === 'malaria_human_template' || templateName === 'malaria_vector_template' || templateName === 'SARS-CoV-2_template_2') {
-      return [{
-        url: `/templates/${templateName}.xlsx`,
-        filename: `${templateName}.xlsx`
-      }]
-    }
-    
     return [{
-      url: `/templates/${templateName}_metadata_template.xlsx`,
-      filename: `${templateName}_metadata_template.xlsx`
+      url: `/templates/${templateName}.xls`,
+      filename: `${templateName}.xls`
     }]
   }
   
