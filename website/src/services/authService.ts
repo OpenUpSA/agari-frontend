@@ -64,52 +64,8 @@ class AuthService {
   }
 
   async requestMagicLink(email: string, sendEmail: boolean = true): Promise<any> {
-    const baseUrl = this.getKeycloakBaseUrl();
-    
-    const tokenResponse = await fetch(`${baseUrl}/token`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Accept': 'application/json'
-      },
-      body: new URLSearchParams({
-        client_id: this.keycloakConfig.clientId,
-        client_secret: this.keycloakConfig.clientSecret,
-        grant_type: 'client_credentials'
-      })
-    });
-
-    if (!tokenResponse.ok) {
-      throw new Error('Failed to get admin token');
-    }
-
-    const { access_token } = await tokenResponse.json();
-
-    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
-    const magicLinkUrl = `${keycloakBaseUrl}/magic-link`;
-    const response = await fetch(magicLinkUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${access_token}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        email,
-        client_id: this.keycloakConfig.clientId,
-        redirect_uri: this.getRedirectUri(),
-        expiration_seconds: 3600,
-        force_create: true,
-        send_email: sendEmail
-      })
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error_description || 'Failed to generate magic link');
-    }
-
-    return await response.json();
+    console.warn('requestMagicLink is deprecated, use createUserMagicLink instead');
+    return this.createUserMagicLink(email, sendEmail);
   }
 
   async getUserPermissions(): Promise<{
@@ -183,27 +139,52 @@ class AuthService {
 
     const { access_token } = await tokenResponse.json();
     
-    const response = await fetch(`${serviceUrls.folio}/users/`, {
+    const checkResponse = await fetch(`${serviceUrls.folio}/info/userid`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${access_token}`,
         'Content-Type': 'application/json',
-        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        email: email
+      })
+    });
+  
+    if (!checkResponse.ok) {
+      const error = await checkResponse.json().catch(() => ({ error: 'Unknown error' }));
+      
+      if (error.error && error.error.includes('not found')) {
+        throw new Error('NO_ACCOUNT_FOUND');
+      }
+      
+      throw new Error(error.error || 'Failed to verify account');
+    }
+  
+    const magicLinkResponse = await fetch(`${serviceUrls.folio}/users/`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${access_token}`,
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         email,
         redirect_uri: this.getRedirectUri(),
-        expiration_seconds: 3600,
         send_email: sendEmail
       })
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ message: 'Unknown error' }));
-      throw new Error(error.message || `Failed to create user with magic link: ${response.status}`);
+  
+    if (!magicLinkResponse.ok) {
+      const error = await magicLinkResponse.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(error.error || 'Failed to generate magic link');
     }
-
-    return await response.json();
+  
+    const data = await magicLinkResponse.json();
+    
+    return {
+      message: sendEmail ? 'Magic link sent successfully' : 'Magic link created successfully',
+      email: email,
+      user_id: data.user_id
+    };
   }
 
   async acceptTerms(): Promise<void> {

@@ -11,6 +11,7 @@ export function LoginScreen(props: any) {
   const [email, setEmail] = useState('');
   const [invalidCodeReason, setInvalidCodeReason] = useState<'expired' | 'invalid'>(props?.invalidCodeReason || 'expired');
   const [otpKey, setOtpKey] = useState(0);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     if (search?.emailChanged === 'true') {
@@ -49,8 +50,8 @@ export function LoginScreen(props: any) {
 
       {phase === 'username' && (
         <>
-          <div className="w-full max-w-[340px] bg-background rounded-xl shadow-md px-10 py-8">
-            <div className="relative min-h-[184px]">
+          <div className="w-full max-w-[340px] bg-background rounded-xl shadow-md px-10 pt-8 pb-6">
+            <div className="relative" style={{ minHeight: hasError ? '260px' : '184px' }}>
               <TransitionPhase isActive={phase === 'username'}>
                 <TransitionItem isActive={phase === 'username'} delay={75} direction="up">
                   <div className="text-center mb-8">
@@ -59,7 +60,7 @@ export function LoginScreen(props: any) {
                   </div>
                 </TransitionItem>
                 <TransitionItem isActive={phase === 'username'} delay={150} direction="down">
-                  <LoginForm onSuccess={handleUsernameSuccess} />
+                  <LoginForm onSuccess={handleUsernameSuccess} onErrorChange={setHasError} />
                 </TransitionItem>
               </TransitionPhase>
             </div>

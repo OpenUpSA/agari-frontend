@@ -7,9 +7,10 @@ import { authService } from "@/services/authService";
 
 interface LoginFormProps {
   onSuccess: (username: string) => void;
+  onErrorChange?: (hasError: boolean) => void;
 }
 
-export function LoginForm({ onSuccess }: LoginFormProps) {
+export function LoginForm({ onSuccess, onErrorChange }: LoginFormProps) {
   const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -30,26 +31,28 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
 
   const mutation = useMutation({
     mutationFn: async (email: string) => {
-      localStorage.setItem('magic_link_waiting', 'true');
-      localStorage.setItem('magic_link_waiting_timestamp', Date.now().toString());
-      
       setError(null);
-      onSuccess(email);
       
       try {
         const result = await authService.createUserMagicLink(email, true);
+        
+        localStorage.setItem('magic_link_waiting', 'true');
+        localStorage.setItem('magic_link_waiting_timestamp', Date.now().toString());
+        onSuccess(email);
+        
         return email;
       } catch (error) {
-
-        console.error('Magic link request error:', error);
-        localStorage.removeItem('magic_link_waiting');
+        if (error instanceof Error && error.message === 'NO_ACCOUNT_FOUND') {
+          throw new Error('No account found with this email address. Please contact your organization administrator for an invitation.');
+        }
         throw error;
       }
     },
     onSuccess: (email: string) => {
     },
     onError: (error: Error) => {
-      console.error('Magic link request error:', error);
+      setError(error.message);
+      onErrorChange?.(true);
       localStorage.removeItem('magic_link_waiting');
     },
   });
@@ -58,6 +61,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     e.preventDefault();
     if (username.trim()) {
       setError(null);
+      onErrorChange?.(false);
       mutation.mutate(username.trim());
     }
   };
@@ -76,7 +80,10 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
             value={username}
             onChange={(e) => {
               setUsername(e.target.value);
-              if (error) setError(null);
+              if (error) {
+                setError(null);
+                onErrorChange?.(false);
+              }
             }}
             autoComplete="email"
             autoFocus
