@@ -128,7 +128,7 @@ export function NewUploadDialog({
     
     const pathogenTemplateMap: Record<string, string> = {
       'cholera': 'Cholera ',
-      'mpox': 'Mpox ',
+      'mpox': 'Mpox',
       'klebsiella': 'Klebsiella ',
       'klebsiella_pneumoniae': 'Klebsiella ',
       'klebsiella pneumoniae': 'Klebsiella ',
