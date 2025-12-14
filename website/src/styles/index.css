@@ -5,12 +5,14 @@
 
 html {
   font-size: 87.5%;
+  overscroll-behavior: none;
 }
 
 body {
   @apply m-0;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
 }
 
 @import './tailwind.defaults.css';

@@ -128,6 +128,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [sequenceErrors, setSequenceErrors] = React.useState<any[]>([])
   const [activityLog, setActivityLog] = React.useState<FrontendActivityLogEntry[]>([])
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
+  const [activityLogPaginating, setActivityLogPaginating] = React.useState(false)
   const [activityLogError, setActivityLogError] = React.useState<string | null>(null)
   const [activityLogPagination, setActivityLogPagination] = React.useState<ActivityLogPagination | null>(null)
   const [activityLogPage, setActivityLogPage] = React.useState(1)
@@ -398,8 +399,14 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const fetchActivityLog = React.useCallback(async (page: number = 1) => {
     if (!projectId || !submissionId) return
     
+    const isInitialLoad = page === 1 && activityLog.length === 0;
+    
     try {
-      setActivityLogLoading(true)
+      if (isInitialLoad) {
+        setActivityLogLoading(true)
+      } else {
+        setActivityLogPaginating(true)
+      }
       setActivityLogError(null)
   
       let response = await folioApi.getActivityLog(submissionId, { page, limit: 5 })
@@ -465,9 +472,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         setActivityLogPagination(null)
         setActivityLogError(error instanceof Error ? error.message : 'Failed to load activity log')
       } finally {
-        setActivityLogLoading(false)
+        if (isInitialLoad) {
+          setActivityLogLoading(false)
+        } else {
+          setActivityLogPaginating(false)
+        }
       }
-  }, [projectId, submissionId, orgMembers])
+  }, [projectId, submissionId, orgMembers, activityLog.length])
 
   React.useEffect(() => {
     fetchActivityLog(activityLogPage)
@@ -679,18 +690,14 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   //   invalidIsolateClauses,
   // ])
 
-  React.useEffect(() => {
-    const fetchSubmissionData = async () => {
+    const refreshSubmissionData = React.useCallback(async () => {
       try {
-        setLoading(true)
-        
         const projectData = await projectService.getProject(projectId)
         setProject(projectData)
         
         const submission2Response = await folioApi.getSubmission2(projectId, submissionId)
         
         if (!submission2Response.ok) {
-          setLoading(false)
           return
         }
         
@@ -754,7 +761,6 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           setSubmissionErrors([])
           setTotalRecordsCount(0)
           setStudyData({ study_id: submissionDataRaw.study_id })
-          setLoading(false)
           return
         }
         
@@ -830,7 +836,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         } else {
           setSequenceErrors([])
         }
-  
+
           if (typeof validationResult.total_isolates === 'number' || typeof validationResult.validated === 'number') {
           const pathogenType = (projectData.info?.pathogenId && pathogensQuery.data) 
             ? pathogenService.getPathogenTypeFromId(projectData.info.pathogenId, pathogensQuery.data) 
@@ -843,14 +849,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
             setValidatedCount(0)
             setSequenceErrorCount(0)
             setStudyData({ study_id: submissionDataRaw.study_id })
-            setLoading(false)
             return
           }
           
           const totalIsolates = validationResult.total_isolates || validationResult.validated
           const validatedIsolates = validationResult.validated
           const sequenceErrors = validationResult.sequence_errors_count || 
-                                 (Array.isArray(validationResult.sequence_errors) ? validationResult.sequence_errors.length : 0)
+                                (Array.isArray(validationResult.sequence_errors) ? validationResult.sequence_errors.length : 0)
           
           setTotalRecordsCount(totalIsolates)
           setValidatedCount(validatedIsolates)
@@ -884,18 +889,28 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         }
         
         setStudyData({ study_id: submissionDataRaw.study_id })
-        setLoading(false)
         
       } catch (error) {
         console.error('Error fetching submission:', error)
         setAnalyses([])
         setTotalRecordsCount(0)
+      }
+    }, [projectId, submissionId, pathogensQuery.data])
+
+    React.useEffect(() => {
+      const fetchSubmissionData = async () => {
+        try {
+          setLoading(true)
+          await refreshSubmissionData()
+          setLoading(false)
+        } catch (error) {
+          console.error('Error fetching submission:', error)
         setLoading(false)
       }
     }
 
     fetchSubmissionData()
-  }, [projectId, submissionId, searchParams, pathogensQuery.data])
+  }, [projectId, submissionId, searchParams, refreshSubmissionData])
 
   if (loading) {
     return (
@@ -1040,7 +1055,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       
       setValidationStatus('validated')
       
-      toast.success(`Unpublished submission '${submission.title}' - returned to draft status.`)
+      toast.success(`Unpublished submission '${submission.title}'`)
       
       queryClient.setQueryData(['project', projectId, 'submissions'], (oldData: any[]) => {
         if (!oldData) return oldData;
@@ -1075,6 +1090,8 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           queryKey: ['pathogen']
         })
       }
+      
+      await refreshSubmissionData()
     } catch (error) {
       toast.error('Failed to unpublish', {
         description: error instanceof Error ? error.message : 'Unknown error occurred'
@@ -1198,6 +1215,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   }
 
   const getOverwriteButtonTooltip = () => {
+    if (!isDraft) {
+      return "Cannot overwrite published submissions. Unpublish first."
+    }
     if (validationStatus === 'validating') {
       return "Please wait for validation to complete before overwriting"
     }
@@ -1310,7 +1330,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               <Button 
                 variant="outline" 
                 onClick={() => setIsEditDialogOpen(true)}
-                disabled={validationStatus === 'validating'}
+                disabled={!isDraft || validationStatus === 'validating'}
               >
                 <Upload className="mr-2 h-4 w-4" />
                 Overwrite

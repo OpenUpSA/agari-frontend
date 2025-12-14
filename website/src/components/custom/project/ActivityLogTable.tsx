@@ -14,6 +14,7 @@ interface ActivityLogTableProps {
   projectId: string;
   logEntries?: FrontendActivityLogEntry[];
   loading?: boolean;
+  paginating?: boolean;
   error?: string | null;
   pagination?: ActivityLogPagination | null;
   onPageChange?: (page: number) => void;
@@ -23,6 +24,7 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({
   projectId,
   logEntries = [],
   loading = false,
+  paginating = false,
   error = null,
   pagination = null,
   onPageChange
