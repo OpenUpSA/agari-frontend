@@ -646,16 +646,6 @@ export const folioApi = {
       body: JSON.stringify(data),
     }),
 
-  publishSubmission: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/publish`, {
-      method: 'POST',
-    }),
-
-  unpublishSubmission: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/unpublish`, {
-      method: 'POST',
-    }),
-
   createSubmission2: (projectId: string, data: { submission_name: string }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2`, {
       method: 'POST',
