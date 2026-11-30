@@ -1,0 +1,38 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://agari.localhost:8080",
+      "localStorage": [
+        {
+          "name": "agari_refresh_token",
+          "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJyZWZyZXNoIiwiZXhwIjoxNzk2NjUxNjU2LCJpYXQiOjE3OTYwNDY4NTYsImp0aSI6ImI2ZGMxNWE5NGQxODRkMmViYzIzODRiNWExNDkxNTUyIiwic3ViIjoiYWRlNzY3OTUtZmY4Yi00OTFjLWJhYTMtN2JkMWM3YjMwYWE3IiwicHJlZmVycmVkX3VzZXJuYW1lIjoidGUtdmlld0BhZ2FyaS5sb2NhbGhvc3QiLCJlbWFpbCI6InRlLXZpZXdAYWdhcmkubG9jYWxob3N0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsIm5hbWUiOiJVQVQiLCJzdXJuYW1lIjoiUHJvamVjdCBWaWV3ZXIiLCJnaXZlbl9uYW1lIjoiVUFUIiwiZmFtaWx5X25hbWUiOiJQcm9qZWN0IFZpZXdlciIsInRpdGxlIjoiIiwiYmlvIjoiIiwicHJlZmVyZW5jZXMiOnt9LCJhY2NlcHRlZF90ZXJtcyI6dHJ1ZSwiYWNjZXB0ZWRfZ292ZXJuYW5jZSI6dHJ1ZSwib3JnYW5pc2F0aW9uX2lkIjpbImM5YmM5ZDY0LWIzZmEtNGJiOC1iODYxLTJlYTFjZGNhOWNiMCJdLCJncm91cHMiOltdLCJwcm9qZWN0LWFkbWluIjpbXSwicHJvamVjdC1jb250cmlidXRvciI6W10sInByb2plY3Qtdmlld2VyIjpbIjQ4M2Q5ZTliLWE0YmUtNGEzOC1iNDFiLWM0NDc1ZDk5NGRlOCIsIjUyN2FkMGZiLTE2NmEtNDYxNS1iNzU2LTU2NDU4ZDBkZjVhZCJdLCJhenAiOiJkbXMiLCJpc3MiOiJodHRwOi8vYXBpLmFnYXJpLmxvY2FsaG9zdDo4MDgwIn0.cEx1C0O_4i0CUm5QlEMs9gMqQvc6f-gqCOAQEnkrwmI"
+        },
+        {
+          "name": "agari_access_token",
+          "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJleHAiOjE3OTYwNTA0NTYsImlhdCI6MTc5NjA0Njg1NiwianRpIjoiN2FiMDMwOTkzYTY0NDFkMzg0OTRjOGU5OTM4NWVjZGUiLCJzdWIiOiJhZGU3Njc5NS1mZjhiLTQ5MWMtYmFhMy03YmQxYzdiMzBhYTciLCJwcmVmZXJyZWRfdXNlcm5hbWUiOiJ0ZS12aWV3QGFnYXJpLmxvY2FsaG9zdCIsImVtYWlsIjoidGUtdmlld0BhZ2FyaS5sb2NhbGhvc3QiLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwibmFtZSI6IlVBVCIsInN1cm5hbWUiOiJQcm9qZWN0IFZpZXdlciIsImdpdmVuX25hbWUiOiJVQVQiLCJmYW1pbHlfbmFtZSI6IlByb2plY3QgVmlld2VyIiwidGl0bGUiOiIiLCJiaW8iOiIiLCJwcmVmZXJlbmNlcyI6e30sImFjY2VwdGVkX3Rlcm1zIjp0cnVlLCJhY2NlcHRlZF9nb3Zlcm5hbmNlIjp0cnVlLCJvcmdhbmlzYXRpb25faWQiOlsiYzliYzlkNjQtYjNmYS00YmI4LWI4NjEtMmVhMWNkY2E5Y2IwIl0sImdyb3VwcyI6W10sInByb2plY3QtYWRtaW4iOltdLCJwcm9qZWN0LWNvbnRyaWJ1dG9yIjpbXSwicHJvamVjdC12aWV3ZXIiOlsiNDgzZDllOWItYTRiZS00YTM4LWI0MWItYzQ0NzVkOTk0ZGU4IiwiNTI3YWQwZmItMTY2YS00NjE1LWI3NTYtNTY0NThkMGRmNWFkIl0sImF6cCI6ImRtcyIsImlzcyI6Imh0dHA6Ly9hcGkuYWdhcmkubG9jYWxob3N0OjgwODAifQ.636hp-7R2HOFQ4H3SeQDr7W7mtnd3Sxy126Sj7jl73Y"
+        },
+        {
+          "name": "agari_token_expiry",
+          "value": "1796050456520"
+        },
+        {
+          "name": "magic_link_waiting",
+          "value": "true"
+        },
+        {
+          "name": "agari_login_email",
+          "value": "te-view@agari.localhost"
+        },
+        {
+          "name": "agari_fresh_login",
+          "value": "true"
+        },
+        {
+          "name": "magic_link_waiting_timestamp",
+          "value": "1796046856013"
+        }
+      ]
+    }
+  ]
+}

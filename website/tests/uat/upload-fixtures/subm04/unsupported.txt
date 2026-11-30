@@ -1,0 +1,1 @@
+This file type must be ignored by the upload drop zone.

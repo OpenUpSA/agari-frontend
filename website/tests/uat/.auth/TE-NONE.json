@@ -1,0 +1,38 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://agari.localhost:8080",
+      "localStorage": [
+        {
+          "name": "agari_refresh_token",
+          "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJyZWZyZXNoIiwiZXhwIjoxNzk2NjUxNjU4LCJpYXQiOjE3OTYwNDY4NTgsImp0aSI6IjUyZWI1MzMwZjNkZTRhN2NiMTgyZDQxZDc0NjY3ZDE0Iiwic3ViIjoiY2NhMzA4N2MtM2U5ZS00ZTY4LTk2MGItOTQxNmFjNjAxODY1IiwicHJlZmVycmVkX3VzZXJuYW1lIjoidGUtbm9uZUBhZ2FyaS5sb2NhbGhvc3QiLCJlbWFpbCI6InRlLW5vbmVAYWdhcmkubG9jYWxob3N0IiwiZW1haWxfdmVyaWZpZWQiOnRydWUsIm5hbWUiOiJVQVQiLCJzdXJuYW1lIjoiTm8gUHJvamVjdCIsImdpdmVuX25hbWUiOiJVQVQiLCJmYW1pbHlfbmFtZSI6Ik5vIFByb2plY3QiLCJ0aXRsZSI6IiIsImJpbyI6IiIsInByZWZlcmVuY2VzIjp7fSwiYWNjZXB0ZWRfdGVybXMiOnRydWUsImFjY2VwdGVkX2dvdmVybmFuY2UiOnRydWUsIm9yZ2FuaXNhdGlvbl9pZCI6W10sImdyb3VwcyI6W10sInByb2plY3QtYWRtaW4iOltdLCJwcm9qZWN0LWNvbnRyaWJ1dG9yIjpbXSwicHJvamVjdC12aWV3ZXIiOltdLCJhenAiOiJkbXMiLCJpc3MiOiJodHRwOi8vYXBpLmFnYXJpLmxvY2FsaG9zdDo4MDgwIn0.Q-9Ly2teTaBfEUOrutJ_eH-Ul3m8W43DhFcnjUWUvGo"
+        },
+        {
+          "name": "agari_access_token",
+          "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJleHAiOjE3OTYwNTA0NTgsImlhdCI6MTc5NjA0Njg1OCwianRpIjoiOTk4NmRkNmY0N2U2NDA5OGJhNmIyNjgzODQzZDc5ZWMiLCJzdWIiOiJjY2EzMDg3Yy0zZTllLTRlNjgtOTYwYi05NDE2YWM2MDE4NjUiLCJwcmVmZXJyZWRfdXNlcm5hbWUiOiJ0ZS1ub25lQGFnYXJpLmxvY2FsaG9zdCIsImVtYWlsIjoidGUtbm9uZUBhZ2FyaS5sb2NhbGhvc3QiLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwibmFtZSI6IlVBVCIsInN1cm5hbWUiOiJObyBQcm9qZWN0IiwiZ2l2ZW5fbmFtZSI6IlVBVCIsImZhbWlseV9uYW1lIjoiTm8gUHJvamVjdCIsInRpdGxlIjoiIiwiYmlvIjoiIiwicHJlZmVyZW5jZXMiOnt9LCJhY2NlcHRlZF90ZXJtcyI6dHJ1ZSwiYWNjZXB0ZWRfZ292ZXJuYW5jZSI6dHJ1ZSwib3JnYW5pc2F0aW9uX2lkIjpbXSwiZ3JvdXBzIjpbXSwicHJvamVjdC1hZG1pbiI6W10sInByb2plY3QtY29udHJpYnV0b3IiOltdLCJwcm9qZWN0LXZpZXdlciI6W10sImF6cCI6ImRtcyIsImlzcyI6Imh0dHA6Ly9hcGkuYWdhcmkubG9jYWxob3N0OjgwODAifQ.MOqlOyO5HF6eDHBEyLoHCgi35HaWrh8qxt_oweMNKAs"
+        },
+        {
+          "name": "agari_token_expiry",
+          "value": "1796050458569"
+        },
+        {
+          "name": "magic_link_waiting",
+          "value": "true"
+        },
+        {
+          "name": "agari_login_email",
+          "value": "te-none@agari.localhost"
+        },
+        {
+          "name": "agari_fresh_login",
+          "value": "true"
+        },
+        {
+          "name": "magic_link_waiting_timestamp",
+          "value": "1796046858074"
+        }
+      ]
+    }
+  ]
+}

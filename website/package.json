@@ -22,6 +22,7 @@
     "storybook:dev": "storybook build && serve ./storybook-static -p 6007",
     "build-storybook": "storybook build",
     "test": "playwright test",
+    "test:uat": "playwright test --config=playwright.uat.config.ts",
     "generate:status": "bun ./scripts/generate-status.ts",
     "generate:version-num": "bash -lc 'mkdir -p src/constants && value=$(tr -d \"\\r\\n\" < ./scripts/version.txt) && printf \"export const agariVersion = '\\''%s'\\'';\\n\" \"$value\" > src/constants/agariVersion.generated.ts'"
   },
