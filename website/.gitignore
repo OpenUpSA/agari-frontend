@@ -26,3 +26,6 @@ storybook-static
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+# UAT suite: session caches hold live JWTs; the HTML report is generated.
+/tests/uat/.auth/
+/playwright-uat-report/
