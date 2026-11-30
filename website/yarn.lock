@@ -3456,7 +3456,7 @@ __metadata:
     sass-embedded: ^1.89.2
     serve: ^14.2.4
     sonner: ^2.0.6
-    storybook: ^9.0.17
+    storybook: ^9.1.21
     tailwind-merge: ^3.0.2
     tailwindcss: ^4.0.6
     tailwindcss-animate: ^1.0.7
@@ -8296,14 +8296,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"storybook@npm:^9.0.17":
-  version: 9.0.18
-  resolution: "storybook@npm:9.0.18"
+"storybook@npm:^9.1.21":
+  version: 9.1.21
+  resolution: "storybook@npm:9.1.21"
   dependencies:
     "@storybook/global": ^5.0.0
     "@testing-library/jest-dom": ^6.6.3
     "@testing-library/user-event": ^14.6.1
     "@vitest/expect": 3.2.4
+    "@vitest/mocker": 3.2.4
     "@vitest/spy": 3.2.4
     better-opn: ^3.0.2
     esbuild: ^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0
@@ -8318,7 +8319,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./bin/index.cjs
-  checksum: 4bca914a184543d12492914d8f9fac09012b1ba6e10039bb17fd90c94646cb8182667309ac25df99390a547e2814e350086c56315b058c62f722b8400b53134c
+  checksum: 80ccad77cb5569cbfb5fd4b21304ca4e08f8bb23551e966e4c7f49988ccf1e98ef24625cfed32fa41d9685d3d226b16bb18e8367053be20060e9e187630daf6c
   languageName: node
   linkType: hard
 
