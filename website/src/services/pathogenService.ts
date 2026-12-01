@@ -17,8 +17,9 @@ export const pathogenService = {
     }
 
     try {
-      pathogensCache = await folioApi.listPathogens()
-      return pathogensCache!
+      const data = await folioApi.listPathogens()
+      pathogensCache = Array.isArray(data) ? data : []
+      return pathogensCache
     } catch (error) {
       return []
     }

@@ -6,25 +6,9 @@ import { useDashboardData, type PathogenMonthlyCountries } from '@/hooks/useDash
 import { pathogenService } from '@/services/pathogenService';
 import { getAfricanCountries } from '@/utils/provinceUtils';
 import Footer from '@/components/landing/components/Footer';
+import { pathogenSlug } from '@/utils/pathogenSlug';
 
 type Timeframe = 'monthly' | '12m';
-
-const PATHOGEN_SLUGS: Record<string, string> = {
-  Mpox: 'mpox',
-  Cholera: 'cholera',
-  'COVID-19': 'covid-19',
-  'Klebsiella pneumoniae': 'klebsiella',
-  'Malaria Human': 'malaria-human',
-  'Malaria Vector': 'malaria-vector',
-};
-
-const slugify = (value: string): string =>
-  PATHOGEN_SLUGS[value] ||
-  value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '') ||
-  'pathogen';
 
 const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`;
 const sameMonth = (a: Date, b: Date) =>
@@ -246,7 +230,7 @@ export default function DashboardScreen() {
             : totalBucket ?? monthlyBuckets[monthlyBuckets.length - 1];
 
         const pathogenName = pathogenNamesById.get(pathogenId) ?? pathogenId;
-        const slug = slugify(pathogenName);
+        const slug = pathogenSlug(pathogenName);
         const graphStart = monthlyMonths[0]
           ? startOfMonthDate(monthlyMonths[0].year, monthlyMonths[0].month)
           : latestMonthDate;

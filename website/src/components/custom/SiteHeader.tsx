@@ -8,16 +8,9 @@ import { useUser } from '@/components/providers/UserProvider'
 import { Logo } from '@/components/custom/Logo'
 import { AfCDCLogo } from '@/components/custom/AfCDCLogo'
 import { useUserPrefs } from '@/hooks/useUserPrefs'
-
-const pathogenLinks: Record<string, string> = {
-  Mpox: '/pathogen/mpox',
-  Klebsiella: '/pathogen/klebsiella',
-  Cholera: '/pathogen/cholera',
-  'COVID-19': '/pathogen/covid-19',
-  'Malaria Human': '/pathogen/malaria-human',
-  'Malaria Vector': '/pathogen/malaria-vector',
-}
-const pathogenItems = Object.keys(pathogenLinks)
+import { useQuery } from '@tanstack/react-query'
+import { pathogenService } from '@/services/pathogenService'
+import { pathogenSlug } from '@/utils/pathogenSlug'
 
 export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false)
@@ -27,6 +20,28 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
   const routerState = useRouterState()
   const pathname = routerState.location.pathname
   const { preference, setPreference } = useUserPrefs()
+
+  const pathogensQuery = useQuery({
+    queryKey: ['pathogens'],
+    queryFn: () => pathogenService.getPathogens(),
+    enabled: !!currentUser,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+  })
+
+  // Menu mirrors the backend /pathogens/ list: label = name, href = derived slug.
+  const pathogenItems = React.useMemo(() => {
+    const seen = new Set<string>()
+    return (pathogensQuery.data ?? [])
+      .filter((p) => p?.name)
+      .map((p) => ({ label: p.name, href: `/pathogen/${pathogenSlug(p.name)}` }))
+      .filter((item) => {
+        if (seen.has(item.href)) return false
+        seen.add(item.href)
+        return true
+      })
+      .sort((a, b) => a.label.localeCompare(b.label))
+  }, [pathogensQuery.data])
 
   const [isPathogenRoute, setIsPathogenRoute] = useState(pathname.startsWith('/pathogen/'))
   const [isProjectsRoute, setIsProjectsRoute] = useState(pathname === '/projects')
@@ -123,8 +138,8 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   {pathogenItems.map(item => (
-                    <DropdownMenuItem key={item} onSelect={() => handleNav(pathogenLinks[item])}>
-                      {item}
+                    <DropdownMenuItem key={item.href} onSelect={() => handleNav(item.href)}>
+                      {item.label}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -279,15 +294,17 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
               Dashboard
             </Link>
             
-            <div className={`text-sm font-semibold px-3 py-2 ${isLightHeaderRoute ? 'text-gray-500' : 'text-gray-500 dark:text-gray-400'}`}>
-              Pathogens
-            </div>
+            {pathogenItems.length > 0 && (
+              <div className={`text-sm font-semibold px-3 py-2 ${isLightHeaderRoute ? 'text-gray-500' : 'text-gray-500 dark:text-gray-400'}`}>
+                Pathogens
+              </div>
+            )}
             {pathogenItems.map(item => {
-              const href = pathogenLinks[item]
+              const href = item.href
               const active = pathname === href
               return (
                 <Link
-                  key={item}
+                  key={item.href}
                   to={href as any}
                   onClick={() => setIsMobileMenuOpen(false)}
                   className={`block rounded-md px-3 py-2 text-base font-medium ${
@@ -300,7 +317,7 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
                         : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80'
                   }`}
                 >
-                  {item}
+                  {item.label}
                 </Link>
               )
             })}

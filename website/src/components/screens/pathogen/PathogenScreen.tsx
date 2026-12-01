@@ -55,6 +55,7 @@ const title = (slug: string) => {
     'malaria-vector': 'Malaria Vector',
     'klebsiella-pneumoniae': 'Klebsiella pneumoniae',
     'klebsiella': 'Klebsiella pneumoniae',
+    ecoli: 'Escherichia coli',
     'escherichia-coli': 'Escherichia coli',
     mpox: 'Mpox',
   }
