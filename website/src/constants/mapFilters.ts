@@ -3,6 +3,7 @@ import type { PathogenType } from '@/components/custom/grid/pathogenColumns/type
 export type MapFilterFieldId =
   | 'all'
   | 'lineage'
+  | 'lineage_name'
   | 'sequence_type'
   | 'serogroup'
   | 'serotype'
@@ -38,6 +39,14 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
     valueLabel: 'Lineage',
     sourceKey: 'lineage',
     sourceField: 'lineage_clade_name.keyword',
+  },
+  lineage_name: {
+    id: 'lineage_name',
+    title: 'Show lineages',
+    pluralTitle: 'Lineages',
+    valueLabel: 'Lineage',
+    sourceKey: 'lineage_name',
+    sourceField: 'lineage_name.keyword',
   },
   sequence_type: {
     id: 'sequence_type',
@@ -155,6 +164,7 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
 
 export const PATHOGEN_MAP_FILTERS: Record<PathogenType, MapFilterFieldId[]> = {
   cholera: ['all', 'sequence_type', 'serogroup', 'serotype', 'biotype'],
+  ecoli: ['lineage_name', 'serotype', 'o_type', 'sequence_type'],
   sarscov2: ['all', 'lineage', 'gene_name'],
   malaria_human: ['all', 'lineage', 'drug_resistance', 'diagnostic_resistance'],
   malaria_vector: ['all', 'lineage', 'resistance_type', 'resistance_mechanism'],

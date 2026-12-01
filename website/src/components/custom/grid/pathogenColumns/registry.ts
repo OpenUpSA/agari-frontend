@@ -3,6 +3,7 @@ import type { FilterSpec } from '@/components/custom/grid/filters/registry'
 import type { PathogenType, PathogenCaseRow } from './types'
 import { getCommonColumns, getCommonFilters } from './commonColumns'
 import { getCholeraSpecificColumns, getCholeraSpecificFilters, type CholeraCaseRow } from './cholera'
+import { getEcoliSpecificColumns, getEcoliSpecificFilters } from './ecoli'
 import { getKlebsiellaSpecificColumns, getKlebsiellaSpecificFilters, type KlebsiellaCaseRow } from './klebsiella'
 import { getMalariaHumanSpecificColumns, getMalariaHumanSpecificFilters, type MalariaHumanCaseRow } from './malaria-human'
 import { getMalariaVectorSpecificColumns, getMalariaVectorSpecificFilters, type MalariaVectorCaseRow } from './malaria-vector'
@@ -18,6 +19,10 @@ const PATHOGEN_REGISTRY: Partial<Record<PathogenType, PathogenConfig<any>>> = {
   cholera: {
     getColumns: getCholeraSpecificColumns,
     getFilters: getCholeraSpecificFilters,
+  },
+  ecoli: {
+    getColumns: getEcoliSpecificColumns,
+    getFilters: getEcoliSpecificFilters,
   },
   klebsiella: {
     getColumns: getKlebsiellaSpecificColumns,

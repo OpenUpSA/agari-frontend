@@ -55,6 +55,7 @@ const title = (slug: string) => {
     'malaria-vector': 'Malaria Vector',
     'klebsiella-pneumoniae': 'Klebsiella pneumoniae',
     'klebsiella': 'Klebsiella pneumoniae',
+    'escherichia-coli': 'Escherichia coli',
     mpox: 'Mpox',
   }
   return m[slug] || slug
@@ -62,6 +63,8 @@ const title = (slug: string) => {
 
 const SLUG_TO_PATHOGEN_TYPE: Record<string, PathogenType> = {
   'cholera': 'cholera',
+  'ecoli': 'ecoli',
+  'escherichia-coli': 'ecoli',
   'klebsiella': 'klebsiella',
   'klebsiella-pneumoniae': 'klebsiella',
   'covid-19': 'sarscov2',

@@ -40,6 +40,8 @@ export function PathogenPanel({ pathogenSlug, pathogenId, loading = false }: Pat
   const pathogenType: PathogenType = React.useMemo(() => {
     const slugToTypeMapping: Record<string, PathogenType> = {
       'cholera': 'cholera',
+      'ecoli': 'ecoli',
+      'escherichia-coli': 'ecoli',
       'klebsiella': 'klebsiella',
       'klebsiella-pneumoniae': 'klebsiella',
       'covid-19': 'sarscov2',

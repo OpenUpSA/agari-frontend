@@ -6,6 +6,11 @@ import { COUNTRY_ALIASES, normalizeCountryKey, normalizeLabel, normalizeProvince
 import { folioApi, type FolioSearchPayload } from '@/utils/apiClient'
 
 const AGG_KEY = 'monthly_geo_lineage_pathogen_counts'
+//: Dashboard-card composite: ``status`` exists on every matched document,
+//: so pathogens whose documents lack the lineage facet field (cholera,
+//: ecoli — the platform strips ``missing_bucket``, which excludes them from
+//: per-facet aggs) still get cards and totals.
+const CARD_FACET = { id: 'cards', sourceField: 'status.keyword' } as const
 const PAGE_SIZE = 1000
 
 type DashboardRow = [number, number, number, number, number, number, number]
@@ -57,7 +62,7 @@ export interface RegionTreeAggregations {
 type FacetKey = MapFilterFieldId
 
 export interface UseDashboardDataResult {
-  rowsByFacet: Record<FacetKey, DashboardRow[]>
+  rowsByFacet: Record<string, DashboardRow[]>
   strings: string[]
   minYear: number
   maxYear: number
@@ -95,6 +100,9 @@ const buildPayload = (afterKeys?: Record<string, Record<string, unknown>>): Foli
         composite: buildCompositeSources(f.sourceField!)(afterKeys?.[f.id]),
       }
     })
+  aggEntries[`${AGG_KEY}_${CARD_FACET.id}`] = {
+    composite: buildCompositeSources(CARD_FACET.sourceField)(afterKeys?.[CARD_FACET.id]),
+  }
 
   return {
     size: 0,
@@ -117,8 +125,8 @@ const parseMonth = (value: unknown): { year: number; month: number } => {
   return { year, month }
 }
 
-const fetchDashboardBuckets = async (): Promise<{ rowsByFacet: Record<FacetKey, DashboardRow[]>; strings: string[] }> => {
-  const rowsByFacet: Record<FacetKey, DashboardRow[]> = {}
+const fetchDashboardBuckets = async (): Promise<{ rowsByFacet: Record<string, DashboardRow[]>; strings: string[] }> => {
+  const rowsByFacet: Record<string, DashboardRow[]> = {}
   const strings: string[] = []
   const stringToId = new Map<string, number>()
 
@@ -135,9 +143,12 @@ const fetchDashboardBuckets = async (): Promise<{ rowsByFacet: Record<FacetKey, 
   let afterKeys: Record<string, Record<string, unknown>> | undefined
   let keepPaging = true
 
-  const facetEntries = Object.values(MAP_FILTER_FIELDS).filter((f) => f.sourceField) as Array<
-    typeof MAP_FILTER_FIELDS[FacetKey]
-  >
+  const facetEntries: Array<{ id: string; sourceField?: string }> = [
+    ...(Object.values(MAP_FILTER_FIELDS).filter((f) => f.sourceField) as Array<
+      typeof MAP_FILTER_FIELDS[FacetKey]
+    >),
+    CARD_FACET,
+  ]
 
   while (keepPaging) {
     const payload = buildPayload(afterKeys)
@@ -378,7 +389,7 @@ export const useDashboardData = (): UseDashboardDataResult => {
 
       const byPathogen: Record<string, PathogenMonthlyCountries[]> = {}
 
-      const rows = rowsByFacet.lineage ?? []
+      const rows = rowsByFacet.cards ?? rowsByFacet.lineage ?? []
 
       rows.forEach(([year, month, countryId, _stateId, _lineageId, pathogenId, count]) => {
         const monthKey = `${year}-${String(month).padStart(2, '0')}`

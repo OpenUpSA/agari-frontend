@@ -42,6 +42,11 @@ export const pathogenService = {
       return 'cholera'
     }
     
+    if (name.includes('escherichia') || scientificName.includes('escherichia') ||
+        name.includes('e. coli') || name.includes('ecoli')) {
+      return 'ecoli'
+    }
+    
     if (name.includes('klebsiella') || scientificName.includes('klebsiella pneumoniae')) {
       return 'klebsiella'
     }
@@ -64,6 +69,7 @@ export const pathogenService = {
     const nameToType: Record<string, PathogenType> = {
       'covid-19': 'sarscov2',
       'cholera': 'cholera', 
+      'escherichia coli': 'ecoli',
       'klebsiella pneumoniae': 'klebsiella',
       'malaria human': 'malaria_human',
       'malaria vector': 'malaria_vector',

@@ -1,4 +1,4 @@
-export type PathogenType = 'cholera' | 'klebsiella' | 'malaria_vector' | 'malaria_human' | 'mpox' | 'sarscov2'
+export type PathogenType = 'cholera' | 'ecoli' | 'klebsiella' | 'malaria_vector' | 'malaria_human' | 'mpox' | 'sarscov2'
 
 export interface PathogenMetadata {
   name: string
@@ -10,6 +10,10 @@ export const PATHOGEN_METADATA: Record<PathogenType, PathogenMetadata> = {
   cholera: {
     name: 'Cholera',
     description: 'Vibrio cholerae surveillance data',
+  },
+  ecoli: {
+    name: 'Escherichia coli',
+    description: 'Escherichia coli surveillance data',
   },
   klebsiella: {
     name: 'Klebsiella',
