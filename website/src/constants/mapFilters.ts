@@ -163,13 +163,18 @@ export const MAP_FILTER_FIELDS: Record<MapFilterFieldId, MapFilterField> = {
 }
 
 export const PATHOGEN_MAP_FILTERS: Record<PathogenType, MapFilterFieldId[]> = {
-  cholera: ['all', 'sequence_type', 'serogroup', 'serotype', 'biotype'],
+  // NB: no 'all' for cholera/klebsiella/ecoli — 'all' has no sourceField, so
+  // the region/count queries fall back to the lineage_clade_name rows, which
+  // are empty for any pathogen without a clade field: the map then shows 0
+  // while the Isolates Table lists rows (DASH-03). Each list leads with a
+  // field the fixtures actually populate, which becomes the default.
+  cholera: ['sequence_type', 'serogroup', 'serotype', 'biotype'],
   ecoli: ['lineage_name', 'serotype', 'o_type', 'sequence_type'],
   sarscov2: ['all', 'lineage', 'gene_name'],
   malaria_human: ['all', 'lineage', 'drug_resistance', 'diagnostic_resistance'],
   malaria_vector: ['all', 'lineage', 'resistance_type', 'resistance_mechanism'],
   mpox: ['all', 'lineage', 'other_lineages', 'gene_name'],
-  klebsiella: ['all', 'k_type', 'o_type', 'sequencing_type', 'resistance_phenotype'],
+  klebsiella: ['k_type', 'o_type', 'sequencing_type', 'resistance_phenotype'],
 }
 
 export const DEFAULT_MAP_FILTER_OPTION: MapFilterFieldId = 'all'

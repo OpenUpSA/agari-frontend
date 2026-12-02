@@ -176,8 +176,15 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   const fetchWithRetry = async (url: string, options: RequestInit, timeoutMs = timeout, maxRetriesCount = maxRetries, retryDelayMs = retryDelay) => {
     let lastError: Error | null = null;
 
-    const adjustedMaxRetries = (isFreshLogin && isProjectRequest) ? Math.max(maxRetriesCount, 5) : maxRetriesCount;
-    const adjustedRetryDelay = (isFreshLogin && isProjectRequest) ? Math.max(retryDelayMs, 2000) : retryDelayMs;
+    // The fresh-login project race this floor exists for (an empty project
+    // list right after sign-in) only affects READS. Flooring a failed write
+    // to 5 attempts delays its error toast by ~20s of backoff — failure-
+    // injection tests (and real users) need the write to fail fast; writes
+    // keep the per-endpoint policy from REQUEST_POLICY_RULES.
+    const isReadRequest = !options.method || options.method === 'GET';
+    const freshLoginProjectRead = isFreshLogin && isProjectRequest && isReadRequest;
+    const adjustedMaxRetries = freshLoginProjectRead ? Math.max(maxRetriesCount, 5) : maxRetriesCount;
+    const adjustedRetryDelay = freshLoginProjectRead ? Math.max(retryDelayMs, 2000) : retryDelayMs;
 
     for (let attempt = 1; attempt <= adjustedMaxRetries; attempt++) {
       try {
