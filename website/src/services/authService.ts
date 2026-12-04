@@ -114,10 +114,54 @@ class AuthService {
     return { user, permissions };
   }
 
+  /**
+   * True when the SPA talks to the v2 Django platform rather than v1
+   * (Keycloak + Folio). The v2 image build rewrites both URLs to the platform's
+   * single origin (agari-stack/images/Dockerfile.frontend fails the build if it
+   * cannot), while v1 serves them from two different hosts.
+   */
+  private isPlatformV2(): boolean {
+    return serviceUrls.keycloak === serviceUrls.folio;
+  }
+
+  /**
+   * v2: ask the platform to email a sign-in link. The link only ever travels by
+   * email; nothing here sees it, and no machine token is involved.
+   */
+  private async requestSignInLink(
+    email: string
+  ): Promise<{ message: string; email: string; user_id: string }> {
+    const response = await fetch(`${serviceUrls.folio}/users/sign-in-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+
+    if (response.status === 404) {
+      throw new Error('NO_ACCOUNT_FOUND');
+    }
+    if (response.status === 429) {
+      throw new Error('Too many sign-in links were requested for this address. Please wait a while and try again.');
+    }
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(error.error || 'Failed to send the sign-in link');
+    }
+
+    return { message: 'Magic link sent successfully', email, user_id: '' };
+  }
+
   async createUserMagicLink(
     email: string,
     sendEmail: boolean = true
   ): Promise<{ message: string; email: string; user_id: string }> {
+    if (this.isPlatformV2()) {
+      return this.requestSignInLink(email);
+    }
+
+    // v1 (Keycloak + Folio) only. Remove once v1 is retired: v2 refuses this
+    // flow, because the service-account token it relies on let anyone mint a
+    // sign-in link for anyone.
     const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
     
     const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
@@ -234,61 +278,6 @@ class AuthService {
     }
   }
 
-  async inviteUserWithRole(
-    email: string, 
-    sendEmail: boolean = true, 
-    projectId?: string,
-    role?: string
-  ): Promise<{ user_id: string; email: string; magic_link?: string }> {
-    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
-    
-    const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Accept': 'application/json'
-      },
-      body: new URLSearchParams({
-        client_id: this.keycloakConfig.clientId,
-        client_secret: this.keycloakConfig.clientSecret,
-        grant_type: 'client_credentials'
-      })
-    });
-  
-    if (!tokenResponse.ok) {
-      const errorData = await tokenResponse.json().catch(() => ({}));
-      throw new Error(`Failed to get admin token: ${tokenResponse.status} - ${JSON.stringify(errorData)}`);
-    }
-  
-    const { access_token } = await tokenResponse.json();
-  
-    const magicLinkUrl = `${keycloakBaseUrl}/magic-link`;
-    
-    const response = await fetch(magicLinkUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${access_token}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        email,
-        client_id: this.keycloakConfig.clientId,
-        redirect_uri: this.getRedirectUri(),
-        expiration_seconds: 3600,
-        force_create: true,
-        send_email: sendEmail
-      })
-    });
-  
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error_description: 'Unknown error' }));
-      throw new Error(error.error_description || `Failed to invite user: ${response.status}`);
-    }
-  
-    return await response.json();
-  }
-  
   async getUserInfo(): Promise<{ sub: string; email: string; preferred_username?: string }> {
     const token = this.getToken();
     if (!token) throw new Error('No token available');

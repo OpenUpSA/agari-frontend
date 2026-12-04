@@ -257,12 +257,12 @@ test('FAIL-04 profile save or verification email fails', { annotation: { type: '
 test('FAIL-05 authentication verification fails', { annotation: { type: 'uat-id', description: 'FAIL-05' } }, async ({ browser }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
-  note('injection-method', 'page.route abort on **/protocol/openid-connect/token (client_credentials during the login-link request)')
+  note('injection-method', 'page.route abort on **/users/sign-in-link (the login-link request)')
 
   const ctx = await browser.newContext()
   const page = await ctx.newPage()
   try {
-    await page.route('**/protocol/openid-connect/token', (route) => route.abort('connectionfailed'))
+    await page.route('**/users/sign-in-link', (route) => route.abort('connectionfailed'))
     // domcontentloaded: a cold context waiting on the full `load` event can
     // eat the whole test budget if one subresource stalls.
     await page.goto('/login', { waitUntil: 'domcontentloaded' })
