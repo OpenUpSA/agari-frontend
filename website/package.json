@@ -50,7 +50,7 @@
     "axios": "^1.11.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "fastify": "^5.4.0",
+    "fastify": "^5.12.6",
     "framer-motion": "^12.23.24",
     "get-port": "^7.1.0",
     "input-otp": "^1.4.2",
