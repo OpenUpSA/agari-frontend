@@ -18,7 +18,7 @@
  */
 
 import type { Page } from '@playwright/test'
-import { apiHeaders, expect, loginViaMagicLink, test } from './fixtures'
+import { API_ORIGIN, apiHeaders, expect, loginViaMagicLink, MAILPIT_URL, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -26,7 +26,7 @@ function note(type: string, description: string): void {
   test.info().annotations.push({ type, description })
 }
 
-const MAILPIT = 'http://mailpit.agari.localhost:8080'
+const MAILPIT = MAILPIT_URL
 
 /** Poll Mailpit for the newest message addressed to `to`. */
 /**
@@ -283,14 +283,12 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     // --- Old address remains ACTIVE until confirmation (guide) ----------
     const oldAlive = await page.evaluate(() => localStorage.getItem('agari_access_token'))
     expect(oldAlive, 'old session still holds a token before confirmation').toBeTruthy()
-    const who = await page.evaluate(async () => {
-      // Relative /info/* would hit the SPA host (404) — resolve to the API.
-      const api = window.location.origin.replace('//agari.', '//api.agari.')
+    const who = await page.evaluate(async (api) => {
       const r = await fetch(`${api}/info/whoami`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('agari_access_token') ?? ''}` },
       })
       return { status: r.status, body: await r.json().catch(() => ({})) }
-    })
+    }, API_ORIGIN)
     expect(who.status, 'old session still authenticates before confirmation').toBe(200)
     const originalUserId = String((who.body as any).user_id ?? '')
 
@@ -335,13 +333,12 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     const pageNew = await ctxNew.newPage()
     await loginViaMagicLink(pageNew, newEmail)
     await completeOnboardingIfPresent(pageNew)
-    const newWho = await pageNew.evaluate(async () => {
-      const api = window.location.origin.replace('//agari.', '//api.agari.')
+    const newWho = await pageNew.evaluate(async (api) => {
       const r = await fetch(`${api}/info/whoami`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('agari_access_token') ?? ''}` },
       })
       return { status: r.status, body: await r.json().catch(() => ({})) }
-    })
+    }, API_ORIGIN)
     expect(newWho.status, 'new address signs in').toBe(200)
     expect(String((newWho.body as any).user_id), 'same account after confirmation').toBe(originalUserId)
     await ctxNew.close()
@@ -362,13 +359,12 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     }
     await completeOnboardingIfPresent(pageOld).catch(() => {})
     const oldWho = await pageOld
-      .evaluate(async () => {
+      .evaluate(async (api) => {
         const t = localStorage.getItem('agari_access_token')
         if (!t) return { status: 0, body: {} }
-        const api = window.location.origin.replace('//agari.', '//api.agari.')
         const r = await fetch(`${api}/info/whoami`, { headers: { Authorization: `Bearer ${t}` } })
         return { status: r.status, body: await r.json().catch(() => ({})) }
-      })
+      }, API_ORIGIN)
       .catch(() => ({ status: 0, body: {} }))
     const oldUserId = String((oldWho.body as any).user_id ?? '')
     if (oldUserId && oldUserId === originalUserId) {

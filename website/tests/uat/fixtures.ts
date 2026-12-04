@@ -54,7 +54,7 @@ export const SESSION_PERSONAS = (Object.keys(UAT_EMAILS) as PersonaKey[]).filter
 )
 
 /** Mailpit base URL — the stack exposes UI+API on one host. */
-const MAILPIT_URL = process.env.AGARI_MAILPIT_URL || 'http://mailpit.agari.localhost:8080'
+export const MAILPIT_URL = process.env.AGARI_MAILPIT_URL || 'http://mailpit.agari.localhost:8080'
 
 const AUTH_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '.auth')
 
@@ -170,9 +170,13 @@ export async function requestLoginLink(page: Page, email: string): Promise<Set<s
 
   // LoginForm: <Input type="email" placeholder="Email"> + submit "Continue".
   const emailInput = page.getByPlaceholder('Email', { exact: true })
+  const continueButton = page.getByRole('button', { name: 'Continue' })
   await expect(emailInput).toBeVisible()
-  await emailInput.fill(email)
-  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(async () => {
+    await emailInput.fill(email)
+    await expect(continueButton).toBeEnabled({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
+  await continueButton.click()
   return seen
 }
 
@@ -214,6 +218,8 @@ export function apiOrigin(spaOrigin: string): string {
   if (url.hostname.startsWith('agari.')) url.hostname = `api.${url.hostname}`
   return url.origin
 }
+
+export const API_ORIGIN = apiOrigin(process.env.AGARI_UAT_BASE_URL || 'http://agari.localhost:8080')
 
 /**
  * A session whose access token is actually valid. Cached personas age
