@@ -248,7 +248,12 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
   // The marker renders in BOTH the page header and the #details card —
   // assert on the first occurrence (strict mode would trip on two).
   await expect(teOwner.page.getByText('[UAT-PROJ-03]').first(), 'settings reflects new description').toBeVisible()
-  await expect(teOwner.page.getByText(editedName, { exact: true }), 'settings reflects new name').toBeVisible()
+  // The name renders in the breadcrumb, the page heading and the #details
+  // card; the heading is the one that says the rename took.
+  await expect(
+    teOwner.page.getByRole('heading', { name: editedName, exact: true }),
+    'settings reflects new name'
+  ).toBeVisible()
   disposableName = editedName
 
   // The project card reflects the update…
