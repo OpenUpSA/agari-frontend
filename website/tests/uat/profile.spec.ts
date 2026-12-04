@@ -157,7 +157,11 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
   await expect(teView.page.getByText(/Organisation|Owner|Viewer/).first(), 'roles render as read-only badges').toBeVisible()
 
   const originalName = await dlg.locator('#full-name').inputValue()
-  const originalAbout = await dlg.locator('#about').inputValue()
+  // Strip markers an aborted earlier run may have left behind, so the bio is
+  // restored to what it was before any PROF-01 run.
+  const originalAbout = (await dlg.locator('#about').inputValue())
+    .replace(/\s*\[UAT-PROF-01\]/g, '')
+    .trim()
 
   // --- Empty Full Name blocks the save (guide) --------------------------
   await dlg.locator('#full-name').fill('')
@@ -210,6 +214,9 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
     teView.page.locator('[data-sonner-toast]').filter({ hasText: /Success/i }).first(),
     'success toast on a valid save'
   ).toBeVisible({ timeout: 10_000 })
+  // The toast can appear while the dialog is still animating closed; its
+  // textarea holds the same text, so wait for it to go before reading the page.
+  await expect(teView.page.getByRole('dialog'), 'edit dialog closes on save').toHaveCount(0)
   await expect(teView.page.getByText('[UAT-PROF-01]'), 'bio persists on the page').toBeVisible()
 
   // --- Restore the original bio ----------------------------------------
