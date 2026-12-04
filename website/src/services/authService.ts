@@ -115,8 +115,8 @@ class AuthService {
   }
 
   /**
-   * True when the SPA talks to the v2 Django platform rather than v1
-   * (Keycloak + Folio). The v2 image build rewrites both URLs to the platform's
+   * True when the SPA talks to the v2 Django platform rather than the v1
+   * services. The v2 image build rewrites both URLs to the platform's
    * single origin (agari-stack/images/Dockerfile.frontend fails the build if it
    * cannot), while v1 serves them from two different hosts.
    */
@@ -159,9 +159,8 @@ class AuthService {
       return this.requestSignInLink(email);
     }
 
-    // v1 (Keycloak + Folio) only. Remove once v1 is retired: v2 refuses this
-    // flow, because the service-account token it relies on let anyone mint a
-    // sign-in link for anyone.
+    // v1 only. Remove once v1 is retired: v2 refuses this flow, because the
+    // machine token it relies on let anyone mint a sign-in link for anyone.
     const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
     
     const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
