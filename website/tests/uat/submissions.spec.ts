@@ -182,6 +182,12 @@ test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id
   })
   await teC1.page.unroute(apiUrl, slowRoute)
 
+  // Guide also expects a success toast (checked first: toasts are brief).
+  await expect(
+    teC1.page.locator('[data-sonner-toast]').filter({ hasText: /created as a draft/i }).first(),
+    'success toast after create'
+  ).toBeVisible({ timeout: 15_000 })
+
   // Detail page opens …
   await expect(teC1.page.getByText(TITLE02).first(), 'detail page opens with the title').toBeVisible({ timeout: 15_000 })
   await expect(teC1.page.getByText('Draft', { exact: true }).first()).toBeVisible()
@@ -189,9 +195,6 @@ test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id
   // … summary counts match the TSV (5 rows → Correct (5)).
   await expect(teC1.page.getByRole('tab', { name: 'Correct (5)' }), '5 eligible samples match the TSV').toBeVisible({ timeout: 20_000 })
 
-  // Guide also expects a success toast — observe rather than assume.
-  const toasts = await teC1.page.locator('[data-sonner-toast]').allInnerTexts()
-  note('observed-toasts', toasts.length ? toasts.join(' | ') : 'no success toast observed after create')
 })
 
 // ---------------------------------------------------------------------------
@@ -255,41 +258,27 @@ test('SUBM-04 file selection and create-button gating', { annotation: { type: 'u
   await create.click()
   await expect(dialog.getByText('A metadata TSV file is required.')).toBeVisible()
 
-  // Unsupported file via the file browser: input accepts the .txt
-  // (accept= is picker-hint only) — observe whether it is staged or
-  // rejected with feedback (guide: ignored with clear feedback).
+  // Unsupported file via the file browser (accept= is only a picker hint):
+  // guide — "ignored with clear feedback".
   await dialog.locator('#file-upload-input').setInputFiles([fixFile('subm04/unsupported.txt')])
-  await teC1.page.waitForTimeout(700)
-  const stagedTxt = await dialog.getByText('unsupported.txt').count()
-  const txtFeedback = await dialog.getByText(/unsupported|not supported|invalid file/i).count()
-  note(
-    'observed-file-browser-reject',
-    stagedTxt > 0
-      ? 'unsupported .txt WAS staged via file browser (no ignore/feedback at selection time)'
-      : txtFeedback > 0
-        ? `rejected with feedback: ${(await dialog.getByText(/unsupported|not supported|invalid file/i).first().innerText()).slice(0, 120)}`
-        : 'unsupported .txt silently dropped, no feedback'
-  )
-  if (stagedTxt > 0) {
-    // Each staged file shows its type and can be removed — remove it now.
-    await expect(dialog.getByRole('button', { name: 'Remove metadata file' })).toHaveCount(0) // .txt is not metadata-grouped
-    const anyRow = dialog.getByText('unsupported.txt')
-    note('observed-staged-type', 'staged .txt renders with remove affordance: ' + (await anyRow.count() > 0 ? 'yes' : 'no'))
-  }
+  await expect(
+    dialog.getByText(/Ignored unsupported file: unsupported\.txt/),
+    'file browser: unsupported file ignored with feedback'
+  ).toBeVisible()
+  await expect(dialog.getByText('unsupported.txt', { exact: true }), 'not staged').toHaveCount(0)
 
-  // Unsupported file via drag-and-drop: handler filters silently.
+  // Unsupported file via drag-and-drop: same rule.
   const zone = dialog.locator('#file-upload-input').locator('..')
   await zone.evaluate((el) => {
     const dt = new DataTransfer()
     dt.items.add(new File(['drop'], 'dropped.txt', { type: 'text/plain' }))
     el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }))
   })
-  await teC1.page.waitForTimeout(500)
-  const stagedDrop = await dialog.getByText('dropped.txt').count()
-  const dropFeedback = await dialog.getByText(/unsupported|ignored|not supported/i).count()
-  if (stagedDrop === 0 && dropFeedback === 0) {
-    note('finding', 'SUBM-04: drag-and-drop of an unsupported file is silently ignored — no clear feedback (guide expects "ignored with clear feedback")')
-  }
+  await expect(
+    dialog.getByText(/Ignored unsupported file: dropped\.txt/),
+    'drag-and-drop: unsupported file ignored with feedback'
+  ).toBeVisible()
+  await expect(dialog.getByText('dropped.txt', { exact: true }), 'not staged').toHaveCount(0)
 
   // Supported files stage correctly and are removable.
   await dialog.locator('#file-upload-input').setInputFiles([

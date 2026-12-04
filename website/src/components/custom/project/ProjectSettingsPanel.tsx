@@ -50,7 +50,7 @@ export interface ProjectSettingsPanelProps {
   activityLogError?: string | null;
   activityLogPagination?: ActivityLogPagination | null;
   onActivityLogPageChange?: (page: number) => void;
-  onSaveProject?: (data: { title: string; description: string }) => void;
+  onSaveProject?: (data: { title: string; description: string }) => Promise<boolean> | boolean | void;
   onSavePolicy?: (policy: SharingPolicy) => void;
   onMembersInvited?: () => void;
   onDeleteProject?: () => void;

@@ -240,9 +240,11 @@ export function ProjectSettingsScreen() {
     }
   }, []);
 
-  const handleSaveProject = React.useCallback(async (data: { title: string; description: string }) => {
+  // Resolves true once saved, so the edit dialog stays open (with the
+  // entered values) when the save fails (UAT F-06 / FAIL-03).
+  const handleSaveProject = React.useCallback(async (data: { title: string; description: string }): Promise<boolean> => {
     const project = projectQuery.data;
-    if (!project) return;
+    if (!project) return false;
 
     try {
       await projectService.updateProject(project.id, {
@@ -262,8 +264,10 @@ export function ProjectSettingsScreen() {
       queryClient.invalidateQueries({ queryKey: ['study', project.id] });
 
       displayToast('Project details updated successfully.');
+      return true;
     } catch (error) {
       displayToast('Failed to update project. Please try again.', 'error');
+      return false;
     }
   }, [projectQuery.data, queryClient, studyId, displayToast]);
 

@@ -8,7 +8,7 @@ import { Spinner } from '@/components/custom/Spinner'
 import { FileText, Upload, Download, X, Files, File, Loader2 } from 'lucide-react'
 import { folioApi } from '@/utils/apiClient'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { analysisService, ValidationError, getSchemaForPathogenName } from '@/services/analysisService'
+import { analysisService, ValidationError, getSchemaForPathogenName, describeUploadFailure } from '@/services/analysisService'
 import { pathogenService } from '@/services/pathogenService'
 
 export interface NewUploadDialogProps {
@@ -28,6 +28,7 @@ export interface NewUploadDialogProps {
     analysisId?: string
     studyId?: string
     error?: string
+    errorTitle?: string
   }) => void
   submitting?: boolean
 }
@@ -575,11 +576,12 @@ export function NewUploadDialog({
       if (error instanceof ValidationError) {
         setValidationErrors(error.fieldErrors)
       } else {
-        const userFriendlyError = 'There was an error with your submission. Please try again later.'
-        
+        const { title: errorTitle, description } = describeUploadFailure(error)
+
         onSubmit?.({
           files,
-          error: userFriendlyError,
+          error: description,
+          errorTitle,
         })
       }
       
@@ -604,7 +606,20 @@ export function NewUploadDialog({
     return isOverwrite ? 'Save Changes' : 'Create Submission'
   }, [submitting, uploading, isOverwrite])
 
-  const addFilesToState = (newFiles: File[]) => {
+  // Unsupported files (drag-and-drop or the file browser's "All files") are
+  // left out with a message saying which, instead of silently (UAT SUBM-04).
+  const addFilesToState = (incoming: File[]) => {
+    const isSupported = (file: File) => /\.(tsv|fasta|fa)$/i.test(file.name)
+    const newFiles = incoming.filter(isSupported)
+    const ignored = incoming.filter(file => !isSupported(file)).map(file => file.name)
+    const ignoredMessage = ignored.length
+      ? `Ignored unsupported file${ignored.length > 1 ? 's' : ''}: ${ignored.join(', ')}. Only .tsv, .fasta and .fa files are supported.`
+      : null
+    if (newFiles.length === 0) {
+      if (ignoredMessage) setFileError(ignoredMessage)
+      return
+    }
+
     const currentFilesArray = files ? Array.from(files) : []
     const currentTsvFiles = currentFilesArray.filter(f => f.name.toLowerCase().endsWith('.tsv'))
     const newTsvFiles = newFiles.filter(f => f.name.toLowerCase().endsWith('.tsv'))
@@ -618,7 +633,7 @@ export function NewUploadDialog({
     currentFilesArray.forEach(file => dt.items.add(file))
     newFiles.forEach(file => dt.items.add(file))
     setFiles(dt.files)
-    setFileError(null)
+    setFileError(ignoredMessage)
     setValidationErrors([])
   }
 
@@ -827,15 +842,7 @@ export function NewUploadDialog({
                       const droppedFiles = e.dataTransfer.files
                       if (droppedFiles.length === 0) return
                       
-                      const filesArray = Array.from(droppedFiles)
-                      const validFiles = filesArray.filter(file => {
-                        const name = file.name.toLowerCase()
-                        return name.endsWith('.tsv') || name.endsWith('.fasta') || name.endsWith('.fa')
-                      })
-                      
-                      if (validFiles.length > 0) {
-                        addFilesToState(validFiles)
-                      }
+                      addFilesToState(Array.from(droppedFiles))
                     }}
                   >
                     <input

@@ -7,9 +7,9 @@ import { folioApi, type FolioSearchPayload } from '@/utils/apiClient'
 
 const AGG_KEY = 'monthly_geo_lineage_pathogen_counts'
 //: Dashboard-card composite: ``status`` exists on every matched document,
-//: so pathogens whose documents lack the lineage facet field (cholera,
-//: ecoli — the platform strips ``missing_bucket``, which excludes them from
-//: per-facet aggs) still get cards and totals.
+//: so every pathogen gets cards and totals whatever facet fields it has.
+//: (The composite sources send ``missing_bucket``, which the platform keeps,
+//: so a document with an empty facet still counts towards its place.)
 const CARD_FACET = { id: 'cards', sourceField: 'status.keyword' } as const
 const PAGE_SIZE = 1000
 

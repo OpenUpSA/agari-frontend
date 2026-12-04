@@ -16,6 +16,8 @@ interface KeycloakErrorResponse {
   error_description: string;
 }
 
+const LOGIN_FAILED_MESSAGE = 'Login failed. Please check your connection and try again.';
+
 class AuthService {
   private tokenKey = 'agari_access_token';
   private refreshTokenKey = 'agari_refresh_token';
@@ -131,11 +133,17 @@ class AuthService {
   private async requestSignInLink(
     email: string
   ): Promise<{ message: string; email: string; user_id: string }> {
-    const response = await fetch(`${serviceUrls.folio}/users/sign-in-link`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${serviceUrls.folio}/users/sign-in-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+    } catch {
+      // Network failure (UAT FAIL-05).
+      throw new Error(LOGIN_FAILED_MESSAGE);
+    }
 
     if (response.status === 404) {
       throw new Error('NO_ACCOUNT_FOUND');
@@ -143,9 +151,12 @@ class AuthService {
     if (response.status === 429) {
       throw new Error('Too many sign-in links were requested for this address. Please wait a while and try again.');
     }
+    if (response.status >= 500) {
+      throw new Error(LOGIN_FAILED_MESSAGE);
+    }
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-      throw new Error(error.error || 'Failed to send the sign-in link');
+      const error = await response.json().catch(() => ({ error: '' }));
+      throw new Error(error.error || LOGIN_FAILED_MESSAGE);
     }
 
     return { message: 'Magic link sent successfully', email, user_id: '' };
