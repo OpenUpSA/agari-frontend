@@ -36,6 +36,8 @@ interface PathogenMapSidebarProps {
   isPrevYearDisabled?: boolean;
   displayMonth?: Date | null;
   isCurrentTimeframe?: boolean;
+  /** The monthly view already shows the user's current month (Today is a no-op). */
+  isCurrentMonthSelected?: boolean;
   
   // Pathogen stats
   pathogenName: string;
@@ -95,6 +97,7 @@ export function PathogenMapSidebar({
   isPrevYearDisabled,
   displayMonth,
   isCurrentTimeframe,
+  isCurrentMonthSelected = false,
   pathogenName,
   isolateCount,
   isolateLabel,
@@ -181,7 +184,7 @@ export function PathogenMapSidebar({
             <Button
               variant="outline"
               onClick={onGoToToday}
-              disabled={false}
+              disabled={timeframe === 'monthly' && isCurrentMonthSelected}
               className="flex-1"
             >
               Today
