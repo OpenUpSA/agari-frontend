@@ -98,10 +98,14 @@ test('DASH-01 time and geography controls', { annotation: { type: 'uat-id', desc
     note('observed-latest-vs-current', `default monthly bucket "${defaultMonth}" differs from the current month "${currentMonth}" (defaults to latest available data)`)
   }
 
-  // Guide: Today returns to the current month (and then disables).
-  await teC1.page.getByRole('button', { name: 'Today' }).click()
+  // Guide: Today returns to the current month (and then disables). When the
+  // latest data month IS the current month, Today starts out disabled.
+  const todayBtn = teC1.page.getByRole('button', { name: 'Today' })
+  if (defaultMonth !== currentMonth) {
+    await todayBtn.click()
+  }
   await expect(monthHeading(teC1.page), 'Today returns to the current month').toHaveText(currentMonth, { timeout: 10_000 })
-  await expect(teC1.page.getByRole('button', { name: 'Today' }), 'Today disables on the current month').toBeDisabled()
+  await expect(todayBtn, 'Today disables on the current month').toBeDisabled()
 
   // Step away with the arrow, then Today again (meaningful round-trip).
   await prevMonth.click()
