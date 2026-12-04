@@ -265,10 +265,14 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
     })
   }
 
+  // displayMonth holds a calendar month as midnight UTC on its 1st. "Today"
+  // is the user's own calendar month, read in local time and stored the same
+  // way, so the two compare and render consistently in any timezone (UAT
+  // DASH-01).
   const handleGoToToday = () => {
-    const thisYear = new Date().getFullYear()
-    setSelectedYear(thisYear)
-    setDisplayMonth(new Date(Date.UTC(thisYear, new Date().getUTCMonth(), 1)))
+    const now = new Date()
+    setSelectedYear(now.getFullYear())
+    setDisplayMonth(new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1)))
   }
 
   const handleStackedAreaMonthClick = React.useCallback(
@@ -284,8 +288,8 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
 
   const isCurrentMonthSelected =
     !!displayMonth &&
-    displayMonth.getUTCFullYear() === today.getUTCFullYear() &&
-    displayMonth.getUTCMonth() === today.getUTCMonth()
+    displayMonth.getUTCFullYear() === today.getFullYear() &&
+    displayMonth.getUTCMonth() === today.getMonth()
 
   const isNextYearDisabled = selectedYear >= dashboardData.maxYear
   const isPrevYearDisabled = selectedYear <= dashboardData.minYear
@@ -296,8 +300,8 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
   const displayDateString =
     timeframe === 'monthly'
       ? displayMonth
-        ? (displayMonth).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
-        : (latestMonthDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
+        ? (displayMonth).toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
+        : (latestMonthDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
       : `Jan ${selectedYear} - Dec ${selectedYear}`
 
   const pathogenRegionBuckets: PathogenMonthlyRegionTree[] = React.useMemo(() => {

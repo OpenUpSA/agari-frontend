@@ -7,22 +7,13 @@
  * deleting leftovers whose name starts with the prefix (backstop after an
  * aborted run).
  *
- * Guide deviations recorded as `finding` annotations (guide expectation
- * vs observed platform behaviour):
- *   F-03 no "Project Created" entry in the organisation activity log —
- *        `apps/projects` never calls `log_event` (PROJ-01).
- *   F-04 no "Project Deleted" entry in the organisation activity log
- *        (PROJ-04).
- *   F-05 pin state is in-memory only — does not survive a refresh, while
- *        the guide expects pinned projects to stay first (PROJ-02).
- *   F-06 a failed save does not preserve entered values: the edit dialog
- *        closes immediately (fire-and-forget PUT) and reopening shows the
- *        last-saved text; the failure notification itself does appear
- *        (PROJ-03).
+ * Guide expectations checked here that earlier builds missed: project
+ * create/delete entries in the organisation activity log (PROJ-01, -04),
+ * pins that survive a refresh (PROJ-02) and failed saves that keep the
+ * entered values (PROJ-03). A miss is recorded as a `finding`.
  *
  * Terminology deviations (annotated, not findings): the guide's "Continue"
- * button is actually "Next"; the guide's "My Organisation" filter tab is
- * actually the organisation's name ("UAT Test Organisation").
+ * button is actually "Next".
  */
 
 import type { Page } from '@playwright/test'
@@ -178,12 +169,9 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   await teOwner.page.getByRole('button', { name: 'Cholera', exact: true }).click()
   await teOwner.page.getByRole('menuitem').first().click()
 
-  // Filter tabs: guide says "My Organisation" — the actual middle tab
-  // renders the organisation's displayed name, observed as "UAT" (the
-  // abbreviation shown across cards too). Terminology deviation noted.
-  const orgTab = teOwner.page.getByRole('tab', { name: 'UAT', exact: true })
-  await expect(orgTab, 'guide "My Organisation" tab exists under the org name').toBeVisible()
-  note('known-deviation', 'PROJ-02: guide filter "My Organisation" is rendered as the organisation tab (observed "UAT" — abbreviation, not the full org name)')
+  // Filter tabs: guide says "My Organisation".
+  const orgTab = teOwner.page.getByRole('tab', { name: 'My Organisation', exact: true })
+  await expect(orgTab, 'guide "My Organisation" tab').toBeVisible()
   await orgTab.click()
   await expect(teOwner.page.getByRole('heading', { name: disposableName })).toBeVisible()
 
@@ -211,14 +199,11 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   await teOwner.page.getByRole('tab', { name: 'All Projects' }).click()
   const afterReload = cardWith(teOwner.page, 'Public Project')
   await expect(afterReload, 'grid renders after reload').toBeVisible({ timeout: 15_000 })
-  if ((await afterReload.getByTitle('Unpin project').count()) > 0) {
-    await expect(teOwner.page.locator('a.group h3').first()).toHaveText('Public Project')
-  } else {
-    note(
-      'finding',
-      'F-05: pin does not survive a page refresh — pinnedProjects is in-memory useState only (guide PROJ-02: "Pinned projects stay first across refresh")'
-    )
-  }
+  await expect(afterReload.getByTitle('Unpin project'), 'pin survives the refresh').toBeVisible()
+  await expect(teOwner.page.locator('a.group h3').first(), 'pinned project still first').toHaveText('Public Project')
+  // Leave no pin behind (pins persist per user in this browser).
+  await afterReload.getByTitle('Unpin project').click()
+  await expect(afterReload.getByTitle('Pin project')).toBeVisible()
 })
 
 // ---------------------------------------------------------------------------
@@ -294,21 +279,16 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
   const toastText = (await toast.innerText()).replace(/\s+/g, ' ')
   expect(toastText, `failure notification expected, got: ${toastText}`).toMatch(/fail|error/i)
   note('observed-failed-save-toast', toastText)
-  // The page keeps the last-saved values (query cache untouched on error).
+  // Guide: "Failed saves preserve the entered values" — the dialog stays
+  // open with them.
+  const editDialog = teOwner.page.getByRole('dialog')
+  await expect(editDialog, 'edit dialog stays open after the failed save').toBeVisible()
+  await expect(editDialog.locator('#project-description'), 'entered value preserved').toHaveValue('MUST NOT SAVE [UAT-PROJ-03-FAIL]')
+  await teOwner.page.unroute(`**/projects/${disposableId}`)
+  await editDialog.getByRole('button', { name: 'Cancel' }).click()
+  // Nothing was saved: the page keeps the last-saved text.
   await expect(teOwner.page.getByText('[UAT-PROJ-03]').first()).toBeVisible()
   await expect(teOwner.page.getByText('[UAT-PROJ-03-FAIL]')).toHaveCount(0)
-  await teOwner.page.unroute(`**/projects/${disposableId}`)
-
-  // Guide: "Failed saves preserve the entered values" — reopening the
-  // dialog must offer them back. Platform resets to the saved text.
-  await teOwner.page.getByRole('button', { name: 'Edit', exact: true }).first().click()
-  const reopened = await teOwner.page.locator('#project-description').inputValue()
-  if (!reopened.includes('UAT-PROJ-03-FAIL')) {
-    note(
-      'finding',
-      `F-06: failed save does not preserve entered values — dialog closes on save (fire-and-forget PUT) and reopens with the last-saved text ("${reopened.slice(0, 60)}") (guide PROJ-03)`
-    )
-  }
   await teOwner.page.keyboard.press('Escape')
 })
 

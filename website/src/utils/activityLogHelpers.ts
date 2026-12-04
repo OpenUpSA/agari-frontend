@@ -117,12 +117,14 @@ export function mapBackendLogToFrontend(backendLog: BackendLogEntry): FrontendAc
     'org_user_added': { action: 'Added user to organization', actionType: 'organization' },
     'org_user_invited': { action: 'Invited user to organization', actionType: 'organization' },
     'org_user_accepted': { action: 'Accepted organization invitation', actionType: 'organization' },
+    'org_user_removed': { action: 'Removed user from organization', actionType: 'organization' },
     
     // Submission events
     'submission_created': { action: 'Created this submission', actionType: 'submission' },
     'submission_published': { action: 'Published submission', actionType: 'submission' },
     'submission_unpublished': { action: 'Unpublished submission', actionType: 'submission' },
     'submission_finalised': { action: 'Finalized submission', actionType: 'submission' },
+    'submission_deleted': { action: 'Deleted submission', actionType: 'submission' },
     'project_overwrite': { action: 'Overwrote submission', actionType: 'submission' },
     
     // File events
@@ -326,6 +328,19 @@ function buildDescription(
         return `Unpublished submission "${logData.submission_name || logData.name}"`;
       }
       return `${actorName} unpublished a submission`;
+
+    case 'submission_deleted':
+      if (logData.submission_name || logData.name) {
+        return `Deleted submission "${logData.submission_name || logData.name}"`;
+      }
+      return `${actorName} deleted a submission`;
+
+    case 'org_user_removed': {
+      const removedUser = logData.target_email || logData.email || logData.user_email || 'a user';
+      return logData.role
+        ? `Removed ${removedUser} (${formatRoleForDisplay(logData.role)})`
+        : `Removed ${removedUser}`;
+    }
 
     case 'submission_finalised':
       const finalisedParts: string[] = [];

@@ -446,6 +446,23 @@ export function ProjectsIndexScreen() {
     retryDelay: (attemptIndex) => Math.min(1500 * Math.pow(2, attemptIndex), 6000),
   })
 
+  // Pins are kept per user in this browser, so they survive a refresh (UAT
+  // PROJ-02 / F-05).
+  const pinStorageKey = userAndOrgData?.userInfo?.user_id
+    ? `agari_pinned_projects:${userAndOrgData.userInfo.user_id}`
+    : null
+  useEffect(() => {
+    if (!pinStorageKey) return
+    try {
+      const stored = JSON.parse(localStorage.getItem(pinStorageKey) || '[]')
+      if (Array.isArray(stored)) {
+        setPinnedProjects(new Set(stored.filter((id): id is string => typeof id === 'string')))
+      }
+    } catch {
+      // Unreadable value: start with no pins.
+    }
+  }, [pinStorageKey])
+
   const { data: pathogensData } = useQuery({
     queryKey: ['pathogens'],
     queryFn: () => folioApi.listPathogens(),
@@ -617,7 +634,8 @@ useEffect(() => {
       setPagination(p => ({ ...p, pageIndex: 0 }))
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create project: ${error.message}`)
+      console.error('Create project failed:', error)
+      toast.error('Failed to create project. Please try again.')
     }
   })
 
@@ -774,6 +792,13 @@ useEffect(() => {
         newSet.delete(projectId)
       } else {
         newSet.add(projectId)
+      }
+      if (pinStorageKey) {
+        try {
+          localStorage.setItem(pinStorageKey, JSON.stringify([...newSet]))
+        } catch {
+          // Storage full or blocked: the pin still applies for this visit.
+        }
       }
       return newSet
     })
@@ -974,7 +999,7 @@ useEffect(() => {
             Unable to Load Projects
           </h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-            We're having trouble loading your projects. Please try refresh the page.
+            Could not load projects. Please check your connection and refresh the page.
           </p>
           <div className="space-y-4">
             <Button 
@@ -1037,7 +1062,7 @@ useEffect(() => {
                 
                 {orgData && (
                   <TabsTrigger value="my-org">
-                    {orgData.name || 'NICD'}
+                    My Organisation
                   </TabsTrigger>
                 )}
                 

@@ -9,10 +9,6 @@
  *
  * Guide-faithful assertions that are EXPECTED to fail are annotated in place
  * (a failure there is a finding, not a spec bug):
- *   T1   semi-private projects are visible to every authenticated user
- *        (`visible_projects`) — guide expects members-only (RBAC-05).
- *   T9   no revocation redirect observed in source: org-partial membership
- *        keeps a removed member's project visible (RBAC-07).
  *   D-01 disabled-user sign-in response is an open decision — RBAC-05
  *        records observations (UI text, emails) instead of judging them.
  *   F-01 `POST /download/isolates` authenticates but has NO project ACL
@@ -144,9 +140,26 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   await expect(teC1.page.getByText('UAT-A draft')).toBeVisible()
   await expect(teC1.page.getByText('UAT-A published')).toBeVisible()
 
+  // Guide: "A sees their own drafts and all published samples but not B's
+  // draft" — so C2 sees C1's published submission, never C1's draft.
   await teC2.page.goto(`/projects/${pid}/submissions`)
+  await expect(teC2.page.getByText('UAT-A published')).toBeVisible({ timeout: 15_000 })
   await expect(teC2.page.getByText('UAT-A draft')).toHaveCount(0)
-  await expect(teC2.page.getByText('UAT-A published')).toHaveCount(0)
+
+  // The same boundary at the API, which the UI cannot show: C2 can neither
+  // list, open nor publish C1's draft (404 hides that it exists).
+  {
+    const { sid: draftSid } = await submissionByName(teC1.page, 'Project A', 'UAT-A draft')
+    const { base, headers } = await apiHeaders(teC2.page)
+    const list = await fetch(`${base}/projects/${pid}/submissions2`, { headers })
+    expect(list.ok, `C2 submissions list ${list.status}`).toBe(true)
+    const names = asList(await list.json(), 'results', 'submissions').map((x: any) => x.submission_name ?? x.name)
+    expect(names, "C2's list excludes C1's draft").not.toContain('UAT-A draft')
+    const detail = await fetch(`${base}/projects/${pid}/submissions2/${draftSid}`, { headers })
+    expect(detail.status, "C2 opening C1's draft").toBe(404)
+    const pub = await postJson(teC2.page, `/projects/${pid}/submissions/${draftSid}/publish2`, { ack: true })
+    expect([403, 404], `C2 publishing C1's draft must be refused, got ${pub.status}: ${pub.text}`).toContain(pub.status)
+  }
 
   // Published samples visible to both; drafts never appear in the isolates
   // table (the screen hard-filters status=published).
@@ -191,6 +204,19 @@ test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', descripti
   await teView.page.goto(`/projects/${pid}/submissions`)
   await expect(teView.page.getByText('UAT-A draft')).toHaveCount(0)
   await expect(teView.page.getByText('New Submission')).toHaveCount(0)
+
+  // API: a viewer's submission list holds published submissions only, and a
+  // draft cannot be opened directly (RBAC matrix: viewers see no drafts).
+  {
+    const { sid: draftSid } = await submissionByName(teOwner.page, 'Project A', 'UAT-A draft')
+    const { base, headers } = await apiHeaders(teView.page)
+    const list = await fetch(`${base}/projects/${pid}/submissions2`, { headers })
+    expect(list.ok, `viewer submissions list ${list.status}`).toBe(true)
+    const statuses = asList(await list.json(), 'results', 'submissions').map((x: any) => String(x.status))
+    expect(statuses.filter((st) => st !== 'published'), 'viewer sees no unpublished submissions').toEqual([])
+    const detail = await fetch(`${base}/projects/${pid}/submissions2/${draftSid}`, { headers })
+    expect(detail.status, 'viewer opening a draft').toBe(404)
+  }
 
   // Isolates: published visible, draft-only never exposed.
   await teView.page.goto(`/projects/${pid}/isolates`)
@@ -373,22 +399,26 @@ test('RBAC-04 organisation roles — members and ownership', { annotation: { typ
   ).toContain(transfer.status)
 })
 
-test('RBAC-05 no project access (active user)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ teNone }) => {
+test('RBAC-05 no project access (active user)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ teNone, teC1 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
-  note('known-deviation', 'T1: guide expects semi-private hidden from non-members; visible_projects returns semi-private to every authenticated user')
 
   await showAllProjects(teNone.page)
   // Sees the public project…
   await expect(teNone.page.getByText('Public Project')).toBeVisible()
   // …not the private one…
   await expect(teNone.page.getByText('Project A')).toHaveCount(0)
-  // T1: guide expects semi-private hidden from non-members; observed
-  // (visible_projects returns semi-private to every authenticated user) —
-  // recorded as a finding annotation, not asserted.
-  const bVisible = await teNone.page.getByText('Project B').count()
-  if (bVisible > 0) {
-    note('finding', 'T1: semi-private Project B visible to a no-role user (guide: hidden from non-members)')
-  }
+  // …nor the semi-private one: semi-private pages, rows and downloads are
+  // for members only; non-members see it only in dashboard aggregates.
+  await expect(teNone.page.getByText('Project B')).toHaveCount(0)
+
+  // The same at the API: the project list omits B and its page is a 404.
+  const pidB = await projectIdByName(teC1.page, 'Project B')
+  const { base, headers } = await apiHeaders(teNone.page)
+  const list = await fetch(`${base}/projects/`, { headers })
+  const names = asList(await list.json(), 'results', 'projects').map((p: any) => p.name)
+  expect(names, 'project list omits semi-private Project B').not.toContain('Project B')
+  const page = await fetch(`${base}/projects/${pidB}`, { headers })
+  expect(page.status, 'non-member opening semi-private Project B').toBe(404)
 })
 
 test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ browser }) => {
@@ -501,15 +531,13 @@ test('RBAC-07 access revoked during an active session', { annotation: { type: 'u
     await expect(teC1.page.getByText('Submissions', { exact: true })).toHaveCount(0)
 
     // Guide: "the next protected action redirects to Projects and explains
-    // the access update" — T9: no such redirect exists in source (org-
-    // partial membership keeps the project visible), so observe the landing
-    // URL instead of waiting for a redirect that never comes.
+    // the access update".
     await teC1.page.goto(`/projects/${pidA}/submissions`)
-    await teC1.page.waitForTimeout(2_500) // let any redirect land
-    const afterRevoke = new URL(teC1.page.url()).pathname
-    if (afterRevoke !== '/projects') {
-      note('finding', `T9: guide expects redirect to Projects after role removal; observed stays on ${afterRevoke}`)
-    }
+    await expect(teC1.page, 'redirected to Projects after role removal').toHaveURL(/\/projects\/?(\?.*)?$/, { timeout: 20_000 })
+    await expect(
+      teC1.page.locator('[data-sonner-toast]').filter({ hasText: /access to this project has changed/i }).first(),
+      'the redirect explains the access update'
+    ).toBeVisible({ timeout: 10_000 })
 
     // Step 2: disable the user while another authorised project (B) is open.
     await teC1.page.goto(`/projects/${pidB}/isolates`)

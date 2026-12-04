@@ -163,48 +163,26 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
     .replace(/\s*\[UAT-PROF-01\]/g, '')
     .trim()
 
-  // --- Empty Full Name blocks the save (guide) --------------------------
+  // --- Empty Full Name blocks the save with inline guidance (guide) -----
   await dlg.locator('#full-name').fill('')
   await dlg.getByRole('button', { name: 'Save Changes' }).click()
-  await teView.page.waitForTimeout(1_500)
-  const emptyNameToasts = await teView.page.locator('[data-sonner-toast]').allInnerTexts()
-  const nameAfterEmpty = (await teView.page.getByRole('heading', { level: 2 }).first().innerText().catch(() => '')).trim()
-  if (nameAfterEmpty === '' || nameAfterEmpty === originalName.split(' ')[0]) {
-    if (emptyNameToasts.some((t) => /fail|invalid|required|error/i.test(t))) {
-      note('observed-empty-name', `empty name rejected: "${emptyNameToasts.join(' | ')}"`)
-    } else {
-      // Saved with an empty name, or silently unchanged without guidance.
-      note(
-        'finding',
-        `PROF-01: empty Full Name was not blocked with inline guidance — toasts: [${emptyNameToasts.join(' | ')}] (guide: empty name prevents saving with inline guidance)`
-      )
-    }
-  }
-  // Restore immediately either way.
-  const restoreDlg = await openEdit(teView.page)
-  await restoreDlg.locator('#full-name').fill(originalName)
-  await restoreDlg.locator('#about').fill(originalAbout)
-  await restoreDlg.getByRole('button', { name: 'Save Changes' }).click()
-  await expect(teView.page.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 10_000 })
+  await expect(dlg.getByText('Enter your full name.'), 'inline guidance for an empty name').toBeVisible()
+  await expect(dlg, 'save blocked — dialog stays open').toBeVisible()
+  await dlg.locator('#full-name').fill(originalName)
+  await expect(dlg.getByText('Enter your full name.'), 'guidance clears on edit').toHaveCount(0)
 
-  // --- Invalid email blocks the save (guide) ----------------------------
-  const emailDlg = await openEdit(teView.page)
-  await emailDlg.locator('#email-address').fill('not-an-email-at-all')
-  await emailDlg.getByRole('button', { name: 'Save Changes' }).click()
-  await teView.page.waitForTimeout(1_500)
-  const emailToasts = await teView.page.locator('[data-sonner-toast]').allInnerTexts()
-  // An email change only REQUESTS confirmation — the address itself must
-  // not have changed without it.
-  const emailStill = await teView.page.getByText(await currentEmail(teView.page)).count()
-  if (emailToasts.some((t) => /confirm|sent/i.test(t))) {
-    note(
-      'finding',
-      `PROF-01: invalid email "${'not-an-email-at-all'}" was accepted as a change request (toast: "${emailToasts.join(' | ')}") — guide expects invalid email to prevent saving with inline guidance`
-    )
-  } else if (emailToasts.some((t) => /fail|invalid|error/i.test(t))) {
-    note('observed-invalid-email', `invalid email rejected: "${emailToasts.join(' | ')}"`)
-  }
-  expect(emailStill, 'address unchanged without confirmation').toBeGreaterThan(0)
+  // --- Invalid email blocks the save with inline guidance (guide) -------
+  await dlg.locator('#email-address').fill('not-an-email-at-all')
+  await dlg.getByRole('button', { name: 'Save Changes' }).click()
+  await expect(dlg.getByText(/Enter a valid email address/), 'inline guidance for an invalid email').toBeVisible()
+  await expect(dlg, 'save blocked — dialog stays open').toBeVisible()
+  await expect(
+    teView.page.locator('[data-sonner-toast]').filter({ hasText: /confirm|sent/i }),
+    'no change request was sent'
+  ).toHaveCount(0)
+  await dlg.getByRole('button', { name: 'Cancel' }).click()
+  // The address itself is unchanged.
+  await expect(teView.page.getByText(await currentEmail(teView.page)).first(), 'address unchanged').toBeVisible()
 
   // --- Valid change persists with a success toast (guide) ---------------
   const okDlg = await openEdit(teView.page)
