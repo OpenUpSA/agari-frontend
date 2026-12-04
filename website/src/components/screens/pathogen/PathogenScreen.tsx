@@ -1051,6 +1051,7 @@ export function PathogenScreen({ pathogenSlug }: PathogenScreenProps) {
                 isPrevYearDisabled={isPrevYearDisabled}
                 displayMonth={displayMonth}
                 isCurrentTimeframe={hasCurrentMonthData}
+                isCurrentMonthSelected={isCurrentMonthSelected}
                 pathogenName={title(pathogenSlug)}
                 isolateCount={activeCounts}
                 isolateLabel={isolateLabel}

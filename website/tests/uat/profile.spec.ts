@@ -452,8 +452,11 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
     } else {
       note('observed-project-log', `entries include the download with actor+timestamp; no signed-in events ✓ — log excerpt: ${logText.slice(0, 260)}`)
     }
-    // Project-scoped entries must stay in THIS project (no cross-project bleed)
-    expect(logText, 'log is scoped to Project A').not.toMatch(/UAT SUBM|PROJ disposable/)
+    // Project-scoped entries must stay in THIS project (no cross-project
+    // bleed). "UAT SUBM …" submissions live in Project A, so their entries
+    // (e.g. a deleted FAIL-06 draft) belong here; the PROJ suite's
+    // disposable project must never appear.
+    expect(logText, 'log is scoped to Project A').not.toMatch(/PROJ disposable/)
 
     // Member add/remove logged? (guide expects member actions in the log)
     const afterMember = (await logSection.innerText()).replace(/\s+/g, ' ')

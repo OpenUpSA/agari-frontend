@@ -143,7 +143,7 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   // (orgData) — and without it the All-tab filter drops every private
   // project, so condition the search on orgData being ready first.
   await expect(
-    teOwner.page.getByRole('tab', { name: 'UAT', exact: true }),
+    teOwner.page.getByRole('tab', { name: 'My Organisation', exact: true }),
     'org tab renders only after orgData loads (gates the All-tab filter)'
   ).toBeVisible({ timeout: 20_000 })
   // Placeholder varies by tab: "Search projects assigned to me…" /
