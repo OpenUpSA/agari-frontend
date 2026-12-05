@@ -11,10 +11,16 @@ import { Crown, Shield, Eye, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { ProfileScreenSkeleton } from './ProfileScreenSkeleton'
 
+
+// Deliberately loose: the server does the real check (PUT /users/email).
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export function ProfileScreen() {
   const { currentUser } = useUser()
   const queryClient = useQueryClient()
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  // Inline guidance for the edit dialog (UAT PROF-01).
+  const [formErrors, setFormErrors] = useState<{ name?: string; email?: string }>({})
   const [isSaving, setIsSaving] = useState(false)
   const [editForm, setEditForm] = useState({
     name: currentUser?.name || '',
@@ -62,84 +68,84 @@ export function ProfileScreen() {
       email: displayEmail,
       about: displayBio
     })
+    setFormErrors({})
     setIsEditDialogOpen(true)
   }
 
+  const validateProfileForm = () => {
+    const errors: { name?: string; email?: string } = {}
+    if (!editForm.name.trim()) {
+      errors.name = 'Enter your full name.'
+    }
+    const email = editForm.email.trim()
+    if (!email) {
+      errors.email = 'Enter your email address.'
+    } else if (!EMAIL_PATTERN.test(email)) {
+      errors.email = 'Enter a valid email address, like name@example.org.'
+    }
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  // The dialog stays open, with the entered values, until the save succeeds
+  // (UAT F-06 / FAIL-04).
   const handleSaveProfile = async () => {
     if (!currentUser?.id) {
       toast.error('User ID not available')
       return
     }
-    
-    setIsEditDialogOpen(false)
+    if (!validateProfileForm()) return
+
     setIsSaving(true)
-    
+
     try {
       const nameParts = editForm.name.trim().split(' ')
       const firstName = nameParts[0] || ''
       const surname = nameParts.slice(1).join(' ') || ''
-      
-      const emailChanged = editForm.email !== displayEmail
-      
-      const updateData = {
-        name: firstName,
-        surname: surname,
-        bio: editForm.about,
-      }
-      
-      let updateResponse
+      const newEmail = editForm.email.trim()
+      const emailChanged = newEmail !== displayEmail
+
       try {
-        updateResponse = await folioApi.updateUserProfile(currentUser.id, updateData)
+        await folioApi.updateUserProfile(currentUser.id, {
+          name: firstName,
+          surname: surname,
+          bio: editForm.about,
+        })
       } catch (updateError) {
         console.error('Update profile error:', updateError)
-        toast.error(`Failed to update profile: ${updateError instanceof Error ? updateError.message : 'Unknown error'}`)
-        setIsSaving(false)
+        toast.error('Failed to update profile. Please try again.')
         return
       }
-      
-      if (emailChanged) {
-        try {
-          await folioApi.updateUserEmail(currentUser.id, {
-            email: editForm.email
-          })
-          
-          queryClient.setQueryData(['user-details', currentUser.id], (old: any) => ({
-            ...old,
-            name: firstName,
-            surname: surname,
-            bio: editForm.about,
-          }))
-          
-          toast.success('Email confirmation sent!', {
-            description: 'Please check your new email inbox and click the confirmation link.',
-            duration: 8000,
-          })
-          setIsSaving(false)
-          return
-        } catch (emailError) {
-          console.error('Email update error:', emailError)
-          toast.error('Failed to send email confirmation.')
-          setIsSaving(false)
-          return
-        }
-      }
-      
+
       queryClient.setQueryData(['user-details', currentUser.id], (old: any) => ({
         ...old,
         name: firstName,
         surname: surname,
         bio: editForm.about,
       }))
-      
+
+      if (emailChanged) {
+        try {
+          await folioApi.updateUserEmail(currentUser.id, { email: newEmail })
+        } catch (emailError) {
+          console.error('Email update error:', emailError)
+          // The other fields saved; keep the dialog open on the email.
+          toast.error('Failed to send email confirmation. Please try again.')
+          return
+        }
+        setIsEditDialogOpen(false)
+        toast.success('Email confirmation sent!', {
+          description: 'Please check your new email inbox and click the confirmation link.',
+          duration: 8000,
+        })
+        return
+      }
+
+      setIsEditDialogOpen(false)
       toast.success('Success', {
         description: 'Profile updated successfully!'
       })
-      
-      setIsSaving(false)
-    } catch (error) {
-      console.error('Failed to save profile - Full error:', error)
-      console.error('Error details:', error instanceof Error ? error.message : 'Unknown error')
-      toast.error(`Failed to update profile: ${error instanceof Error ? error.message : 'Unknown error'}`)
+    } finally {
       setIsSaving(false)
     }
   }
@@ -357,9 +363,17 @@ export function ProfileScreen() {
               <Input 
                 id="full-name" 
                 value={editForm.name} 
-                onChange={(e) => setEditForm(prev => ({ ...prev, name: e.target.value }))} 
+                onChange={(e) => {
+                  setEditForm(prev => ({ ...prev, name: e.target.value }))
+                  if (formErrors.name) setFormErrors(prev => ({ ...prev, name: undefined }))
+                }}
                 placeholder="Enter your full name"
+                aria-invalid={!!formErrors.name}
+                aria-describedby={formErrors.name ? 'full-name-error' : undefined}
               />
+              {formErrors.name && (
+                <p id="full-name-error" role="alert" className="text-sm text-red-600">{formErrors.name}</p>
+              )}
             </div>
             <div className="space-y-2">
               <label htmlFor="email-address" className="text-sm font-medium text-gray-900 dark:text-gray-100">
@@ -369,9 +383,17 @@ export function ProfileScreen() {
                 id="email-address" 
                 type="email"
                 value={editForm.email} 
-                onChange={(e) => setEditForm(prev => ({ ...prev, email: e.target.value }))} 
+                onChange={(e) => {
+                  setEditForm(prev => ({ ...prev, email: e.target.value }))
+                  if (formErrors.email) setFormErrors(prev => ({ ...prev, email: undefined }))
+                }}
                 placeholder="Enter your email address"
+                aria-invalid={!!formErrors.email}
+                aria-describedby={formErrors.email ? 'email-address-error' : undefined}
               />
+              {formErrors.email && (
+                <p id="email-address-error" role="alert" className="text-sm text-red-600">{formErrors.email}</p>
+              )}
             </div>
             <div className="space-y-2">
               <label htmlFor="about" className="text-sm font-medium text-gray-900 dark:text-gray-100">

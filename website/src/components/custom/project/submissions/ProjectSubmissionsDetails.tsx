@@ -130,6 +130,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
   const [activityLogLoading, setActivityLogLoading] = React.useState(true)
   const [activityLogPaginating, setActivityLogPaginating] = React.useState(false)
   const [activityLogError, setActivityLogError] = React.useState<string | null>(null)
+  // The log is for project and organisation admins; others get a 403 and the
+  // section is hidden rather than shown as an error.
+  const [activityLogForbidden, setActivityLogForbidden] = React.useState(false)
   const [activityLogPagination, setActivityLogPagination] = React.useState<ActivityLogPagination | null>(null)
   const [activityLogPage, setActivityLogPage] = React.useState(1)
   const [validGridCount, setValidGridCount] = React.useState<number | null>(null)
@@ -410,8 +413,15 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       setActivityLogError(null)
   
       let response = await folioApi.getActivityLog(submissionId, { page, limit: 5 })
-      if (!response.ok) {
+      if (!response.ok && response.status !== 403) {
         response = await folioApi.getActivityLog(projectId, { page, limit: 5 })
+      }
+
+      if (response.status === 403) {
+        setActivityLogForbidden(true)
+        setActivityLog([])
+        setActivityLogPagination(null)
+        return
       }
       
       if (!response.ok) {
@@ -437,6 +447,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           'file_uploaded',
           'submission_published',
           'submission_unpublished',
+          'submission_deleted',
           'data_download'
         ]
   
@@ -585,10 +596,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     !hasValidationErrors &&
     !hasMissingSequenceData &&
     validationStatus === 'validated'
-  const canDelete = true
-
   const canPublishAnyDraft = permissions.canPublishAnyDraft(projectId, project?.organization)
   const canPublishOwnDraft = permissions.canPublishOwnDraft(projectId, project?.organization)
+
+  // Same rule as the platform: project/organisation admins may delete any
+  // submission; a contributor only their own; viewers none (UAT F-09).
+  const ownsSubmission =
+    !!submission?.user_id && !!currentUser?.id && String(submission.user_id) === String(currentUser.id)
+  const canDelete =
+    canPublishAnyDraft ||
+    (ownsSubmission && permissions.canCreateSubmission(projectId, project?.organization))
   
   const canPublishThisSubmission = canPublishAnyDraft || canPublishOwnDraft
 
@@ -1144,9 +1161,10 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     analysisId?: string; 
     studyId?: string;
     error?: string;
+    errorTitle?: string;
   }) => {
     if (payload.error) {
-      toast.error('Upload Failed', {
+      toast.error(payload.errorTitle || 'Upload Failed', {
         description: payload.error,
       })
       return
@@ -1343,14 +1361,15 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
               )}
             </div>
             
-            <Button 
-              variant="destructive" 
-              onClick={() => setIsDeleteDialogOpen(true)} 
-              disabled={!canDelete}
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              Delete
-            </Button>
+            {canDelete && (
+              <Button 
+                variant="destructive" 
+                onClick={() => setIsDeleteDialogOpen(true)} 
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete
+              </Button>
+            )}
           </div>
         </div>
 
@@ -1464,14 +1483,16 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
           </Tabs>
         </Card>
         
-        <ActivityLogTable
-          projectId={submissionId}
-          logEntries={activityLog}
-          loading={activityLogLoading}
-          error={activityLogError}
-          pagination={activityLogPagination}
-          onPageChange={handleActivityLogPageChange}
-        />
+        {!activityLogForbidden && (
+          <ActivityLogTable
+            projectId={submissionId}
+            logEntries={activityLog}
+            loading={activityLogLoading}
+            error={activityLogError}
+            pagination={activityLogPagination}
+            onPageChange={handleActivityLogPageChange}
+          />
+        )}
       </div>
 
       <EditTitleDialog

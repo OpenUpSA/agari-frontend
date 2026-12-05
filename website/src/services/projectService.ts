@@ -319,19 +319,11 @@ class ProjectService {
       const projectsResponse = await folioApi.listProjects(params);
       
       if (!projectsResponse.ok) {
-        return {
-          projects: [],
-          pagination: {
-            page: 1,
-            limit: 20,
-            total_count: 0,
-            total_pages: 0,
-            has_next: false,
-            has_prev: false
-          }
-        };
+        // Surface the failure (UAT FAIL-01): an empty list here would read as
+        // "you have no projects" when the list simply did not load.
+        throw new Error(`Could not load projects (HTTP ${projectsResponse.status})`);
       }
-      
+
       const data = await projectsResponse.json();
       const projects = data.projects || [];
       const pagination = data.pagination || {
@@ -387,17 +379,7 @@ class ProjectService {
         organizationMap
       };
     } catch (error) {
-      return {
-        projects: [],
-        pagination: {
-          page: 1,
-          limit: 20,
-          total_count: 0,
-          total_pages: 0,
-          has_next: false,
-          has_prev: false
-        }
-      };
+      throw error instanceof Error ? error : new Error('Could not load projects');
     }
   }
 
@@ -668,7 +650,7 @@ class ProjectService {
 
       return data;
     } catch (error) {
-      console.error('Error fetching user info from Keycloak:', error);
+      console.error('Error fetching user info:', error);
       throw error;
     }
   }

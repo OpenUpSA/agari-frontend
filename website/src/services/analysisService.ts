@@ -275,24 +275,44 @@ class AnalysisService {
       const filesArray = Array.from(data.files);
       const totalFiles = filesArray.length;
 
-      for (let i = 0; i < filesArray.length; i++) {
-        const file = filesArray[i];
-        const progress = 30 + ((i / totalFiles) * 60);
-        onProgress?.(progress, `Uploading ${file.name}...`);
-        
-        const formData = new FormData();
-        formData.append('file', file);
-        
-        const uploadResponse = await folioApi.uploadFileToSubmission2(
-          projectId,
-          submissionId,
-          formData
-        );
-        
-        if (!uploadResponse.ok) {
-          const errorText = await uploadResponse.text();
-          throw new Error(`Failed to upload ${file.name}: ${uploadResponse.status} - ${errorText}`);
+      try {
+        for (let i = 0; i < filesArray.length; i++) {
+          const file = filesArray[i];
+          const progress = 30 + ((i / totalFiles) * 60);
+          onProgress?.(progress, `Uploading ${file.name}...`);
+
+          const formData = new FormData();
+          formData.append('file', file);
+
+          let uploadResponse: Response;
+          try {
+            uploadResponse = await folioApi.uploadFileToSubmission2(
+              projectId,
+              submissionId,
+              formData
+            );
+          } catch (networkError) {
+            throw new UploadFailure('network', `Upload of ${file.name} was interrupted`, networkError);
+          }
+
+          if (!uploadResponse.ok) {
+            const errorText = await uploadResponse.text();
+            throw new UploadFailure(
+              uploadResponse.status === 403 ? 'forbidden' : 'server',
+              `Failed to upload ${file.name}: ${uploadResponse.status} - ${errorText}`
+            );
+          }
         }
+      } catch (uploadError) {
+        // Roll back: a draft whose files never all arrived must not be left
+        // behind looking like a real submission (UAT FAIL-06). Best effort —
+        // if the connection is down this fails too and the empty draft stays.
+        try {
+          await folioApi.deleteSubmission2(projectId, submissionId);
+        } catch (rollbackError) {
+          console.warn('Could not remove the incomplete submission:', rollbackError);
+        }
+        throw uploadError;
       }
 
       onProgress?.(100, 'Upload complete!');
@@ -310,3 +330,39 @@ class AnalysisService {
 }
 
 export const analysisService = new AnalysisService();
+
+/** Why creating a submission failed part-way through its uploads. */
+export class UploadFailure extends Error {
+  constructor(
+    public readonly kind: 'network' | 'forbidden' | 'server',
+    message: string,
+    public readonly cause?: unknown
+  ) {
+    super(message);
+    this.name = 'UploadFailure';
+  }
+}
+
+/** Toast copy for a failed submission upload (UAT FAIL-06). */
+export function describeUploadFailure(error: unknown): { title: string; description: string } {
+  if (error instanceof UploadFailure && error.kind === 'forbidden') {
+    return {
+      title: 'Permission denied',
+      description: 'You no longer have permission to upload to this project. Nothing was saved.',
+    };
+  }
+  if (
+    (error instanceof UploadFailure && error.kind === 'network') ||
+    (error instanceof TypeError && /fetch|network/i.test(error.message))
+  ) {
+    return {
+      title: 'Upload interrupted',
+      description:
+        'The connection was lost before your files finished uploading. Nothing was saved. Select Create Submission to retry.',
+    };
+  }
+  return {
+    title: 'Upload Failed',
+    description: 'There was an error with your submission. Please try again later.',
+  };
+}

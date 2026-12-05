@@ -14,8 +14,10 @@ const monthKey = (year: number, month: number) => `${year}-${String(month).padSt
 const sameMonth = (a: Date, b: Date) =>
   a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
 const startOfMonthDate = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
+// Months are held as midnight UTC on the 1st; render them in UTC so the label
+// never slips a month in a negative-offset timezone.
 const formatMonthLabel = (date: Date) =>
-  date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+  date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' });
 
 export default function DashboardScreen() {
   const today = React.useMemo(() => new Date(), []);
@@ -126,10 +128,11 @@ export default function DashboardScreen() {
     });
   };
 
+  // "Today" is the user's local calendar month, stored the same way (DASH-01).
   const handleGoToToday = () => {
-    const thisYear = new Date().getFullYear();
-    setSelectedYear(thisYear);
-    setDisplayMonth(new Date(Date.UTC(thisYear, new Date().getUTCMonth(), 1)));
+    const now = new Date();
+    setSelectedYear(now.getFullYear());
+    setDisplayMonth(new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1)));
   };
 
   const handleMonthClick = (date: Date) => {
@@ -142,7 +145,9 @@ export default function DashboardScreen() {
   };
 
   const isCurrentMonthSelected =
-    !!displayMonth && sameMonth(displayMonth, today);
+    !!displayMonth &&
+    displayMonth.getUTCFullYear() === today.getFullYear() &&
+    displayMonth.getUTCMonth() === today.getMonth();
   
   const isNextYearDisabled = selectedYear >= dashboardQuery.maxYear;
   const isPrevYearDisabled = selectedYear <= dashboardQuery.minYear;

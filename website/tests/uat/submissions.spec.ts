@@ -182,6 +182,12 @@ test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id
   })
   await teC1.page.unroute(apiUrl, slowRoute)
 
+  // Guide also expects a success toast (checked first: toasts are brief).
+  await expect(
+    teC1.page.locator('[data-sonner-toast]').filter({ hasText: /created as a draft/i }).first(),
+    'success toast after create'
+  ).toBeVisible({ timeout: 15_000 })
+
   // Detail page opens …
   await expect(teC1.page.getByText(TITLE02).first(), 'detail page opens with the title').toBeVisible({ timeout: 15_000 })
   await expect(teC1.page.getByText('Draft', { exact: true }).first()).toBeVisible()
@@ -189,9 +195,6 @@ test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id
   // … summary counts match the TSV (5 rows → Correct (5)).
   await expect(teC1.page.getByRole('tab', { name: 'Correct (5)' }), '5 eligible samples match the TSV').toBeVisible({ timeout: 20_000 })
 
-  // Guide also expects a success toast — observe rather than assume.
-  const toasts = await teC1.page.locator('[data-sonner-toast]').allInnerTexts()
-  note('observed-toasts', toasts.length ? toasts.join(' | ') : 'no success toast observed after create')
 })
 
 // ---------------------------------------------------------------------------
@@ -255,41 +258,27 @@ test('SUBM-04 file selection and create-button gating', { annotation: { type: 'u
   await create.click()
   await expect(dialog.getByText('A metadata TSV file is required.')).toBeVisible()
 
-  // Unsupported file via the file browser: input accepts the .txt
-  // (accept= is picker-hint only) — observe whether it is staged or
-  // rejected with feedback (guide: ignored with clear feedback).
+  // Unsupported file via the file browser (accept= is only a picker hint):
+  // guide — "ignored with clear feedback".
   await dialog.locator('#file-upload-input').setInputFiles([fixFile('subm04/unsupported.txt')])
-  await teC1.page.waitForTimeout(700)
-  const stagedTxt = await dialog.getByText('unsupported.txt').count()
-  const txtFeedback = await dialog.getByText(/unsupported|not supported|invalid file/i).count()
-  note(
-    'observed-file-browser-reject',
-    stagedTxt > 0
-      ? 'unsupported .txt WAS staged via file browser (no ignore/feedback at selection time)'
-      : txtFeedback > 0
-        ? `rejected with feedback: ${(await dialog.getByText(/unsupported|not supported|invalid file/i).first().innerText()).slice(0, 120)}`
-        : 'unsupported .txt silently dropped, no feedback'
-  )
-  if (stagedTxt > 0) {
-    // Each staged file shows its type and can be removed — remove it now.
-    await expect(dialog.getByRole('button', { name: 'Remove metadata file' })).toHaveCount(0) // .txt is not metadata-grouped
-    const anyRow = dialog.getByText('unsupported.txt')
-    note('observed-staged-type', 'staged .txt renders with remove affordance: ' + (await anyRow.count() > 0 ? 'yes' : 'no'))
-  }
+  await expect(
+    dialog.getByText(/Ignored unsupported file: unsupported\.txt/),
+    'file browser: unsupported file ignored with feedback'
+  ).toBeVisible()
+  await expect(dialog.getByText('unsupported.txt', { exact: true }), 'not staged').toHaveCount(0)
 
-  // Unsupported file via drag-and-drop: handler filters silently.
+  // Unsupported file via drag-and-drop: same rule.
   const zone = dialog.locator('#file-upload-input').locator('..')
   await zone.evaluate((el) => {
     const dt = new DataTransfer()
     dt.items.add(new File(['drop'], 'dropped.txt', { type: 'text/plain' }))
     el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }))
   })
-  await teC1.page.waitForTimeout(500)
-  const stagedDrop = await dialog.getByText('dropped.txt').count()
-  const dropFeedback = await dialog.getByText(/unsupported|ignored|not supported/i).count()
-  if (stagedDrop === 0 && dropFeedback === 0) {
-    note('finding', 'SUBM-04: drag-and-drop of an unsupported file is silently ignored — no clear feedback (guide expects "ignored with clear feedback")')
-  }
+  await expect(
+    dialog.getByText(/Ignored unsupported file: dropped\.txt/),
+    'drag-and-drop: unsupported file ignored with feedback'
+  ).toBeVisible()
+  await expect(dialog.getByText('dropped.txt', { exact: true }), 'not staged').toHaveCount(0)
 
   // Supported files stage correctly and are removable.
   await dialog.locator('#file-upload-input').setInputFiles([
@@ -607,21 +596,51 @@ test('SUBM-09 delete a submission', { annotation: { type: 'uat-id', description:
     format: 'Multi-Genome',
     files: [fixFile('subm02/sample_metadata.tsv'), fixFile('subm02/02wjktSNm8t3.fasta')],
   })
-  const otherSub = await submissionByTitle(teC1.page, pidA, TITLE09)
+  // Look it up as its owner: other contributors cannot see someone else's
+  // draft at all (drafts are visible to their uploader and project admins).
+  const otherSub = await submissionByTitle(teC2.page, pidA, TITLE09)
   const otherSid = String(otherSub.id)
 
-  // Role inspection: guide's "More menu" — there is no menu; the Delete
-  // action is a plain button on the detail page. Record what each role
-  // actually sees (canDelete is hardcoded true in source).
+  // Role inspection: the Delete action is a plain button on the detail page
+  // (no "More menu"). A contributor must not reach another user's draft,
+  // and a viewer must not see Delete on a published submission.
+  const c1List = await submissionsList(teC1.page, pidA)
+  expect(
+    c1List.some((s: any) => String(s.id) === otherSid),
+    'another contributor\'s draft is not in Contributor One\'s list'
+  ).toBe(false)
+  const asC1 = await apiHeaders(teC1.page)
+  const c1Delete = await fetch(`${asC1.base}/projects/${pidA}/submissions2/${otherSid}`, {
+    method: 'DELETE',
+    headers: asC1.headers,
+  })
+  expect([403, 404], `contributor DELETE on another user's draft -> ${c1Delete.status}`).toContain(c1Delete.status)
   await teC1.page.goto(`/projects/${pidA}/submission/${otherSid}`) // contributor on someone else's
+  await teC1.page.waitForTimeout(1_500)
   const c1SeesDelete = await teC1.page.getByRole('button', { name: 'Delete' }).count()
-  await teView.page.goto(`/projects/${pidA}/submission/${sid02}`) // viewer on published
-  const viewSeesDelete = await teView.page.getByRole('button', { name: 'Delete' }).count()
-  note('observed-delete-visibility', `contributor-on-others=${c1SeesDelete > 0 ? 'Delete visible' : 'no Delete'} | viewer-on-published=${viewSeesDelete > 0 ? 'Delete visible' : 'no Delete'}`)
+  // Viewer on a published submission: a viewer's list holds published
+  // submissions only (SUBM-02's went back to Draft in SUBM-08).
+  const viewList = await submissionsList(teView.page, pidA)
+  let viewSeesDelete = 0
+  if (viewList.length > 0) {
+    // Viewers have no Submissions area in the UI (the tab is hidden), so the
+    // detail page sends them back to Projects; either way, no Delete.
+    await teView.page.goto(`/projects/${pidA}/submission/${viewList[0].id}`)
+    await expect(
+      teView.page.getByText(/Submission ID/).or(teView.page.getByRole('heading', { name: 'Projects', exact: true })),
+      'viewer either sees the published submission or is sent back to Projects'
+    ).toBeVisible({ timeout: 15_000 })
+    const viewerRedirected = !/\/submission\//.test(new URL(teView.page.url()).pathname)
+    viewSeesDelete = viewerRedirected ? 0 : await teView.page.getByRole('button', { name: 'Delete' }).count()
+    note('observed-viewer-submission-page', viewerRedirected ? 'viewer opening a submission is redirected to Projects (no Submissions area for viewers)' : 'viewer can open a published submission')
+  } else {
+    note('observed-delete-visibility', 'no published submission in Project A for the viewer to open — viewer Delete visibility not checked in the UI')
+  }
+  note('observed-delete-visibility', `contributor-on-others=${c1SeesDelete > 0 ? 'Delete visible' : 'no Delete'} (API ${c1Delete.status}) | viewer-on-published=${viewSeesDelete > 0 ? 'Delete visible' : 'no Delete'}`)
   if (viewSeesDelete > 0) {
-    note('finding', 'F-09: Viewer sees a Delete action on a submission detail page (guide: "Viewer has no delete action"; canDelete is hardcoded true and no More menu exists)')
+    note('finding', 'F-09: Viewer sees a Delete action on a submission detail page (guide: "Viewer has no delete action")')
   } else if (c1SeesDelete > 0) {
-    note('finding', 'F-09: Contributor sees Delete on another user\'s submission (guide: Contributor may delete only their own; UI gate absent — backend ACL not probed here)')
+    note('finding', 'F-09: Contributor sees Delete on another user\'s submission (guide: Contributor may delete only their own)')
   }
 
   // Authorised user (Project Admin): cancel once, then confirm — on the

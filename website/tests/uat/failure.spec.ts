@@ -5,15 +5,9 @@
  * — abort or fulfil specific API calls; no real outage is caused and no
  * other tester is affected. Serial for deterministic route isolation.
  *
- * Known deviations expected to surface (guide wording vs build):
- *   FAIL-01  the build says "Unable to Load Projects … Please try
- *            refresh the page" (guide expects "Could not load projects.
- *            Please check your connection and refresh the page.")
- *   FAIL-04  the profile dialog closes BEFORE the request (F-06 family)
- *   FAIL-05  raw network error text instead of "Login failed. Please
- *            check your connection and try again."
- *   FAIL-06  upload failure surfaces as an "Upload Failed" toast with the
- *            raw status text rather than "Permission denied"
+ * The guide's copy is asserted where the build now uses it (FAIL-01, -02,
+ * -05, -06); failed saves must keep their dialog open with the entered
+ * values (FAIL-03, -04); interrupted uploads must leave no draft (FAIL-06).
  */
 
 import type { Page } from '@playwright/test'
@@ -51,36 +45,21 @@ test('FAIL-01 project list fails to load', { annotation: { type: 'uat-id', descr
   })
 
   await teC1.page.goto('/projects')
-  // Platform behaviour (verified): listProjects swallows the network
-  // failure (try/catch → empty result), so the query SUCCEEDS with zero
-  // rows and the page settles on the EMPTY STATE — neither the guide's
-  // "Could not load projects…" nor the build's own "Unable to Load
-  // Projects" card is reachable for a fetch failure.
-  const emptyState = teC1.page.getByText('No projects assigned to you')
+  // listProjects now surfaces the failure: after the query's retries the
+  // page shows the load-failure card with the guide's copy, never the
+  // "No projects assigned to you" empty state.
   const errorCard = teC1.page.getByRole('heading', { name: 'Unable to Load Projects' })
-  await expect(emptyState.or(errorCard), 'page settles into a terminal state').toBeVisible({ timeout: 40_000 })
-  const sawErrorCard = (await errorCard.count()) > 0
+  await expect(errorCard, 'load-failure card shown').toBeVisible({ timeout: 40_000 })
+  await expect(
+    teC1.page.getByText('Could not load projects. Please check your connection and refresh the page.'),
+    'guide copy'
+  ).toBeVisible()
+  await expect(teC1.page.getByText('No projects assigned to you'), 'no misleading empty state').toHaveCount(0)
 
-  if (sawErrorCard) {
-    await expect(teC1.page.getByText(/trouble loading your projects/i)).toBeVisible()
-    note('known-deviation', 'FAIL-01: card copy differs from the guide\'s expected "Could not load projects. Please check your connection and refresh the page."')
-    blocked = false
-    await teC1.page.getByRole('button', { name: 'Try Again' }).click()
-    await expect(teC1.page.getByRole('heading', { name: 'Projects' }), 'grid recovers after retry').toBeVisible({ timeout: 30_000 })
-    note('observed-recovery', 'Try Again refetches and restores the grid ✓')
-  } else {
-    note(
-      'finding',
-      'FAIL-01: a failed projects fetch shows the misleading empty state ("No projects assigned to you") instead of any load-failure message — listProjects swallows the network error (try/catch → empty result), making the guide\'s "Could not load projects…" and even the build\'s own "Unable to Load Projects" card unreachable for this failure'
-    )
-    // Recovery only via reload once the network is back (the empty state
-    // offers no retry affordance).
-    blocked = false
-    await teC1.page.reload()
-    await expect(teC1.page.getByRole('heading', { name: 'Projects' }), 'grid recovers after reload').toBeVisible({ timeout: 30_000 })
-    await expect(teC1.page.getByText('Project A'), 'member sees their projects again').toBeVisible({ timeout: 15_000 })
-    note('observed-recovery', 'after unblocking, a reload restores the grid ✓ (no in-page retry affordance in the empty state)')
-  }
+  blocked = false
+  await teC1.page.getByRole('button', { name: 'Try Again' }).click()
+  await expect(teC1.page.getByText('Project A'), 'Try Again restores the grid').toBeVisible({ timeout: 30_000 })
+  note('observed-recovery', 'Try Again refetches and restores the grid ✓')
 })
 
 // ---------------------------------------------------------------------------
@@ -112,9 +91,7 @@ test('FAIL-02 project creation save fails', { annotation: { type: 'uat-id', desc
   const toast = teOwner.page.locator('[data-sonner-toast]').filter({ hasText: /Failed to create project/i }).first()
   await expect(toast, 'failure toast appears').toBeVisible({ timeout: 20_000 })
   const toastText = (await toast.innerText()).replace(/\s+/g, ' ')
-  if (!/Please try again/i.test(toastText)) {
-    note('known-deviation', `FAIL-02: toast reads "${toastText}" — guide expects "Failed to create project. Please try again."`)
-  }
+  expect(toastText, 'guide copy').toContain('Failed to create project. Please try again.')
   await expect(dialog, 'dialog stays open after the failed save').toBeVisible()
   // The dialog rests on STEP 2 after the failed create — the name lives on
   // step 1; Back must reveal it preserved (state survives the failure).
@@ -158,12 +135,11 @@ test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', d
   const saveToast = teOwner.page.locator('[data-sonner-toast]').filter({ hasText: /fail|error/i }).first()
   await expect(saveToast, 'failure toast on the edit').toBeVisible({ timeout: 20_000 })
   const saveToastText = (await saveToast.innerText()).replace(/\s+/g, ' ')
-  // Guide: "The edit dialog preserves changes" — the build closes the
-  // dialog before the request (F-06): entered values are NOT preserved.
-  const dialogStillOpen = await teOwner.page.getByRole('dialog').isVisible().catch(() => false)
-  if (!dialogStillOpen) {
-    note('finding', `FAIL-03: the edit dialog closed before the failed save completed — entered values are lost on reopen (guide: "The edit dialog preserves changes"; same root as F-06). Toast was: "${saveToastText}"`)
-  }
+  // Guide: "The edit dialog preserves changes".
+  await expect(dlg, 'edit dialog stays open after the failed save').toBeVisible()
+  await expect(dlg.locator('#project-description'), 'entered value preserved').toHaveValue('UAT FAIL-03 edit [must-not-save]')
+  note('observed-edit-failure', `toast "${saveToastText}"; dialog open with the entered value ✓`)
+  await dlg.getByRole('button', { name: 'Cancel' }).click()
   // The page keeps the last-saved description either way (it renders in
   // BOTH the page header and the #details card — .first() avoids the
   // strict-mode collision, same as PROJ-03).
@@ -221,12 +197,11 @@ test('FAIL-04 profile save or verification email fails', { annotation: { type: '
   const toast = teView.page.locator('[data-sonner-toast]').filter({ hasText: /Failed to update profile|fail/i }).first()
   await expect(toast, 'profile failure toast').toBeVisible({ timeout: 20_000 })
   const toastText = (await toast.innerText()).replace(/\s+/g, ' ')
-  // Guide: "The profile dialog remains open with changes intact" — the
-  // build closes it before the request (F-06 family).
-  const dialogOpen = await teView.page.getByRole('dialog').isVisible().catch(() => false)
-  if (!dialogOpen) {
-    note('finding', `FAIL-04: the profile dialog closed before the failed save — entered changes are lost on reopen (guide: "remains open with changes intact"; same root as F-06). Toast: "${toastText}"`)
-  }
+  // Guide: "The profile dialog remains open with changes intact".
+  await expect(dlg, 'profile dialog stays open after the failed save').toBeVisible()
+  await expect(dlg.locator('#about'), 'entered change intact').toHaveValue(`${originalAbout} [UAT-FAIL-04]`)
+  note('observed-profile-failure', `toast "${toastText}"; dialog open with the change ✓`)
+  await dlg.getByRole('button', { name: 'Cancel' }).click()
   await teView.page.unroute(`**/users/${uid}`)
 
   // --- (b) verification email cannot be sent ----------------------------
@@ -283,9 +258,7 @@ test('FAIL-05 authentication verification fails', { annotation: { type: 'uat-id'
     const errorDiv = page.locator('div.text-red-600')
     await expect(errorDiv, 'login error surfaces').toBeVisible({ timeout: 20_000 })
     const errorText = (await errorDiv.innerText().catch(() => '')).trim()
-    if (!/Login failed\. Please check your connection and try again\./i.test(errorText)) {
-      note('known-deviation', `FAIL-05: error copy is "${errorText.slice(0, 120)}" — guide expects "Login failed. Please check your connection and try again."`)
-    }
+    expect(errorText, 'guide copy').toContain('Login failed. Please check your connection and try again.')
     await expect(page.getByRole('button', { name: 'Continue' }), 'Continue re-enabled after the failure').toBeEnabled()
     await expect(page.getByPlaceholder('Email', { exact: true }), 'entered address preserved').toHaveValue('te-view@agari.localhost')
     note('observed-login-failure', `error="${errorText.slice(0, 120)}", Continue enabled, address preserved ✓`)
@@ -348,17 +321,14 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   })
 
   const dialog = await startCreate()
-  // Failure surfaces; the dialog returns to step 2 with a retry available
-  // (build: toast "Upload Failed" + back to step 2 — guide expects a
-  // clear interruption message + retry).
-  const toast = teC1.page.locator('[data-sonner-toast]').filter({ hasText: /Upload Failed|error/i }).first()
+  // Failure surfaces as "Upload interrupted"; the dialog returns to step 2
+  // with Create Submission available as the retry.
+  const toast = teC1.page.locator('[data-sonner-toast]').filter({ hasText: /Upload interrupted|Upload Failed|error/i }).first()
   await expect(toast, 'upload failure surfaces').toBeVisible({ timeout: 45_000 })
   const toastText = (await toast.innerText()).replace(/\s+/g, ' ')
   await expect(dialog, 'dialog stays open for retry').toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Create Submission' }), 'retry is offered').toBeEnabled()
-  if (!/Permission denied/i.test(toastText)) {
-    note('known-deviation', `FAIL-06: interruption copy is "${toastText.slice(0, 140)}" — guide expects a clear interruption message with Retry`)
-  }
+  expect(toastText, 'a clear interruption message').toMatch(/Upload interrupted/i)
 
   // No misleading success state and no complete-looking partial draft.
   // Step 2 has no Cancel (Back + Create only) — a name-based click would
@@ -394,18 +364,15 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   const toast2 = teC1.page.locator('[data-sonner-toast]').filter({ hasText: /Permission denied|Upload Failed|403|error/i }).first()
   await expect(toast2, 'permission-loss surfaces').toBeVisible({ timeout: 45_000 })
   const toast2Text = (await toast2.innerText()).replace(/\s+/g, ' ')
-  if (!/^Permission denied/i.test(toast2Text)) {
-    note('known-deviation', `FAIL-06: permission-loss copy is "${toast2Text.slice(0, 140)}" — guide expects "Permission denied"`)
-  }
+  expect(toast2Text, 'guide copy').toMatch(/^Permission denied/i)
   await expect(dialog2, 'no success state — dialog remains for retry').toBeVisible()
   await teC1.page.unroute('**/upload2')
   // Step 2 has no Cancel (Back + Create only) — Escape closes instead of
   // auto-waiting for a button that never exists.
   await teC1.page.keyboard.press('Escape')
 
-  // The platform creates the draft BEFORE the uploads land, so an
-  // interrupted/forbidden upload can leave one behind — the guide
-  // requires none. Record the finding, clean up, then verify zero.
+  // The draft is created before the uploads; a failed upload now deletes
+  // it again. Any leftover is a finding; clean up, then verify zero.
   const subs2 = await (await fetch(`${base}/projects/${pid}/submissions2`, { headers })).json()
   const leftovers = (subs2.submissions ?? []).filter((s: any) => String(s.submission_name).startsWith('UAT SUBM FAIL-06'))
   if (leftovers.length > 0) {

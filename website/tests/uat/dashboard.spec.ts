@@ -98,20 +98,14 @@ test('DASH-01 time and geography controls', { annotation: { type: 'uat-id', desc
     note('observed-latest-vs-current', `default monthly bucket "${defaultMonth}" differs from the current month "${currentMonth}" (defaults to latest available data)`)
   }
 
-  // Guide: Today returns to the current month (and then disables).
-  await teC1.page.getByRole('button', { name: 'Today' }).click()
-  await expect(monthHeading(teC1.page), 'Today returns to the current month').toHaveText(currentMonth, { timeout: 10_000 })
-  // Guide: Today returns to the current month (✓ above). The button's
-  // disabled-on-current state does NOT engage: the heading is built from
-  // local month parts while isCurrentMonthSelected compares UTC months of
-  // a locally-constructed displayMonth — in a positive-offset timezone the
-  // UTC month is the PREVIOUS month, so the flag never turns true.
-  if (await teC1.page.getByRole('button', { name: 'Today' }).isEnabled()) {
-    note(
-      'observed-today-enabled-on-current',
-      `Today stays enabled while the heading shows the current month "${currentMonth}" — isCurrentMonthSelected compares UTC months of a locally-built displayMonth (off-by-one in positive-offset timezones)`
-    )
+  // Guide: Today returns to the current month (and then disables). When the
+  // latest data month IS the current month, Today starts out disabled.
+  const todayBtn = teC1.page.getByRole('button', { name: 'Today' })
+  if (defaultMonth !== currentMonth) {
+    await todayBtn.click()
   }
+  await expect(monthHeading(teC1.page), 'Today returns to the current month').toHaveText(currentMonth, { timeout: 10_000 })
+  await expect(todayBtn, 'Today disables on the current month').toBeDisabled()
 
   // Step away with the arrow, then Today again (meaningful round-trip).
   await prevMonth.click()
@@ -222,16 +216,31 @@ test('DASH-03 lineage and location side panel', { annotation: { type: 'uat-id', 
   await expect(teC1.page.getByRole('region', { name: 'Map' }), 'map renders').toBeVisible({ timeout: 20_000 })
 
   // --- Guide step 1: "Enable Show on map and choose lineage checkboxes"
-  // Neither control exists in this build (grep: only the guide page
-  // mentions them). Record the deviation with the real equivalents.
+  // The build has no "Show on map" switch: lineages are shown by a "Show
+  // lineages" radio in the Map Display card, selected by default for cholera
+  // (its schema has a free-text lineage_name, seeded with "O1 El Tor",
+  // "O1 Classical" and "O139"). The "Lineages" card with one checkbox per
+  // lineage is there as the guide describes.
   const showOnMap = await teC1.page.getByText('Show on map', { exact: false }).count()
-  const lineagesCard = await teC1.page.getByRole('heading', { name: 'Lineages' }).count()
   expect(showOnMap, 'the guide\'s "Show on map" switch is absent from the build').toBe(0)
-  expect(lineagesCard, 'the guide\'s "Lineages" card is absent from the build').toBe(0)
-  const displayRadios = await teC1.page.getByRole('radio').count()
+  const lineageRadio = teC1.page.getByRole('radio', { name: 'Show lineages' })
+  await expect(lineageRadio, 'cholera offers a lineage map option').toBeVisible({ timeout: 10_000 })
+  await expect(lineageRadio, 'lineages are the default map field for cholera').toBeChecked()
+  await expect(
+    teC1.page.getByRole('heading', { name: 'Lineages', exact: true }),
+    'the guide\'s "Lineages" card is present'
+  ).toBeVisible({ timeout: 10_000 })
+  const lineageBoxes = teC1.page.getByRole('checkbox', { name: /^O1 |^O139/ })
+  await expect(lineageBoxes.first(), 'the Lineages card lists lineage checkboxes').toBeVisible({ timeout: 10_000 })
+  // Choosing a lineage: unticking one and ticking it again round-trips.
+  const firstBox = lineageBoxes.first()
+  await firstBox.click()
+  await expect(firstBox, 'a lineage checkbox can be cleared').not.toBeChecked()
+  await firstBox.click()
+  await expect(firstBox, 'a lineage checkbox can be re-ticked').toBeChecked()
   note(
-    'finding',
-    `DASH-03: the guide's "Show on map" switch and "Lineages" checkbox card do not exist in this build — the Map Display card offers ${displayRadios} field radios instead (cholera has no lineage option in PATHOGEN_MAP_FILTERS)`
+    'known-deviation',
+    'DASH-03: the guide\'s "Show on map" switch is a "Show lineages" radio in the Map Display card in this build; the Lineages checkbox card matches the guide'
   )
 
   // --- Guide step 1: select a month in the isolates graph ---------------
@@ -287,6 +296,11 @@ test('DASH-03 lineage and location side panel', { annotation: { type: 'uat-id', 
   }
 
   // --- Guide step 2: country → province from Locations, panel agreement -
+  // Compare like with like: the graph click above scoped the side panel to
+  // one month, while the Isolates Table ignores the period. Reload to the
+  // default 12-month view before comparing province counts with the table.
+  await teC1.page.goto('/pathogen/cholera')
+  await expect(teC1.page.getByRole('region', { name: 'Map' }), 'map renders').toBeVisible({ timeout: 20_000 })
   const saRegion = teC1.page.getByRole('button', { name: /^Southern Africa/ })
   await expect(saRegion, 'location card present').toBeVisible({ timeout: 10_000 })
   await saRegion.first().click()

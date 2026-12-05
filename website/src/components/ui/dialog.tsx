@@ -47,10 +47,22 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  // Clicking a toast is not "outside" the dialog: it must not close the
+  // dialog and discard what was typed in it (UAT PROF-05).
+  const handleInteractOutside: React.ComponentProps<typeof DialogPrimitive.Content>['onInteractOutside'] = (event) => {
+    const target = event.target as Element | null
+    if (target?.closest?.('[data-sonner-toaster]')) {
+      event.preventDefault()
+      return
+    }
+    onInteractOutside?.(event)
+  }
+
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -61,6 +73,7 @@ function DialogContent({
           className
         )}
         {...props}
+        onInteractOutside={handleInteractOutside}
       >
         {children}
         {showCloseButton && (

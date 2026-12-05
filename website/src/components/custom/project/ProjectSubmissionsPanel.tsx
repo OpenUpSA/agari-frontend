@@ -83,15 +83,18 @@ export function ProjectSubmissionsPanel({
     analysisId?: string;
     studyId?: string;
     error?: string;
+    errorTitle?: string;
   }) => {
     onUpload?.(payload as any)
     
     if (payload.error) {
-      toast.error('Upload Failed', {
+      toast.error(payload.errorTitle || 'Upload Failed', {
         description: payload.error,
       })
       return
     }
+    // UAT SUBM-02: confirm the create, as the submission page does.
+    toast.success('Submission successful - created as a draft.')
     setUploadDialogOpen(false)
     
     if (payload.analysisId) {
