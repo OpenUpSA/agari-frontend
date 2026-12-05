@@ -623,9 +623,16 @@ test('SUBM-09 delete a submission', { annotation: { type: 'uat-id', description:
   const viewList = await submissionsList(teView.page, pidA)
   let viewSeesDelete = 0
   if (viewList.length > 0) {
+    // Viewers have no Submissions area in the UI (the tab is hidden), so the
+    // detail page sends them back to Projects; either way, no Delete.
     await teView.page.goto(`/projects/${pidA}/submission/${viewList[0].id}`)
-    await expect(teView.page.getByText(/Submission ID/), 'viewer can open a published submission').toBeVisible({ timeout: 15_000 })
-    viewSeesDelete = await teView.page.getByRole('button', { name: 'Delete' }).count()
+    await expect(
+      teView.page.getByText(/Submission ID/).or(teView.page.getByRole('heading', { name: 'Projects', exact: true })),
+      'viewer either sees the published submission or is sent back to Projects'
+    ).toBeVisible({ timeout: 15_000 })
+    const viewerRedirected = !/\/submission\//.test(new URL(teView.page.url()).pathname)
+    viewSeesDelete = viewerRedirected ? 0 : await teView.page.getByRole('button', { name: 'Delete' }).count()
+    note('observed-viewer-submission-page', viewerRedirected ? 'viewer opening a submission is redirected to Projects (no Submissions area for viewers)' : 'viewer can open a published submission')
   } else {
     note('observed-delete-visibility', 'no published submission in Project A for the viewer to open — viewer Delete visibility not checked in the UI')
   }

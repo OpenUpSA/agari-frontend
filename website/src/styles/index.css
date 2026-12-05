@@ -159,3 +159,11 @@ body {
 .dark [data-sonner-toast] [data-close-button]:hover {
   background: rgba(255, 255, 255, 0.05) !important;
 }
+/* Keep notifications clickable while a modal dialog is open. Radix sets
+   pointer-events: none on <body> for modal dialogs and sonner never turns
+   it back on for toasts, so a click on a toast fell through to the dialog
+   overlay and closed the dialog (UAT PROF-05). Hidden toasts stay
+   non-interactive: sonner's [data-visible=false] rule is more specific. */
+[data-sonner-toast] {
+  pointer-events: auto;
+}
