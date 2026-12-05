@@ -23,6 +23,7 @@ setup('provision persona sessions', async ({ browser }) => {
     (key) => !fs.existsSync(storageStatePath(key)) || storageStateExpired(storageStatePath(key))
   )
   setup.skip(stale.length === 0, 'all persona sessions cached and fresh')
+  setup.setTimeout(60_000 + stale.length * 45_000)
 
   for (const key of stale) {
     const context = await browser.newContext()

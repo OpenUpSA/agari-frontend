@@ -11,7 +11,7 @@
  */
 
 import type { Page } from '@playwright/test'
-import { apiHeaders, expect, test } from './fixtures'
+import { API_ORIGIN, apiHeaders, expect, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -38,7 +38,7 @@ test('FAIL-01 project list fails to load', { annotation: { type: 'uat-id', descr
   // load itself (agari.localhost/projects) is never aborted.
   await teC1.page.route(/\/projects\/?(\?|$)/, async (route) => {
     const url = new URL(route.request().url())
-    if (blocked && route.request().method() === 'GET' && url.hostname.startsWith('api.')) {
+    if (blocked && route.request().method() === 'GET' && url.origin === API_ORIGIN) {
       return route.abort('connectionfailed')
     }
     return route.continue()

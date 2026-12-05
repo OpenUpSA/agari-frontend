@@ -32,7 +32,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { apiHeaders, expect, test } from './fixtures'
+import { API_ORIGIN, apiHeaders, expect, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -155,7 +155,7 @@ test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id
 
   // Delay the first POST of the create flow so the progress state can be
   // inspected — the guide requires it to be non-closable until completion.
-  const apiUrl = (u: URL) => u.hostname === 'api.agari.localhost'
+  const apiUrl = (u: URL) => u.origin === API_ORIGIN
   let delayed = false
   const slowRoute = async (route: any) => {
     if (!delayed && route.request().method() === 'POST') {
