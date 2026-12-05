@@ -630,7 +630,11 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
 
   await teView.page.goto('/profile')
   await expect(teView.page.getByRole('heading', { name: 'User Profile' })).toBeVisible({ timeout: 15_000 })
-  const originalAbout = await (await openEdit(teView.page)).locator('#about').inputValue()
+  // Strip markers a previously failed run left behind (it never reached
+  // the restore step), so they do not pile up.
+  const originalAbout = (await (await openEdit(teView.page)).locator('#about').inputValue())
+    .replace(/\s*\[UAT-PROF-05-[^\]]*\]/g, '')
+    .trim()
 
   // --- Several success notifications quickly -----------------------------
   for (const marker of ['[UAT-PROF-05-a]', '[UAT-PROF-05-b]']) {
