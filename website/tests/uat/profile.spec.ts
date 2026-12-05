@@ -674,11 +674,14 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
   // --- Toast interaction must not disturb an open modal -----------------
   const dlg2 = await openEdit(teView.page)
   await dlg2.locator('#about').fill(`${originalAbout} [UAT-PROF-05-modal]`.trim())
-  await dlg2.getByRole('button', { name: 'Save Changes' }).click() // closes dialog + toast
+  await dlg2.getByRole('button', { name: 'Save Changes' }).click()
+  // The dialog stays open ("Saving…") until the save succeeds, then closes
+  // and shows the toast. Wait for that close, or the reopen below races it.
+  await expect(teView.page.getByRole('dialog'), 'dialog closes after a successful save').toBeHidden({ timeout: 10_000 })
+  await expect(teView.page.locator('[data-sonner-toast]').first(), 'success toast shows').toBeVisible({ timeout: 10_000 })
   // Re-open the modal while the toast is still on screen.
   await teView.page.getByRole('button', { name: 'Edit Profile' }).click()
-  const modalOpen = await teView.page.getByRole('dialog').isVisible()
-  expect(modalOpen, 'modal reopens while toast is visible').toBe(true)
+  await expect(teView.page.getByRole('dialog'), 'modal reopens while toast is visible').toBeVisible({ timeout: 5_000 })
   const liveToast = teView.page.locator('[data-sonner-toast]').first()
   if ((await liveToast.count()) > 0) {
     await liveToast.click({ force: true }).catch(() => {})
