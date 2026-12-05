@@ -16,12 +16,21 @@ interface KeycloakErrorResponse {
   error_description: string;
 }
 
+/** The server refused the refresh token: the session is really over. */
+export class SessionRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SessionRejectedError';
+  }
+}
+
 const LOGIN_FAILED_MESSAGE = 'Login failed. Please check your connection and try again.';
 
 class AuthService {
   private tokenKey = 'agari_access_token';
   private refreshTokenKey = 'agari_refresh_token';
   private tokenExpiryKey = 'agari_token_expiry';
+  private refreshInFlight: Promise<string> | null = null;
   
   private keycloakConfig = {
     clientId: 'dms',
@@ -435,10 +444,30 @@ class AuthService {
     }
   }
 
-  async refreshAccessToken(): Promise<string> {
+  /**
+   * Exchange the refresh token for a new access token.
+   *
+   * Concurrent callers share one request: on boot several API calls can
+   * find the access token expired at once. Tokens are wiped only when the
+   * server actually rejects the refresh token (400/401). A network failure
+   * (offline, or the browser aborting the request because the user
+   * navigated away mid-refresh) keeps the session, so the next attempt can
+   * still succeed instead of silently signing the user out.
+   */
+  refreshAccessToken(): Promise<string> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.doRefreshAccessToken().finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
+  }
+
+  private async doRefreshAccessToken(): Promise<string> {
     const refreshToken = this.safeGetItem(this.refreshTokenKey);
     if (!refreshToken) {
-      throw new Error('No refresh token available');
+      this.clearToken();
+      throw new SessionRejectedError('No refresh token available');
     }
 
     const baseUrl = this.getKeycloakBaseUrl();
@@ -451,29 +480,29 @@ class AuthService {
       refresh_token: refreshToken
     });
 
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json'
-        },
-        body: formData
-      });
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json'
+      },
+      body: formData
+    });
 
-      const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
-        const error = data as KeycloakErrorResponse;
-        throw new Error(error.error_description || 'Token refresh failed');
+    if (!response.ok) {
+      const error = data as Partial<KeycloakErrorResponse>;
+      const message = error.error_description || 'Token refresh failed';
+      if (response.status === 400 || response.status === 401) {
+        this.clearToken();
+        throw new SessionRejectedError(message);
       }
-
-      this.setToken(data);
-      return data.access_token;
-    } catch (error) {
-      this.clearToken();
-      throw error;
+      throw new Error(message);
     }
+
+    this.setToken(data as KeycloakTokenResponse);
+    return (data as KeycloakTokenResponse).access_token;
   }
 
   isAuthenticated(): boolean {
@@ -520,8 +549,9 @@ class AuthService {
     try {
       await this.refreshAccessToken();
       return true;
-    } catch (error) {
-      this.clearToken();
+    } catch {
+      // refreshAccessToken already cleared the tokens if the server
+      // rejected them; a network failure leaves the session for a retry.
       return false;
     }
   }
