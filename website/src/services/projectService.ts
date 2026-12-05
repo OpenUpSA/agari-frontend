@@ -650,7 +650,7 @@ class ProjectService {
 
       return data;
     } catch (error) {
-      console.error('Error fetching user info from Keycloak:', error);
+      console.error('Error fetching user info:', error);
       throw error;
     }
   }
