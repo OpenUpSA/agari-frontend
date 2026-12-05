@@ -216,21 +216,31 @@ test('DASH-03 lineage and location side panel', { annotation: { type: 'uat-id', 
   await expect(teC1.page.getByRole('region', { name: 'Map' }), 'map renders').toBeVisible({ timeout: 20_000 })
 
   // --- Guide step 1: "Enable Show on map and choose lineage checkboxes"
-  // Neither control exists in this build (grep: only the guide page
-  // mentions them). Record the deviation with the real equivalents.
+  // The build has no "Show on map" switch: lineages are shown by a "Show
+  // lineages" radio in the Map Display card, selected by default for cholera
+  // (its schema has a free-text lineage_name, seeded with "O1 El Tor",
+  // "O1 Classical" and "O139"). The "Lineages" card with one checkbox per
+  // lineage is there as the guide describes.
   const showOnMap = await teC1.page.getByText('Show on map', { exact: false }).count()
-  const lineagesCard = await teC1.page.getByRole('heading', { name: 'Lineages' }).count()
   expect(showOnMap, 'the guide\'s "Show on map" switch is absent from the build').toBe(0)
-  expect(lineagesCard, 'the guide\'s "Lineages" card is absent from the build').toBe(0)
-  // The build's equivalent is a "Show lineages" radio in the Map Display
-  // card (cholera's schema has a free-text lineage_name, seeded with "O1 El
-  // Tor", "O1 Classical" and "O139"), selected by default.
   const lineageRadio = teC1.page.getByRole('radio', { name: 'Show lineages' })
   await expect(lineageRadio, 'cholera offers a lineage map option').toBeVisible({ timeout: 10_000 })
   await expect(lineageRadio, 'lineages are the default map field for cholera').toBeChecked()
+  await expect(
+    teC1.page.getByRole('heading', { name: 'Lineages', exact: true }),
+    'the guide\'s "Lineages" card is present'
+  ).toBeVisible({ timeout: 10_000 })
+  const lineageBoxes = teC1.page.getByRole('checkbox', { name: /^O1 |^O139/ })
+  await expect(lineageBoxes.first(), 'the Lineages card lists lineage checkboxes').toBeVisible({ timeout: 10_000 })
+  // Choosing a lineage: unticking one and ticking it again round-trips.
+  const firstBox = lineageBoxes.first()
+  await firstBox.click()
+  await expect(firstBox, 'a lineage checkbox can be cleared').not.toBeChecked()
+  await firstBox.click()
+  await expect(firstBox, 'a lineage checkbox can be re-ticked').toBeChecked()
   note(
     'known-deviation',
-    'DASH-03: the guide\'s "Show on map" switch and "Lineages" checkbox card are a single "Show lineages" radio in the Map Display card in this build'
+    'DASH-03: the guide\'s "Show on map" switch is a "Show lineages" radio in the Map Display card in this build; the Lineages checkbox card matches the guide'
   )
 
   // --- Guide step 1: select a month in the isolates graph ---------------

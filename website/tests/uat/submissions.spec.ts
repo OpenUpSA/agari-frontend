@@ -596,21 +596,44 @@ test('SUBM-09 delete a submission', { annotation: { type: 'uat-id', description:
     format: 'Multi-Genome',
     files: [fixFile('subm02/sample_metadata.tsv'), fixFile('subm02/02wjktSNm8t3.fasta')],
   })
-  const otherSub = await submissionByTitle(teC1.page, pidA, TITLE09)
+  // Look it up as its owner: other contributors cannot see someone else's
+  // draft at all (drafts are visible to their uploader and project admins).
+  const otherSub = await submissionByTitle(teC2.page, pidA, TITLE09)
   const otherSid = String(otherSub.id)
 
-  // Role inspection: guide's "More menu" — there is no menu; the Delete
-  // action is a plain button on the detail page. Record what each role
-  // actually sees (canDelete is hardcoded true in source).
+  // Role inspection: the Delete action is a plain button on the detail page
+  // (no "More menu"). A contributor must not reach another user's draft,
+  // and a viewer must not see Delete on a published submission.
+  const c1List = await submissionsList(teC1.page, pidA)
+  expect(
+    c1List.some((s: any) => String(s.id) === otherSid),
+    'another contributor\'s draft is not in Contributor One\'s list'
+  ).toBe(false)
+  const asC1 = await apiHeaders(teC1.page)
+  const c1Delete = await fetch(`${asC1.base}/projects/${pidA}/submissions2/${otherSid}`, {
+    method: 'DELETE',
+    headers: asC1.headers,
+  })
+  expect([403, 404], `contributor DELETE on another user's draft -> ${c1Delete.status}`).toContain(c1Delete.status)
   await teC1.page.goto(`/projects/${pidA}/submission/${otherSid}`) // contributor on someone else's
+  await teC1.page.waitForTimeout(1_500)
   const c1SeesDelete = await teC1.page.getByRole('button', { name: 'Delete' }).count()
-  await teView.page.goto(`/projects/${pidA}/submission/${sid02}`) // viewer on published
-  const viewSeesDelete = await teView.page.getByRole('button', { name: 'Delete' }).count()
-  note('observed-delete-visibility', `contributor-on-others=${c1SeesDelete > 0 ? 'Delete visible' : 'no Delete'} | viewer-on-published=${viewSeesDelete > 0 ? 'Delete visible' : 'no Delete'}`)
+  // Viewer on a published submission: a viewer's list holds published
+  // submissions only (SUBM-02's went back to Draft in SUBM-08).
+  const viewList = await submissionsList(teView.page, pidA)
+  let viewSeesDelete = 0
+  if (viewList.length > 0) {
+    await teView.page.goto(`/projects/${pidA}/submission/${viewList[0].id}`)
+    await expect(teView.page.getByText(/Submission ID/), 'viewer can open a published submission').toBeVisible({ timeout: 15_000 })
+    viewSeesDelete = await teView.page.getByRole('button', { name: 'Delete' }).count()
+  } else {
+    note('observed-delete-visibility', 'no published submission in Project A for the viewer to open — viewer Delete visibility not checked in the UI')
+  }
+  note('observed-delete-visibility', `contributor-on-others=${c1SeesDelete > 0 ? 'Delete visible' : 'no Delete'} (API ${c1Delete.status}) | viewer-on-published=${viewSeesDelete > 0 ? 'Delete visible' : 'no Delete'}`)
   if (viewSeesDelete > 0) {
-    note('finding', 'F-09: Viewer sees a Delete action on a submission detail page (guide: "Viewer has no delete action"; canDelete is hardcoded true and no More menu exists)')
+    note('finding', 'F-09: Viewer sees a Delete action on a submission detail page (guide: "Viewer has no delete action")')
   } else if (c1SeesDelete > 0) {
-    note('finding', 'F-09: Contributor sees Delete on another user\'s submission (guide: Contributor may delete only their own; UI gate absent — backend ACL not probed here)')
+    note('finding', 'F-09: Contributor sees Delete on another user\'s submission (guide: Contributor may delete only their own)')
   }
 
   // Authorised user (Project Admin): cancel once, then confirm — on the
