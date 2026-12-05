@@ -278,12 +278,6 @@ class OrganisationService {
       if (!response.ok) {
         const errorText = await response.text();
         
-        if (response.status === 404 && errorText.includes('User not found in Keycloak')) {
-          throw new Error(
-            'This user no longer exists in the authentication system. '
-          );
-        }
-        
         throw new Error(`Failed to remove member: ${response.status} ${errorText}`);
       }
     } catch (error) {

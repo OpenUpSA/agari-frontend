@@ -6,7 +6,6 @@ export const API_ENDPOINTS = {
   get SONG() { return serviceUrls.song; },
   get SCORE() { return serviceUrls.score; },
   get FOLIO() { return serviceUrls.folio; },
-  get KEYCLOAK() { return serviceUrls.keycloak; },
   ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
 };
 
