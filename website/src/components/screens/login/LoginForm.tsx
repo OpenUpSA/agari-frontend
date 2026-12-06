@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,12 @@ interface LoginFormProps {
 export function LoginForm({ onSuccess, onErrorChange }: LoginFormProps) {
   const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const prefilled = inputRef.current?.value;
+    if (prefilled) setUsername(prefilled);
+  }, []);
 
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
@@ -74,6 +80,7 @@ export function LoginForm({ onSuccess, onErrorChange }: LoginFormProps) {
         <div className="relative">
           <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
           <Input
+            ref={inputRef}
             type="email"
             placeholder="Email"
             className="pl-10 h-10 bg-white border-gray-300"
