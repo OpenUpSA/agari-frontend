@@ -53,6 +53,9 @@ export async function createServer(
     await fastify.register(import('@fastify/middie'))
     await fastify.use(vite.middlewares)
   } else {
+    fastify.addHook('onSend', async (_request, reply, payload) =>
+      reply.statusCode === 304 ? null : payload
+    )
     await fastify.register(import('@fastify/compress'), {
       brotliOptions: { flush: zlib.constants.BROTLI_OPERATION_FLUSH },
       zlibOptions: { flush: zlib.constants.Z_SYNC_FLUSH }
