@@ -1,6 +1,7 @@
 import { serviceUrls } from '@/constants/serviceUrls';
 
-export interface KeycloakTokenResponse {
+/** The platform's token endpoint answers in the OIDC (Keycloak-shaped) format. */
+export interface TokenResponse {
   access_token: string;
   expires_in: number;
   refresh_expires_in: number;
@@ -11,23 +12,36 @@ export interface KeycloakTokenResponse {
   scope: string;
 }
 
-interface KeycloakErrorResponse {
+interface TokenErrorResponse {
   error: string;
   error_description: string;
 }
+
+/** The server refused the refresh token: the session is really over. */
+export class SessionRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SessionRejectedError';
+  }
+}
+
+const LOGIN_FAILED_MESSAGE = 'Login failed. Please check your connection and try again.';
 
 class AuthService {
   private tokenKey = 'agari_access_token';
   private refreshTokenKey = 'agari_refresh_token';
   private tokenExpiryKey = 'agari_token_expiry';
+  private refreshInFlight: Promise<string> | null = null;
   
-  private keycloakConfig = {
-    clientId: 'dms',
-    clientSecret: 'VDyLEjGR3xDQvoQlrHq5AB6OwbW0Refc',
-  };
-  
-  private getKeycloakBaseUrl() {
-    return `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect`;
+  /**
+   * The SPA is a public client: it holds no secret. Both grants it uses carry
+   * their own credential (the one-time code from an emailed sign-in link, or
+   * a refresh token), so the client id is informational only.
+   */
+  private clientId = 'agari-frontend';
+
+  private getOidcBaseUrl() {
+    return `${serviceUrls.folio}/protocol/openid-connect`;
   }
   
   private getRedirectUri(): string {
@@ -61,11 +75,6 @@ class AuthService {
       localStorage.removeItem(key);
     } catch (error) {
     }
-  }
-
-  async requestMagicLink(email: string, sendEmail: boolean = true): Promise<any> {
-    console.warn('requestMagicLink is deprecated, use createUserMagicLink instead');
-    return this.createUserMagicLink(email, sendEmail);
   }
 
   async getUserPermissions(): Promise<{
@@ -115,27 +124,23 @@ class AuthService {
   }
 
   /**
-   * True when the SPA talks to the v2 Django platform rather than the v1
-   * services. The v2 image build rewrites both URLs to the platform's
-   * single origin (agari-stack/images/Dockerfile.frontend fails the build if it
-   * cannot), while v1 serves them from two different hosts.
-   */
-  private isPlatformV2(): boolean {
-    return serviceUrls.keycloak === serviceUrls.folio;
-  }
-
-  /**
-   * v2: ask the platform to email a sign-in link. The link only ever travels by
-   * email; nothing here sees it, and no machine token is involved.
+   * Ask the platform to email a sign-in link. The link only ever travels by
+   * email; nothing here sees it. There are no passwords.
    */
   private async requestSignInLink(
     email: string
   ): Promise<{ message: string; email: string; user_id: string }> {
-    const response = await fetch(`${serviceUrls.folio}/users/sign-in-link`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${serviceUrls.folio}/users/sign-in-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+    } catch {
+      // Network failure (UAT FAIL-05).
+      throw new Error(LOGIN_FAILED_MESSAGE);
+    }
 
     if (response.status === 404) {
       throw new Error('NO_ACCOUNT_FOUND');
@@ -143,91 +148,21 @@ class AuthService {
     if (response.status === 429) {
       throw new Error('Too many sign-in links were requested for this address. Please wait a while and try again.');
     }
+    if (response.status >= 500) {
+      throw new Error(LOGIN_FAILED_MESSAGE);
+    }
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-      throw new Error(error.error || 'Failed to send the sign-in link');
+      const error = await response.json().catch(() => ({ error: '' }));
+      throw new Error(error.error || LOGIN_FAILED_MESSAGE);
     }
 
     return { message: 'Magic link sent successfully', email, user_id: '' };
   }
 
   async createUserMagicLink(
-    email: string,
-    sendEmail: boolean = true
+    email: string
   ): Promise<{ message: string; email: string; user_id: string }> {
-    if (this.isPlatformV2()) {
-      return this.requestSignInLink(email);
-    }
-
-    // v1 only. Remove once v1 is retired: v2 refuses this flow, because the
-    // machine token it relies on let anyone mint a sign-in link for anyone.
-    const keycloakBaseUrl = `${serviceUrls.keycloak}/realms/agari`;
-    
-    const tokenResponse = await fetch(`${keycloakBaseUrl}/protocol/openid-connect/token`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Accept': 'application/json'
-      },
-      body: new URLSearchParams({
-        client_id: this.keycloakConfig.clientId,
-        client_secret: this.keycloakConfig.clientSecret,
-        grant_type: 'client_credentials'
-      })
-    });
-
-    if (!tokenResponse.ok) {
-      throw new Error('Failed to get admin token');
-    }
-
-    const { access_token } = await tokenResponse.json();
-    
-    const checkResponse = await fetch(`${serviceUrls.folio}/info/userid`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${access_token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email: email
-      })
-    });
-  
-    if (!checkResponse.ok) {
-      const error = await checkResponse.json().catch(() => ({ error: 'Unknown error' }));
-      
-      if (error.error && error.error.includes('not found')) {
-        throw new Error('NO_ACCOUNT_FOUND');
-      }
-      
-      throw new Error(error.error || 'Failed to verify account');
-    }
-  
-    const magicLinkResponse = await fetch(`${serviceUrls.folio}/users/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${access_token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        redirect_uri: this.getRedirectUri(),
-        send_email: sendEmail
-      })
-    });
-  
-    if (!magicLinkResponse.ok) {
-      const error = await magicLinkResponse.json().catch(() => ({ error: 'Unknown error' }));
-      throw new Error(error.error || 'Failed to generate magic link');
-    }
-  
-    const data = await magicLinkResponse.json();
-    
-    return {
-      message: sendEmail ? 'Magic link sent successfully' : 'Magic link created successfully',
-      email: email,
-      user_id: data.user_id
-    };
+    return this.requestSignInLink(email);
   }
 
   async acceptTerms(): Promise<void> {
@@ -281,7 +216,7 @@ class AuthService {
     const token = this.getToken();
     if (!token) throw new Error('No token available');
     
-    const userInfoUrl = `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect/userinfo`;
+    const userInfoUrl = `${this.getOidcBaseUrl()}/userinfo`;
     
     const response = await fetch(userInfoUrl, {
       headers: {
@@ -296,14 +231,11 @@ class AuthService {
     return await response.json();
   }
   
-  async exchangeCodeForToken(code: string): Promise<KeycloakTokenResponse> {
-    const baseUrl = this.getKeycloakBaseUrl();
-    
-    const url = `${baseUrl}/token`;
-    
+  async exchangeCodeForToken(code: string): Promise<TokenResponse> {
+    const url = `${this.getOidcBaseUrl()}/token`;
+
     const formData = new URLSearchParams({
-      client_id: this.keycloakConfig.clientId,
-      client_secret: this.keycloakConfig.clientSecret,
+      client_id: this.clientId,
       grant_type: 'authorization_code',
       code,
       redirect_uri: this.getRedirectUri()
@@ -322,7 +254,7 @@ class AuthService {
       const data = await response.json();
 
       if (!response.ok) {
-        const error = data as KeycloakErrorResponse;
+        const error = data as TokenErrorResponse;
         throw new Error(error.error_description || 'Token exchange failed');
       }
       
@@ -337,72 +269,11 @@ class AuthService {
     }
   }
 
-  async login(username: string, password: string): Promise<KeycloakTokenResponse> {
-    const baseUrl = this.getKeycloakBaseUrl();
-    const url = `${baseUrl}/token`;
-    
-    const formData = new URLSearchParams({
-      username,
-      password,
-      grant_type: 'password',
-      client_id: this.keycloakConfig.clientId,
-      client_secret: this.keycloakConfig.clientSecret,
-      scope: 'openid profile email'
-    });
-
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json'
-        },
-        body: formData
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        const error = data as KeycloakErrorResponse;
-        throw new Error(error.error_description || 'Authentication failed');
-      }
-      
-      this.setToken(data);
-
-      return data;
-    } catch (error) {
-      if (error instanceof Error) {
-        throw error;
-      }
-      throw new Error('Network error during authentication');
-    }
-  }
-
+  /**
+   * Sign out of this browser. Tokens are stateless JWTs, so this forgets them;
+   * the refresh token stops working when it expires.
+   */
   async logout(): Promise<void> {
-    const refreshToken = this.safeGetItem(this.refreshTokenKey);
-    
-    if (refreshToken) {
-      try {
-        const logoutUrl = `${serviceUrls.keycloak}/realms/agari/protocol/openid-connect/logout`;
-        
-        const formData = new URLSearchParams({
-          client_id: this.keycloakConfig.clientId,
-          client_secret: this.keycloakConfig.clientSecret,
-          refresh_token: refreshToken
-        });
-
-        await fetch(logoutUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: formData
-        });
-        
-      } catch (error) {
-      }
-    }
-    
     this.clearToken();
   }
 
@@ -424,45 +295,63 @@ class AuthService {
     }
   }
 
-  async refreshAccessToken(): Promise<string> {
+  /**
+   * Exchange the refresh token for a new access token.
+   *
+   * Concurrent callers share one request: on boot several API calls can
+   * find the access token expired at once. Tokens are wiped only when the
+   * server actually rejects the refresh token (400/401). A network failure
+   * (offline, or the browser aborting the request because the user
+   * navigated away mid-refresh) keeps the session, so the next attempt can
+   * still succeed instead of silently signing the user out.
+   */
+  refreshAccessToken(): Promise<string> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.doRefreshAccessToken().finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
+  }
+
+  private async doRefreshAccessToken(): Promise<string> {
     const refreshToken = this.safeGetItem(this.refreshTokenKey);
     if (!refreshToken) {
-      throw new Error('No refresh token available');
+      this.clearToken();
+      throw new SessionRejectedError('No refresh token available');
     }
 
-    const baseUrl = this.getKeycloakBaseUrl();
-    const url = `${baseUrl}/token`;
-    
+    const url = `${this.getOidcBaseUrl()}/token`;
+
     const formData = new URLSearchParams({
-      client_id: this.keycloakConfig.clientId,
-      client_secret: this.keycloakConfig.clientSecret,
+      client_id: this.clientId,
       grant_type: 'refresh_token',
       refresh_token: refreshToken
     });
 
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json'
-        },
-        body: formData
-      });
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json'
+      },
+      body: formData
+    });
 
-      const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
-        const error = data as KeycloakErrorResponse;
-        throw new Error(error.error_description || 'Token refresh failed');
+    if (!response.ok) {
+      const error = data as Partial<TokenErrorResponse>;
+      const message = error.error_description || 'Token refresh failed';
+      if (response.status === 400 || response.status === 401) {
+        this.clearToken();
+        throw new SessionRejectedError(message);
       }
-
-      this.setToken(data);
-      return data.access_token;
-    } catch (error) {
-      this.clearToken();
-      throw error;
+      throw new Error(message);
     }
+
+    this.setToken(data as TokenResponse);
+    return (data as TokenResponse).access_token;
   }
 
   isAuthenticated(): boolean {
@@ -471,7 +360,7 @@ class AuthService {
   }
 
   // ---------- Helper methods ----------
-  private setToken(tokenResponse: KeycloakTokenResponse): void {
+  private setToken(tokenResponse: TokenResponse): void {
     this.safeSetItem(this.tokenKey, tokenResponse.access_token);
     this.safeSetItem(this.refreshTokenKey, tokenResponse.refresh_token);
     
@@ -509,8 +398,9 @@ class AuthService {
     try {
       await this.refreshAccessToken();
       return true;
-    } catch (error) {
-      this.clearToken();
+    } catch {
+      // refreshAccessToken already cleared the tokens if the server
+      // rejected them; a network failure leaves the session for a retry.
       return false;
     }
   }

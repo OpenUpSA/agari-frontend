@@ -34,7 +34,7 @@ export function LoginForm({ onSuccess, onErrorChange }: LoginFormProps) {
       setError(null);
       
       try {
-        const result = await authService.createUserMagicLink(email, true);
+        const result = await authService.createUserMagicLink(email);
         
         localStorage.setItem('magic_link_waiting', 'true');
         localStorage.setItem('magic_link_waiting_timestamp', Date.now().toString());

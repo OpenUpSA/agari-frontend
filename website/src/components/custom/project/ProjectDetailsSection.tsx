@@ -19,7 +19,7 @@ export type ProjectData = {
 
 interface ProjectDetailsSectionProps {
   project?: ProjectData;
-  onSaveProject?: (data: { title: string; description: string }) => void;
+  onSaveProject?: (data: { title: string; description: string }) => Promise<boolean> | boolean | void;
   onDeleteProject?: () => void;
 }
 
@@ -35,6 +35,7 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
   const [tempTitle, setTempTitle] = useState(project?.title || '');
   const [tempDescription, setTempDescription] = useState(project?.description || '');
   const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const canDeleteProject = permissions.canDeleteProject(
     project?.id || '',
@@ -55,9 +56,16 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
     setIsDetailsDialogOpen(true);
   };
 
-  const handleSaveDetails = () => {
-    onSaveProject?.({ title: tempTitle, description: tempDescription });
-    setIsDetailsDialogOpen(false);
+  // Close only once the save succeeded; on failure the dialog stays open
+  // with the entered values (UAT F-06 / FAIL-03).
+  const handleSaveDetails = async () => {
+    setSaving(true);
+    try {
+      const saved = await onSaveProject?.({ title: tempTitle, description: tempDescription });
+      if (saved !== false) setIsDetailsDialogOpen(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCancel = () => {
@@ -194,9 +202,10 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
               <Button 
                 type="button" 
                 onClick={handleSaveDetails}
+                disabled={saving}
                 className="bg-green-800 hover:bg-green-900 text-white"
               >
-                Save Changes
+                {saving ? 'Saving…' : 'Save Changes'}
               </Button>
             </div>
           </DialogFooter>

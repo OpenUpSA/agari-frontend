@@ -163,48 +163,26 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
     .replace(/\s*\[UAT-PROF-01\]/g, '')
     .trim()
 
-  // --- Empty Full Name blocks the save (guide) --------------------------
+  // --- Empty Full Name blocks the save with inline guidance (guide) -----
   await dlg.locator('#full-name').fill('')
   await dlg.getByRole('button', { name: 'Save Changes' }).click()
-  await teView.page.waitForTimeout(1_500)
-  const emptyNameToasts = await teView.page.locator('[data-sonner-toast]').allInnerTexts()
-  const nameAfterEmpty = (await teView.page.getByRole('heading', { level: 2 }).first().innerText().catch(() => '')).trim()
-  if (nameAfterEmpty === '' || nameAfterEmpty === originalName.split(' ')[0]) {
-    if (emptyNameToasts.some((t) => /fail|invalid|required|error/i.test(t))) {
-      note('observed-empty-name', `empty name rejected: "${emptyNameToasts.join(' | ')}"`)
-    } else {
-      // Saved with an empty name, or silently unchanged without guidance.
-      note(
-        'finding',
-        `PROF-01: empty Full Name was not blocked with inline guidance — toasts: [${emptyNameToasts.join(' | ')}] (guide: empty name prevents saving with inline guidance)`
-      )
-    }
-  }
-  // Restore immediately either way.
-  const restoreDlg = await openEdit(teView.page)
-  await restoreDlg.locator('#full-name').fill(originalName)
-  await restoreDlg.locator('#about').fill(originalAbout)
-  await restoreDlg.getByRole('button', { name: 'Save Changes' }).click()
-  await expect(teView.page.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 10_000 })
+  await expect(dlg.getByText('Enter your full name.'), 'inline guidance for an empty name').toBeVisible()
+  await expect(dlg, 'save blocked — dialog stays open').toBeVisible()
+  await dlg.locator('#full-name').fill(originalName)
+  await expect(dlg.getByText('Enter your full name.'), 'guidance clears on edit').toHaveCount(0)
 
-  // --- Invalid email blocks the save (guide) ----------------------------
-  const emailDlg = await openEdit(teView.page)
-  await emailDlg.locator('#email-address').fill('not-an-email-at-all')
-  await emailDlg.getByRole('button', { name: 'Save Changes' }).click()
-  await teView.page.waitForTimeout(1_500)
-  const emailToasts = await teView.page.locator('[data-sonner-toast]').allInnerTexts()
-  // An email change only REQUESTS confirmation — the address itself must
-  // not have changed without it.
-  const emailStill = await teView.page.getByText(await currentEmail(teView.page)).count()
-  if (emailToasts.some((t) => /confirm|sent/i.test(t))) {
-    note(
-      'finding',
-      `PROF-01: invalid email "${'not-an-email-at-all'}" was accepted as a change request (toast: "${emailToasts.join(' | ')}") — guide expects invalid email to prevent saving with inline guidance`
-    )
-  } else if (emailToasts.some((t) => /fail|invalid|error/i.test(t))) {
-    note('observed-invalid-email', `invalid email rejected: "${emailToasts.join(' | ')}"`)
-  }
-  expect(emailStill, 'address unchanged without confirmation').toBeGreaterThan(0)
+  // --- Invalid email blocks the save with inline guidance (guide) -------
+  await dlg.locator('#email-address').fill('not-an-email-at-all')
+  await dlg.getByRole('button', { name: 'Save Changes' }).click()
+  await expect(dlg.getByText(/Enter a valid email address/), 'inline guidance for an invalid email').toBeVisible()
+  await expect(dlg, 'save blocked — dialog stays open').toBeVisible()
+  await expect(
+    teView.page.locator('[data-sonner-toast]').filter({ hasText: /confirm|sent/i }),
+    'no change request was sent'
+  ).toHaveCount(0)
+  await dlg.getByRole('button', { name: 'Cancel' }).click()
+  // The address itself is unchanged.
+  await expect(teView.page.getByText(await currentEmail(teView.page)).first(), 'address unchanged').toBeVisible()
 
   // --- Valid change persists with a success toast (guide) ---------------
   const okDlg = await openEdit(teView.page)
@@ -470,8 +448,11 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
     } else {
       note('observed-project-log', `entries include the download with actor+timestamp; no signed-in events ✓ — log excerpt: ${logText.slice(0, 260)}`)
     }
-    // Project-scoped entries must stay in THIS project (no cross-project bleed)
-    expect(logText, 'log is scoped to Project A').not.toMatch(/UAT SUBM|PROJ disposable/)
+    // Project-scoped entries must stay in THIS project (no cross-project
+    // bleed). "UAT SUBM …" submissions live in Project A, so their entries
+    // (e.g. a deleted FAIL-06 draft) belong here; the PROJ suite's
+    // disposable project must never appear.
+    expect(logText, 'log is scoped to Project A').not.toMatch(/PROJ disposable/)
 
     // Member add/remove logged? (guide expects member actions in the log)
     const afterMember = (await logSection.innerText()).replace(/\s+/g, ' ')
@@ -645,7 +626,11 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
 
   await teView.page.goto('/profile')
   await expect(teView.page.getByRole('heading', { name: 'User Profile' })).toBeVisible({ timeout: 15_000 })
-  const originalAbout = await (await openEdit(teView.page)).locator('#about').inputValue()
+  // Strip markers a previously failed run left behind (it never reached
+  // the restore step), so they do not pile up.
+  const originalAbout = (await (await openEdit(teView.page)).locator('#about').inputValue())
+    .replace(/\s*\[UAT-PROF-05-[^\]]*\]/g, '')
+    .trim()
 
   // --- Several success notifications quickly -----------------------------
   for (const marker of ['[UAT-PROF-05-a]', '[UAT-PROF-05-b]']) {
@@ -689,11 +674,14 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
   // --- Toast interaction must not disturb an open modal -----------------
   const dlg2 = await openEdit(teView.page)
   await dlg2.locator('#about').fill(`${originalAbout} [UAT-PROF-05-modal]`.trim())
-  await dlg2.getByRole('button', { name: 'Save Changes' }).click() // closes dialog + toast
+  await dlg2.getByRole('button', { name: 'Save Changes' }).click()
+  // The dialog stays open ("Saving…") until the save succeeds, then closes
+  // and shows the toast. Wait for that close, or the reopen below races it.
+  await expect(teView.page.getByRole('dialog'), 'dialog closes after a successful save').toBeHidden({ timeout: 10_000 })
+  await expect(teView.page.locator('[data-sonner-toast]').first(), 'success toast shows').toBeVisible({ timeout: 10_000 })
   // Re-open the modal while the toast is still on screen.
   await teView.page.getByRole('button', { name: 'Edit Profile' }).click()
-  const modalOpen = await teView.page.getByRole('dialog').isVisible()
-  expect(modalOpen, 'modal reopens while toast is visible').toBe(true)
+  await expect(teView.page.getByRole('dialog'), 'modal reopens while toast is visible').toBeVisible({ timeout: 5_000 })
   const liveToast = teView.page.locator('[data-sonner-toast]').first()
   if ((await liveToast.count()) > 0) {
     await liveToast.click({ force: true }).catch(() => {})

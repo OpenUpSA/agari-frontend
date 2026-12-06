@@ -112,7 +112,10 @@ lines.push('|---|---|---|---|---|')
 for (const id of orderedIds) {
   const row = rows.get(id)
   if (!row) continue
-  const label = resultLabel(row.status)
+  // A record whose test passed but which carries findings did NOT meet the
+  // guide: report it as Fail so the Pass column means "meets the guide".
+  const label =
+    row.status === 'passed' && row.findings.length > 0 ? '❌ Fail (findings)' : resultLabel(row.status)
   // Infrastructure rows (e.g. SUBM-CLEANUP) render but don't count toward
   // the guide's 41 records.
   if (GUIDE_ORDER.includes(id)) {
@@ -136,7 +139,7 @@ lines.push('## Summary')
 lines.push('')
 lines.push(`- **${pass} Pass** · **${fail} Fail** · **${notRun} Not run** (of ${GUIDE_ORDER.length} guide records)`)
 lines.push(`- **${totalFindings} findings** (platform vs guide) · **${totalDeviations} wording/UX deviations** recorded as annotations`)
-lines.push('- Findings (`**F:**`) are guide expectations the platform does not meet — each carries observed evidence in its annotation.')
+lines.push('- Findings (`**F:**`) are guide expectations the platform does not meet — each carries observed evidence in its annotation. A record with any finding counts as Fail, even when its test ran to completion.')
 lines.push('- Deviations (`**D:**`) are copy/wording differences with functionally equivalent behaviour.')
 lines.push('')
 
