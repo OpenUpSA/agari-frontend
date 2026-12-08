@@ -1,5 +1,9 @@
-name: Playwright Tests
+name: Build
 
+# Installs from the lockfile and builds the SPA (client + SSR server), the same
+# build the image runs. The Playwright specs are not run here: the UAT suite
+# (tests/uat, `yarn test:uat`) needs the deployed stack, and the specs left
+# directly under tests/ drive a login screen the app no longer has.
 on:
   workflow_call:
     inputs:
@@ -8,9 +12,12 @@ on:
         default: '20'
         type: string
 
+permissions:
+  contents: read
+
 jobs:
-  test:
-    name: Playwright Tests
+  build:
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,33 +25,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs['node-version'] }}
-      
-      - uses: oven-sh/setup-bun@v2
 
       - name: Enable Corepack
         run: corepack enable
 
-      - name: Setup Yarn
-        working-directory: website
-        run: yarn --version
-      
       - name: Install deps
         working-directory: website
         run: yarn install --immutable
 
-      - name: Install Playwright Browsers
+      - name: Build
         working-directory: website
-        run: yarn playwright install --with-deps
-
-      - name: Run Playwright
-        working-directory: website
-        run: yarn playwright test --reporter=html
-
-      - name: Upload report
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: |
-            website/playwright-report
-            website/test-results
-          retention-days: 90
+        run: yarn build
