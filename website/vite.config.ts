@@ -22,6 +22,9 @@ export default defineConfig(({ isSsrBuild }) => ({
       outDir: 'dist/server',
       rollupOptions: {
         input: resolve(__dirname, 'src/entry-server.tsx'),
+        output: {
+          assetFileNames: 'static/[name]-[hash][extname]',
+        },
       },
     }
     : {

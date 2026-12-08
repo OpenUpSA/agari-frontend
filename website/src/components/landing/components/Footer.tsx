@@ -112,7 +112,7 @@ function Footer() {
           {/* Bottom row - Copyright */}
           <div className="flex justify-center pt-2 border-t border-white/20">
             <p className="font-normal leading-6 text-white/80 text-sm">
-              © 2025 AGARI. All rights reserved.
+              © 2026 AGARI. All rights reserved.
             </p>
           </div>
         </div>
