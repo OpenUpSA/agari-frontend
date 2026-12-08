@@ -5,19 +5,9 @@ on:
   pull_request:
     branches: [main, dev]
 
-jobs:
-  tests:
-    uses: ./.github/workflows/_tests.yml
+permissions:
+  contents: read
 
-  comment:
-    name: Report link ↗︎
-    needs: tests
-    runs-on: ubuntu-latest
-    if: ${{ always() }}           # run even if tests fail
-    steps:
-      - uses: peter-evans/create-or-update-comment@v4
-        with:
-          issue-number: ${{ github.event.pull_request.number }}
-          body: |
-            ▶️ Playwright run finished for `${{ github.sha }}`.  
-            Download the HTML report from the **Artifacts** section of this check.
+jobs:
+  build:
+    uses: ./.github/workflows/_tests.yml
