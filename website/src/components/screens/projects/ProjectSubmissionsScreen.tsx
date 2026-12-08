@@ -90,9 +90,17 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
             
             if (userId) {
               try {
-                const userResponse = await platformApi.getUser(userId);
-                if (userResponse.ok) {
-                  const userData = await userResponse.json();
+                // Most submissions share a handful of uploaders: fetch each
+                // user once and reuse it across this list's frequent refetches.
+                const userData = await qc.fetchQuery({
+                  queryKey: ['user', userId],
+                  queryFn: async () => {
+                    const userResponse = await platformApi.getUser(userId);
+                    return userResponse.ok ? userResponse.json() : null;
+                  },
+                  staleTime: 5 * 60 * 1000,
+                });
+                if (userData) {
                   
                   const firstName = userData.attributes?.name?.[0] || userData.firstName;
                   const lastName = userData.attributes?.surname?.[0] || userData.lastName;

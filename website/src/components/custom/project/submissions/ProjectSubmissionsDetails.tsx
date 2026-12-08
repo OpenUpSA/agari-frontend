@@ -1217,6 +1217,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     if (document.body.contains(link)) {
       document.body.removeChild(link)
     }
+    URL.revokeObjectURL(url)
   }
 
   const getPublishButtonTooltip = () => {

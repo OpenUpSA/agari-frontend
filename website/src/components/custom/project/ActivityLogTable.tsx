@@ -87,6 +87,7 @@ export const ActivityLogTable: React.FC<ActivityLogTableProps> = ({
     if (document.body.contains(link)) {
       document.body.removeChild(link);
     }
+    URL.revokeObjectURL(url);
   };
 
   if (loading) {

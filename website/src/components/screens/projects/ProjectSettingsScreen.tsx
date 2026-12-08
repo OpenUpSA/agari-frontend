@@ -168,68 +168,6 @@ export function ProjectSettingsScreen() {
     setPagination(updatedPagination);
   }, [allActivityLog]);
 
-  React.useEffect(() => {
-    if (!studyId) return;
-
-    const interval = setInterval(() => {
-      const fetchActivityLog = async () => {
-        try {
-          const response = await platformApi.getActivityLog(studyId, { page: 1, limit: 100 });
-          if (!response.ok) return;
-          
-          const data = await response.json() as PaginatedActivityLogResponse;
-          const logEntries = Array.isArray(data) ? data : (data.logs || []);
-          
-          if (logEntries.length === 0) return;
-          
-          const mappedEntries: FrontendActivityLogEntry[] = [];
-          logEntries.forEach((entry: BackendLogEntry) => {
-            try {
-              const mapped = mapBackendLogToFrontend(entry);
-              if (mapped) {
-                mappedEntries.push(mapped);
-              }
-            } catch (err) {
-  
-            }
-          });
-          
-          const deduplicatedEntries = deduplicateActivityLogEntries(mappedEntries);
-          
-          deduplicatedEntries.sort((a, b) => 
-            new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-          );
-          
-          setAllActivityLog(deduplicatedEntries);
-          
-          const startIndex = (currentPage - 1) * itemsPerPage;
-          const endIndex = startIndex + itemsPerPage;
-          const paginatedEntries = deduplicatedEntries.slice(startIndex, endIndex);
-          setDisplayedLog(paginatedEntries);
-          
-          const totalItems = deduplicatedEntries.length;
-          const totalPages = Math.ceil(totalItems / itemsPerPage);
-          
-          const updatedPagination: ActivityLogPagination = {
-            page: currentPage,
-            limit: itemsPerPage,
-            total_entries: totalItems,
-            total_pages: totalPages,
-            has_next: currentPage < totalPages,
-            has_prev: currentPage > 1
-          };
-          
-          setPagination(updatedPagination);
-        } catch (error) {
-        }
-      };
-      
-      fetchActivityLog();
-    }, 15000);
-
-    return () => clearInterval(interval);
-  }, [studyId, currentPage]);
-
   const displayToast = React.useCallback((message: string, type: 'success' | 'error' = 'success') => {
     if (type === 'success') {
       toast.success('Success', {
