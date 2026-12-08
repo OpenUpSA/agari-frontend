@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { authService } from "@/services/authService";
 import { useQueryClient } from '@tanstack/react-query'
 import { getOnboardingSnapshot } from '@/hooks/useOnboardingStore'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { inviteService } from '@/services/inviteService'
 
 export function MagicLinkCallback() {
@@ -101,7 +101,7 @@ export function MagicLinkCallback() {
                 if (userOrgIds.length > 0) {
                   const organisationId = userOrgIds[0]
                   
-                  const orgMembersResponse = await folioApi.listOrganisationMembers(organisationId)
+                  const orgMembersResponse = await platformApi.listOrganisationMembers(organisationId)
                   if (orgMembersResponse.ok) {
                     const orgData = await orgMembersResponse.json()
                     const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || []
@@ -112,7 +112,7 @@ export function MagicLinkCallback() {
                     
                     if (!existingMember || existingMember.role === 'agari-org-partial') {
                       try {
-                        await folioApi.addMemberToOrganisation(organisationId, {
+                        await platformApi.addMemberToOrganisation(organisationId, {
                           user_id: user.user_id,
                           email: user.email,
                           role: 'agari-org-partial',
@@ -163,7 +163,7 @@ export function MagicLinkCallback() {
           try {
             const { user } = await authService.getUserPermissions()
             if (user.user_id) {
-              const userResponse = await folioApi.getUser(user.user_id)
+              const userResponse = await platformApi.getUser(user.user_id)
               const userData = await userResponse.json()
               
               if (userData.name && userData.surname) {

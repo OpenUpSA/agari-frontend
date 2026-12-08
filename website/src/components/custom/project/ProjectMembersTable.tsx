@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Plus, MoreHorizontal, Pencil } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { projectService } from '@/services/projectService';
 import { organisationService } from '@/services/organisationService';
 import { toast } from 'sonner';
@@ -137,7 +137,7 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const response = await folioApi.listProjects({ limit: 1000 });
+        const response = await platformApi.listProjects({ limit: 1000 });
         
         if (!response.ok) {
           throw new Error('Failed to fetch projects');
@@ -203,7 +203,7 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
       let userRoles: Array<{projectId: string; role: 'Admin' | 'Contributor' | 'Viewer'; active: boolean}> = [];
       if (organisationId) {
         try {
-          const orgResponse = await folioApi.listOrganisationMembers(organisationId);
+          const orgResponse = await platformApi.listOrganisationMembers(organisationId);
           if (orgResponse.ok) {
             const orgData = await orgResponse.json();
             const orgMembers = Array.isArray(orgData) ? orgData : orgData.members || orgData.users || [];
@@ -272,7 +272,7 @@ export const ProjectMembersTable: React.FC<MembersTableProps> = ({
         const fetchedProjects = await Promise.all(
           missingProjectIds.map(async (projectId) => {
             try {
-              const response = await folioApi.getProject(projectId);
+              const response = await platformApi.getProject(projectId);
               if (response.ok) {
                 const projectData = await response.json();
                 return {

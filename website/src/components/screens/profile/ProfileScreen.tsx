@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useUser } from '@/components/providers/UserProvider'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { organisationService } from '@/services/organisationService'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,7 +32,7 @@ export function ProfileScreen() {
     queryKey: ['user-details', currentUser?.id],
     queryFn: async () => {
       if (!currentUser?.id) throw new Error('No user ID')
-      const response = await folioApi.getUser(currentUser.id)
+      const response = await platformApi.getUser(currentUser.id)
       if (!response.ok) throw new Error('Failed to fetch user details')
       return await response.json()
     },
@@ -106,7 +106,7 @@ export function ProfileScreen() {
       const emailChanged = newEmail !== displayEmail
 
       try {
-        await folioApi.updateUserProfile(currentUser.id, {
+        await platformApi.updateUserProfile(currentUser.id, {
           name: firstName,
           surname: surname,
           bio: editForm.about,
@@ -126,7 +126,7 @@ export function ProfileScreen() {
 
       if (emailChanged) {
         try {
-          await folioApi.updateUserEmail(currentUser.id, { email: newEmail })
+          await platformApi.updateUserEmail(currentUser.id, { email: newEmail })
         } catch (emailError) {
           console.error('Email update error:', emailError)
           // The other fields saved; keep the dialog open on the email.

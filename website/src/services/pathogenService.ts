@@ -1,4 +1,4 @@
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import type { PathogenType } from '@/components/custom/grid/pathogenColumns/types'
 
 interface Pathogen {
@@ -17,7 +17,7 @@ export const pathogenService = {
     }
 
     try {
-      const data = await folioApi.listPathogens()
+      const data = await platformApi.listPathogens()
       pathogensCache = Array.isArray(data) ? data : []
       return pathogensCache
     } catch (error) {

@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/custom/EmptyState'
 import { AlertTriangle, RefreshCw, Building, Users, Activity } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { organisationService } from '@/services/organisationService'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { OrganisationConfigurationSection } from '@/components/custom/settings/OrganisationConfigurationSection'
 import { MembersSection } from '@/components/custom/settings/MembersSection'
 import { OrganisationActivityLogSection } from '@/components/custom/settings/OrganisationActivityLogSection'
@@ -88,7 +88,7 @@ export function SettingsOrganizationScreen() {
   const userQuery = useQuery({
     queryKey: ['user-info'],
     queryFn: async () => {
-      const response = await folioApi.getUserInfo()
+      const response = await platformApi.getUserInfo()
       if (!response.ok) throw new Error('Failed to fetch user info')
       return await response.json()
     },
@@ -123,7 +123,7 @@ export function SettingsOrganizationScreen() {
     queryKey: ['activity-log', orgId],
     queryFn: async () => {
       if (!orgId) throw new Error('No organisation found');
-      const response = await folioApi.getActivityLog(orgId, { page: 1, limit: 50 });
+      const response = await platformApi.getActivityLog(orgId, { page: 1, limit: 50 });
       if (!response.ok) throw new Error('Failed to fetch activity log');
       const data = await response.json();
       return Array.isArray(data) ? data : (data.logs || []);
@@ -201,7 +201,7 @@ export function SettingsOrganizationScreen() {
       let newOwnerId: string
       
       try {
-        const createUserResponse = await folioApi.createUser({
+        const createUserResponse = await platformApi.createUser({
           email,
           redirect_uri: window.location.origin,
           send_email: false
@@ -294,7 +294,7 @@ export function SettingsOrganizationScreen() {
       let userData: any = null;
       
       try {
-        const orgResponse = await folioApi.listOrganisationMembers(orgId);
+        const orgResponse = await platformApi.listOrganisationMembers(orgId);
         
         if (orgResponse.ok) {
           const orgData = await orgResponse.json();
@@ -341,7 +341,7 @@ export function SettingsOrganizationScreen() {
         const results = await Promise.allSettled(
           userAssignedProjectIds.map(async (projectId) => {
             try {
-              const response = await folioApi.getProject(projectId);
+              const response = await platformApi.getProject(projectId);
               
               if (response.ok) {
                 const projectData = await response.json();

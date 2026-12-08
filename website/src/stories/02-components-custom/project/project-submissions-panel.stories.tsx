@@ -26,9 +26,6 @@ export const Default: Story = {
         rows={rows}
         loading={false}
         onUpload={() => {}}
-        onViewData={() => {}}
-        onDownloadDetails={() => {}}
-        onPublishedDetails={() => {}}
       />
     </div>
   ),

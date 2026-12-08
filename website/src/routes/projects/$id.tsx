@@ -6,7 +6,7 @@ import { ProjectTabs } from '@/components/custom/project/ProjectTabs'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
 import { projectService, type ProjectResponse } from '@/services/projectService'
 import { pathogenService } from '@/services/pathogenService'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { usePermissions } from '@/hooks/usePermissions'
 import { toast } from 'sonner'
 
@@ -58,18 +58,10 @@ function ProjectLayout() {
 
         setTimeout(() => {
           queryClient.prefetchQuery({
-            queryKey: ['project', id, 'studies'],
-            queryFn: () => projectService.listStudiesForProject(id),
-            staleTime: 10 * 60 * 1000,
-          }).catch(console.warn);
-        }, 100);
-
-        setTimeout(() => {
-          queryClient.prefetchQuery({
             queryKey: ['project', id, 'submissions'],
             queryFn: async () => {
               try {
-                const response = await folioApi.listSubmissions2(id);
+                const response = await platformApi.listSubmissions2(id);
                 if (!response.ok) return [];
                 const data = await response.json();
                 return Array.isArray(data) ? data : data.submissions || [];

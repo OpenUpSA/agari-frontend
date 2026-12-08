@@ -1,4 +1,4 @@
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 
 export interface PendingInvite {
   id: string;
@@ -27,13 +27,13 @@ class InviteService {
     sendEmail: boolean = true
   ): Promise<{ invite_id: string; token: string; email: string }> {
     try {
-      const userCheck = await folioApi.checkUserExists(email);
+      const userCheck = await platformApi.checkUserExists(email);
       
       if (!userCheck.exists) {
         throw new Error(`User with email ${email} does not exist. They must be invited to the organization first.`);
       }
       
-      const response = await folioApi.addUserToProject(projectId, {
+      const response = await platformApi.addUserToProject(projectId, {
         user_id: userCheck.user_id!,
         role: this.mapToBackendProjectRole(role),
         redirect_uri: window.location.origin,
@@ -66,9 +66,9 @@ class InviteService {
     sendEmail: boolean = true
   ): Promise<{ invite_id: string; token: string; email: string }> {
     try {
-      const userCheck = await folioApi.checkUserExists(email);
+      const userCheck = await platformApi.checkUserExists(email);
       
-      const response = await folioApi.addMemberToOrganisation(organisationId, {
+      const response = await platformApi.addMemberToOrganisation(organisationId, {
         ...(userCheck.exists && { user_id: userCheck.user_id }),
         email,
         role: this.mapToBackendOrgRole(role),
@@ -97,7 +97,7 @@ class InviteService {
 
   async acceptProjectInvite(token: string): Promise<{ project_id: string; user_id: string }> {
     try {
-      const data = await folioApi.acceptProjectInvite(token);
+      const data = await platformApi.acceptProjectInvite(token);
       
       this.cleanupLocalInviteByToken(token);
       
@@ -109,7 +109,7 @@ class InviteService {
 
   async acceptOrganisationInvite(token: string): Promise<{ organisation_id: string; user_id: string }> {
     try {
-      const data = await folioApi.acceptOrganisationInvite(token);
+      const data = await platformApi.acceptOrganisationInvite(token);
       
       this.cleanupLocalInviteByToken(token);
       

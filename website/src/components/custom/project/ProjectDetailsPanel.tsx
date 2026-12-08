@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useFormState } from '@/hooks/useFormState'
 import { SharingPolicySelector } from './SharingPolicySection'
 import { useQuery } from '@tanstack/react-query'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 
 interface Pathogen {
   id: string
@@ -68,7 +68,7 @@ export function ProjectDetailsPanel({
 
   const { data: pathogensData, isLoading: pathogensLoading } = useQuery({
     queryKey: ['pathogens'],
-    queryFn: () => folioApi.listPathogens(),
+    queryFn: () => platformApi.listPathogens(),
     staleTime: 0,
     refetchOnMount: 'always',
   })

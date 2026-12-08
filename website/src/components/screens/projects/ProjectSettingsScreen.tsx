@@ -10,7 +10,7 @@ import { projectService } from '@/services/projectService';
 import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 import { ProjectSettingsSkeleton } from '@/components/custom/project/ProjectSettingsSkeleton';
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { 
   mapBackendLogToFrontend, 
   deduplicateActivityLogEntries, 
@@ -87,7 +87,7 @@ export function ProjectSettingsScreen() {
   const activityLogQuery = useQuery({
     queryKey: ['activity-log', studyId],
     queryFn: async (): Promise<FrontendActivityLogEntry[]> => {
-      const response = await folioApi.getActivityLog(studyId, { page: 1, limit: 100 });
+      const response = await platformApi.getActivityLog(studyId, { page: 1, limit: 100 });
       if (!response.ok) throw new Error('Failed to fetch activity log');
       
       const data = await response.json() as PaginatedActivityLogResponse;
@@ -174,7 +174,7 @@ export function ProjectSettingsScreen() {
     const interval = setInterval(() => {
       const fetchActivityLog = async () => {
         try {
-          const response = await folioApi.getActivityLog(studyId, { page: 1, limit: 100 });
+          const response = await platformApi.getActivityLog(studyId, { page: 1, limit: 100 });
           if (!response.ok) return;
           
           const data = await response.json() as PaginatedActivityLogResponse;

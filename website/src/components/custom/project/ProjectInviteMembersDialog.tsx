@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Search, Shield, Pencil, Eye, ChevronDown } from 'lucide-react'
 import { authService } from '@/services/authService'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { organisationService } from '@/services/organisationService'
 import { toast } from 'sonner'
 
@@ -59,7 +59,7 @@ export function ProjectInviteMembersDialog({
   const { data: userInfo } = useQuery({
     queryKey: ['user-info'],
     queryFn: async () => {
-      const response = await folioApi.getUserInfo()
+      const response = await platformApi.getUserInfo()
       if (!response.ok) throw new Error('Failed to fetch user info')
       return await response.json()
     },
@@ -109,7 +109,7 @@ export function ProjectInviteMembersDialog({
       
       for (const invitation of payload.invitations) {
         try {
-          const createUserResponse = await folioApi.createUser({
+          const createUserResponse = await platformApi.createUser({
             email: invitation.email,
             redirect_uri: window.location.origin,
             send_email: false
@@ -124,7 +124,7 @@ export function ProjectInviteMembersDialog({
           
           const backendRole = roleMap[invitation.role]
 
-          const addUserResponse = await folioApi.addUserToProject(projectId, {
+          const addUserResponse = await platformApi.addUserToProject(projectId, {
             user_id: userId,
             role: backendRole,
             redirect_uri: window.location.origin,
@@ -148,7 +148,7 @@ export function ProjectInviteMembersDialog({
         try {
           const backendRole = roleMap[member.role]
 
-          const addUserResponse = await folioApi.addUserToProject(projectId, {
+          const addUserResponse = await platformApi.addUserToProject(projectId, {
             user_id: member.userId,
             role: backendRole,
             redirect_uri: window.location.origin,
