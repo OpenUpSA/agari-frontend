@@ -402,7 +402,7 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
   // --- Actions that should write project-scoped entries ------------------
   // (a) a download (data_download logs to the project WITH the actor).
   const { base, headers } = await apiHeaders(teC1.page)
-  const isoRes = await fetch(`${base}/projects/${pidA}/submissions2`, { headers })
+  const isoRes = await fetch(`${base}/projects/${pidA}/submissions`, { headers })
   const subs = (await isoRes.json()).submissions ?? []
   const pubSub = subs.find((s: any) => s.status === 'published')
   expect(pubSub, 'a published submission exists for the download action').toBeTruthy()

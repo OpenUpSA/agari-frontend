@@ -288,9 +288,9 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   // (that is exactly what this test measures — purge first so the final
   // check reflects ONLY this run's leakage).
   const purgeLeftovers = async () => {
-    const subs = await (await fetch(`${base}/projects/${pid}/submissions2`, { headers })).json()
+    const subs = await (await fetch(`${base}/projects/${pid}/submissions`, { headers })).json()
     for (const s of (subs.submissions ?? []).filter((x: any) => String(x.submission_name).startsWith('UAT SUBM FAIL-06'))) {
-      await fetch(`${base}/projects/${pid}/submissions2/${s.id}`, { method: 'DELETE', headers })
+      await fetch(`${base}/projects/${pid}/submissions/${s.id}`, { method: 'DELETE', headers })
     }
   }
   await purgeLeftovers()
@@ -313,9 +313,9 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   }
 
   // --- (a) disconnect during upload -------------------------------------
-  note('injection-method', 'page.route abort on **/upload2 (mid-upload disconnect)')
+  note('injection-method', 'page.route abort on **/files (mid-upload disconnect)')
   let mode: 'abort' | 'forbid' = 'abort'
-  await teC1.page.route('**/upload2', async (route) => {
+  await teC1.page.route('**/files', async (route) => {
     if (mode === 'abort') return route.abort('connectionfailed')
     return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ detail: 'Permission denied' }) })
   })
@@ -334,23 +334,23 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   // Step 2 has no Cancel (Back + Create only) — a name-based click would
   // auto-wait until the test timeout; Escape closes the dialog instead.
   await teC1.page.keyboard.press('Escape')
-  const subs = await (await fetch(`${base}/projects/${pid}/submissions2`, { headers })).json()
+  const subs = await (await fetch(`${base}/projects/${pid}/submissions`, { headers })).json()
   const created = (subs.submissions ?? []).filter((s: any) => s.submission_name === title)
   if (created.length > 0) {
     note('finding', `FAIL-06: an interrupted upload left a partial draft behind (id ${created[0].id}, status ${created[0].status}) — guide: no complete-looking partial draft`)
     for (const s of created) {
-      await fetch(`${base}/projects/${pid}/submissions2/${s.id}`, { method: 'DELETE', headers })
+      await fetch(`${base}/projects/${pid}/submissions/${s.id}`, { method: 'DELETE', headers })
     }
   } else {
     note('observed-no-partial-draft', 'interrupted upload left no draft ✓')
   }
-  await teC1.page.unroute('**/upload2')
+  await teC1.page.unroute('**/files')
 
   // --- (b) permission loss during upload --------------------------------
-  note('injection-method', 'page.route fulfil 403 Permission denied on **/upload2 (revoked mid-upload)')
+  note('injection-method', 'page.route fulfil 403 Permission denied on **/files (revoked mid-upload)')
   mode = 'forbid'
   const title2 = `${title} perm`
-  await teC1.page.route('**/upload2', (route) =>
+  await teC1.page.route('**/files', (route) =>
     route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ detail: 'Permission denied' }) })
   )
   await teC1.page.goto(`/projects/${pid}/submissions`)
@@ -366,14 +366,14 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   const toast2Text = (await toast2.innerText()).replace(/\s+/g, ' ')
   expect(toast2Text, 'guide copy').toMatch(/^Permission denied/i)
   await expect(dialog2, 'no success state — dialog remains for retry').toBeVisible()
-  await teC1.page.unroute('**/upload2')
+  await teC1.page.unroute('**/files')
   // Step 2 has no Cancel (Back + Create only) — Escape closes instead of
   // auto-waiting for a button that never exists.
   await teC1.page.keyboard.press('Escape')
 
   // The draft is created before the uploads; a failed upload now deletes
   // it again. Any leftover is a finding; clean up, then verify zero.
-  const subs2 = await (await fetch(`${base}/projects/${pid}/submissions2`, { headers })).json()
+  const subs2 = await (await fetch(`${base}/projects/${pid}/submissions`, { headers })).json()
   const leftovers = (subs2.submissions ?? []).filter((s: any) => String(s.submission_name).startsWith('UAT SUBM FAIL-06'))
   if (leftovers.length > 0) {
     note(
@@ -381,12 +381,12 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
       `FAIL-06: ${leftovers.length} partial draft(s) persisted after interrupted/forbidden uploads (${leftovers.map((s: any) => `${s.submission_name}:${s.status}`).join(', ')}) — guide: no complete-looking partial draft`
     )
     for (const s of leftovers) {
-      await fetch(`${base}/projects/${pid}/submissions2/${s.id}`, { method: 'DELETE', headers })
+      await fetch(`${base}/projects/${pid}/submissions/${s.id}`, { method: 'DELETE', headers })
     }
   } else {
     note('observed-no-partial-draft', 'no drafts persisted after either failure ✓')
   }
-  const after = await (await fetch(`${base}/projects/${pid}/submissions2`, { headers })).json()
+  const after = await (await fetch(`${base}/projects/${pid}/submissions`, { headers })).json()
   const remaining = (after.submissions ?? []).filter((s: any) => String(s.submission_name).startsWith('UAT SUBM FAIL-06'))
   expect(remaining.length, 'leftovers cleaned so runs stay deterministic').toBe(0)
   note('observed-permission-loss', `403 → "${toast2Text.slice(0, 140)}"`)

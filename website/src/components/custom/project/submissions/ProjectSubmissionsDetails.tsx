@@ -52,7 +52,7 @@ const EditTitleDialog: React.FC<{
     setError(null)
     
     try {
-      const response = await platformApi.updateSubmission2(projectId, submissionId, {
+      const response = await platformApi.updateSubmission(projectId, submissionId, {
         submission_name: tempTitle.trim()
       })
       
@@ -159,13 +159,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const checkValidationStatus = React.useCallback(async (): Promise<string | null> => {
     try {
-      const submission2Response = await platformApi.getSubmission2(projectId, submissionId)
+      const submissionResponse = await platformApi.getSubmission(projectId, submissionId)
       
-      if (!submission2Response.ok) {
+      if (!submissionResponse.ok) {
         return null
       }
       
-      const responseData = await submission2Response.json()
+      const responseData = await submissionResponse.json()
       const submissionData = responseData.submission || responseData
       
       return submissionData.status || null
@@ -199,7 +199,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       if (validationStatus === 'validated' && projectId && submissionId) {
         
         try {
-          const validateResponse = await platformApi.getSubmissionValidation2(projectId, submissionId)
+          const validateResponse = await platformApi.getSubmissionValidation(projectId, submissionId)
           
           if (validateResponse.ok) {
             const validationResult = await validateResponse.json()
@@ -712,13 +712,13 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         const projectData = await projectService.getProject(projectId)
         setProject(projectData)
         
-        const submission2Response = await platformApi.getSubmission2(projectId, submissionId)
+        const submissionResponse = await platformApi.getSubmission(projectId, submissionId)
         
-        if (!submission2Response.ok) {
+        if (!submissionResponse.ok) {
           return
         }
         
-        const responseData = await submission2Response.json()
+        const responseData = await submissionResponse.json()
         const submissionDataRaw = responseData.submission || responseData
         
         setValidationStatus(submissionDataRaw.status || null)
@@ -767,7 +767,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         setSubmission(enrichedSubmission)
         setSubmissionData(submissionDataRaw)
         
-        const validateResponse = await platformApi.getSubmissionValidation2(projectId, submissionId)
+        const validateResponse = await platformApi.getSubmissionValidation(projectId, submissionId)
         
         let validationResult;
         
@@ -992,7 +992,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         }
       }
       
-      const response = await platformApi.publishSubmission2(projectId, actualSubmissionId);
+      const response = await platformApi.publishSubmission(projectId, actualSubmissionId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -1057,7 +1057,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
     
     try {
-      const response = await platformApi.unpublishSubmission2(projectId, actualSubmissionId);
+      const response = await platformApi.unpublishSubmission(projectId, actualSubmissionId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -1120,7 +1120,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     setIsDeleting(true)
     
     try {
-      const response = await platformApi.deleteSubmission2(projectId, submissionId)
+      const response = await platformApi.deleteSubmission(projectId, submissionId)
       
       if (!response.ok) {
         const errorText = await response.text()

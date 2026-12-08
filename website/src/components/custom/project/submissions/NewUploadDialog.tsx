@@ -243,7 +243,7 @@ export function NewUploadDialog({
     
     setLoadingFiles(true)
     try {
-      const response = await platformApi.getSubmission2(projectId, submissionId)
+      const response = await platformApi.getSubmission(projectId, submissionId)
       if (response.ok) {
         const submissionData = await response.json()
         
@@ -330,7 +330,7 @@ export function NewUploadDialog({
         
         let submissionExists = false
         try {
-          const checkResponse = await platformApi.getSubmission2(projectId, submissionId)
+          const checkResponse = await platformApi.getSubmission(projectId, submissionId)
           if (checkResponse.ok) {
             submissionExists = true
           }
@@ -374,7 +374,7 @@ export function NewUploadDialog({
           await new Promise(resolve => setTimeout(resolve, 1000))
           
           try {
-            const verifyResponse = await platformApi.getSubmission2(projectId, submissionId)
+            const verifyResponse = await platformApi.getSubmission(projectId, submissionId)
             if (verifyResponse.ok) {
               const submissionData = await verifyResponse.json()
               const remainingFiles = submissionData.files || 
@@ -410,7 +410,7 @@ export function NewUploadDialog({
           setProgress(18)
           setProgressStep('Updating submission name...')
           try {
-            await platformApi.updateSubmission2(projectId, submissionId, {
+            await platformApi.updateSubmission(projectId, submissionId, {
               submission_name: title.trim()
             })
           } catch (error) {
@@ -428,7 +428,7 @@ export function NewUploadDialog({
           formData.append('file', file)
           
           try {
-            const uploadResponse = await platformApi.uploadFileToSubmission2(
+            const uploadResponse = await platformApi.uploadSubmissionFile(
               projectId,
               submissionId,
               formData
@@ -450,7 +450,7 @@ export function NewUploadDialog({
         setProgressStep('Triggering validation...')
         
         try {
-          const validationTriggerResponse = await platformApi.validateSubmission2(projectId, finalSubmissionId, {
+          const validationTriggerResponse = await platformApi.validateSubmission(projectId, finalSubmissionId, {
             split_on_fasta_headers: genomicFormat === 'single'
           })
         } catch (error) {
@@ -515,7 +515,7 @@ export function NewUploadDialog({
         setProgressStep('Triggering validation...')
         
         try {
-          const validationTriggerResponse = await platformApi.validateSubmission2(projectId, result.analysisId, {
+          const validationTriggerResponse = await platformApi.validateSubmission(projectId, result.analysisId, {
             split_on_fasta_headers: genomicFormat === 'single'
           })
         } catch (error) {
