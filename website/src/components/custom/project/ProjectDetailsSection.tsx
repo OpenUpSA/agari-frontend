@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { usePermissions } from '@/hooks/usePermissions';
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { toast } from 'sonner';
 import { useNavigate } from '@tanstack/react-router';
 
@@ -83,7 +83,7 @@ export const ProjectDetailsSection: React.FC<ProjectDetailsSectionProps> = ({
 
     setDeleting(true);
     try {
-      const response = await folioApi.deleteProject(project.id);
+      const response = await platformApi.deleteProject(project.id);
       
       if (!response.ok) {
         throw new Error('Failed to delete project');

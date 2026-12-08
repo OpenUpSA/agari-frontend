@@ -7,7 +7,7 @@ import { DeleteOrgMemberDialog } from './DeleteOrgMemberDialog';
 import type { OrganisationMember } from '@/services/organisationService';
 import { Spinner } from '@/components/custom';
 import { useUser } from '@/components/providers/UserProvider';
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 
 export type OrgMember = {
   id: string;
@@ -141,7 +141,7 @@ export function MembersSection({
     }
 
     try {
-      const response = await folioApi.disableUser(member.id);
+      const response = await platformApi.disableUser(member.id);
 
       if (!response.ok) {
         throw new Error(`Failed to disable user: ${response.status}`);
@@ -165,7 +165,7 @@ export function MembersSection({
     }
 
     try {
-      const response = await folioApi.enableUser(member.id);
+      const response = await platformApi.enableUser(member.id);
 
       if (!response.ok) {
         throw new Error(`Failed to enable user: ${response.status}`);
@@ -189,7 +189,7 @@ export function MembersSection({
     }
 
     try {
-      const response = await folioApi.hardDeleteUser(member.id);
+      const response = await platformApi.hardDeleteUser(member.id);
       if (!response.ok) {
         throw new Error(`Failed to delete user: ${response.status}`);
       }

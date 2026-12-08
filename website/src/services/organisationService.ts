@@ -1,4 +1,4 @@
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { getUserRoleInfo } from '@/utils/roleHelpers';
 
 export interface OrganisationRequest {
@@ -43,7 +43,7 @@ export interface OrganisationMember {
 class OrganisationService {
   async listOrganisations(): Promise<OrganisationResponse[]> {
     try {
-      const response = await folioApi.listOrganisations();
+      const response = await platformApi.listOrganisations();
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -59,7 +59,7 @@ class OrganisationService {
 
   async createOrganisation(orgData: OrganisationRequest): Promise<OrganisationResponse> {
     try {
-      const response = await folioApi.createOrganisation(orgData);
+      const response = await platformApi.createOrganisation(orgData);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -75,7 +75,7 @@ class OrganisationService {
 
   async getOrganisation(orgId: string): Promise<OrganisationResponse> {
     try {
-      const response = await folioApi.getOrganisation(orgId);
+      const response = await platformApi.getOrganisation(orgId);
       
       if (!response.ok) {
         if (response.status === 404) {
@@ -100,7 +100,7 @@ class OrganisationService {
     updateData: Partial<OrganisationRequest>
   ): Promise<OrganisationResponse> {
     try {
-      const response = await folioApi.updateOrganisation(orgId, updateData);
+      const response = await platformApi.updateOrganisation(orgId, updateData);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -116,7 +116,7 @@ class OrganisationService {
 
   async deleteOrganisation(orgId: string): Promise<void> {
     try {
-      const response = await folioApi.deleteOrganisation(orgId);
+      const response = await platformApi.deleteOrganisation(orgId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -129,7 +129,7 @@ class OrganisationService {
 
   async listOrganisationMembers(orgId: string): Promise<OrganisationMember[]> {
     try {
-      const response = await folioApi.listOrganisationMembers(orgId);
+      const response = await platformApi.listOrganisationMembers(orgId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -177,12 +177,12 @@ class OrganisationService {
     try {
       let userId: string;
       
-      const userCheck = await folioApi.checkUserExists(email);
+      const userCheck = await platformApi.checkUserExists(email);
       
       if (userCheck.exists && userCheck.user_id) {
         userId = userCheck.user_id;
       } else {
-        const createResponse = await folioApi.createUser({
+        const createResponse = await platformApi.createUser({
           email: email,
           redirect_uri: window.location.origin,
           send_email: false
@@ -197,7 +197,7 @@ class OrganisationService {
         userId = newUser.user_id;
       }
       
-      const addMemberResponse = await folioApi.addMemberToOrganisation(orgId, {
+      const addMemberResponse = await platformApi.addMemberToOrganisation(orgId, {
         user_id: userId,
         email: email,
         role: role,
@@ -227,7 +227,7 @@ class OrganisationService {
         return window.location.origin;
       };
 
-      const response = await folioApi.updateOrganisationUserRole(orgId, {
+      const response = await platformApi.updateOrganisationUserRole(orgId, {
         user_id: userId,
         role: role,
         redirect_uri: getRedirectUri(),
@@ -256,7 +256,7 @@ class OrganisationService {
         return window.location.origin;
       };
 
-      const response = await folioApi.changeOrganisationOwner(orgId, {
+      const response = await platformApi.changeOrganisationOwner(orgId, {
         current_owner_id: currentOwnerId,
         new_owner_id: newOwnerId,
         redirect_uri: getRedirectUri()
@@ -273,7 +273,7 @@ class OrganisationService {
 
   async removeOrganisationMember(orgId: string, userId: string): Promise<void> {
     try {
-      const response = await folioApi.removeMemberFromOrganisation(orgId, { user_id: userId });
+      const response = await platformApi.removeMemberFromOrganisation(orgId, { user_id: userId });
       
       if (!response.ok) {
         const errorText = await response.text();

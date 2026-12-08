@@ -1,6 +1,6 @@
 import { serviceUrls } from '@/constants/serviceUrls';
 
-/** The platform's token endpoint answers in the OIDC (Keycloak-shaped) format. */
+/** The platform's token endpoint answers in the OIDC format (access_token, refresh_token, expires_in). */
 export interface TokenResponse {
   access_token: string;
   expires_in: number;
@@ -41,7 +41,7 @@ class AuthService {
   private clientId = 'agari-frontend';
 
   private getOidcBaseUrl() {
-    return `${serviceUrls.folio}/protocol/openid-connect`;
+    return `${serviceUrls.platform}/protocol/openid-connect`;
   }
   
   private getRedirectUri(): string {
@@ -107,8 +107,8 @@ class AuthService {
     const headers = { 'Authorization': `Bearer ${token}` };
 
     const [userResponse, permissionsResponse] = await Promise.all([
-      fetch(`${serviceUrls.folio}/info/whoami`, { headers }),
-      fetch(`${serviceUrls.folio}/info/permissions`, { headers })
+      fetch(`${serviceUrls.platform}/info/whoami`, { headers }),
+      fetch(`${serviceUrls.platform}/info/permissions`, { headers })
     ]);
     
     if (!userResponse.ok || !permissionsResponse.ok) {
@@ -132,7 +132,7 @@ class AuthService {
   ): Promise<{ message: string; email: string; user_id: string }> {
     let response: Response;
     try {
-      response = await fetch(`${serviceUrls.folio}/users/sign-in-link`, {
+      response = await fetch(`${serviceUrls.platform}/users/sign-in-link`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({ email }),
@@ -170,7 +170,7 @@ class AuthService {
     if (!token) throw new Error('No token available');
     
     try {
-      const userInfoResponse = await fetch(`${serviceUrls.folio}/info/whoami`, {
+      const userInfoResponse = await fetch(`${serviceUrls.platform}/info/whoami`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       
@@ -180,7 +180,7 @@ class AuthService {
       
       const userInfo = await userInfoResponse.json();
       
-      const getUserResponse = await fetch(`${serviceUrls.folio}/users/${userInfo.user_id}`, {
+      const getUserResponse = await fetch(`${serviceUrls.platform}/users/${userInfo.user_id}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       
@@ -190,7 +190,7 @@ class AuthService {
       
       const userData = await getUserResponse.json();
 
-      const response = await fetch(`${serviceUrls.folio}/users/${userInfo.user_id}`, {
+      const response = await fetch(`${serviceUrls.platform}/users/${userInfo.user_id}`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,

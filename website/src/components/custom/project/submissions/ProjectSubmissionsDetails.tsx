@@ -13,7 +13,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { pathogenService } from '@/services/pathogenService'
 import { projectService } from '@/services/projectService'
 import { mapBackendLogToFrontend, type FrontendActivityLogEntry, type ActivityLogPagination } from '@/utils/activityLogHelpers'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Calendar, CheckCircle, ChevronRight, Download, FileClock, FileText, Pencil, Rocket, Trash2, Undo2, Upload } from 'lucide-react'
@@ -52,7 +52,7 @@ const EditTitleDialog: React.FC<{
     setError(null)
     
     try {
-      const response = await folioApi.updateSubmission2(projectId, submissionId, {
+      const response = await platformApi.updateSubmission2(projectId, submissionId, {
         submission_name: tempTitle.trim()
       })
       
@@ -159,7 +159,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
 
   const checkValidationStatus = React.useCallback(async (): Promise<string | null> => {
     try {
-      const submission2Response = await folioApi.getSubmission2(projectId, submissionId)
+      const submission2Response = await platformApi.getSubmission2(projectId, submissionId)
       
       if (!submission2Response.ok) {
         return null
@@ -199,7 +199,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       if (validationStatus === 'validated' && projectId && submissionId) {
         
         try {
-          const validateResponse = await folioApi.getSubmissionValidation2(projectId, submissionId)
+          const validateResponse = await platformApi.getSubmissionValidation2(projectId, submissionId)
           
           if (validateResponse.ok) {
             const validationResult = await validateResponse.json()
@@ -366,7 +366,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         const orgId = project.organization?.id || project.organization
         if (!orgId) return
         
-        const membersResponse = await folioApi.listOrganisationMembers(orgId)
+        const membersResponse = await platformApi.listOrganisationMembers(orgId)
         if (!membersResponse.ok) return
         
         const membersData = await membersResponse.json()
@@ -412,9 +412,9 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
       }
       setActivityLogError(null)
   
-      let response = await folioApi.getActivityLog(submissionId, { page, limit: 5 })
+      let response = await platformApi.getActivityLog(submissionId, { page, limit: 5 })
       if (!response.ok && response.status !== 403) {
-        response = await folioApi.getActivityLog(projectId, { page, limit: 5 })
+        response = await platformApi.getActivityLog(projectId, { page, limit: 5 })
       }
 
       if (response.status === 403) {
@@ -712,7 +712,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         const projectData = await projectService.getProject(projectId)
         setProject(projectData)
         
-        const submission2Response = await folioApi.getSubmission2(projectId, submissionId)
+        const submission2Response = await platformApi.getSubmission2(projectId, submissionId)
         
         if (!submission2Response.ok) {
           return
@@ -767,7 +767,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         setSubmission(enrichedSubmission)
         setSubmissionData(submissionDataRaw)
         
-        const validateResponse = await folioApi.getSubmissionValidation2(projectId, submissionId)
+        const validateResponse = await platformApi.getSubmissionValidation2(projectId, submissionId)
         
         let validationResult;
         
@@ -992,7 +992,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
         }
       }
       
-      const response = await folioApi.publishSubmission2(projectId, actualSubmissionId);
+      const response = await platformApi.publishSubmission2(projectId, actualSubmissionId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -1057,7 +1057,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     }
     
     try {
-      const response = await folioApi.unpublishSubmission2(projectId, actualSubmissionId);
+      const response = await platformApi.unpublishSubmission2(projectId, actualSubmissionId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -1120,7 +1120,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     setIsDeleting(true)
     
     try {
-      const response = await folioApi.deleteSubmission2(projectId, submissionId)
+      const response = await platformApi.deleteSubmission2(projectId, submissionId)
       
       if (!response.ok) {
         const errorText = await response.text()
@@ -1217,6 +1217,7 @@ function SubmissionDetailPage({ projectId, submissionId }: SubmissionDetailPageP
     if (document.body.contains(link)) {
       document.body.removeChild(link)
     }
+    URL.revokeObjectURL(url)
   }
 
   const getPublishButtonTooltip = () => {

@@ -2,13 +2,10 @@ import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ProjectSubmissionsPanel, type SubmissionRow } from '@/components/custom/project/ProjectSubmissionsPanel'
-import { ViewSubmissionDataDialog } from '@/components/custom/project/submissions/ViewSubmissionDataDialog'
-import { DownloadDetailsDialog } from '@/components/custom/project/submissions/DownloadDetailsDialog'
-import { PublishedDetailsDialog } from '@/components/custom/project/submissions/PublishedDetailsDialog'
 import { projectService } from '@/services/projectService'
 import { useUser } from '@/components/providers/UserProvider'
 import { policyInfo, type SharingPolicy } from '@/components/custom/project/SharingPolicySelector'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { ProjectSubmissionsScreenSkeleton } from './ProjectSubmissionsScreenSkeleton'
 
 export interface ProjectSubmissionsScreenProps {
@@ -20,18 +17,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
   const navigate = useNavigate()
   const { currentUser } = useUser()
   
-  const [viewOpen, setViewOpen] = React.useState(false)
-  const [downloadOpen, setDownloadOpen] = React.useState(false)
-  const [publishedOpen, setPublishedOpen] = React.useState(false)
-  const [selected, setSelected] = React.useState<string | null>(null)
-  
-  const [viewLoading, setViewLoading] = React.useState(false)
-  const [viewData, setViewData] = React.useState<any | null>(null)
-  const [downloadLoading, setDownloadLoading] = React.useState(false)
-  const [downloadData, setDownloadData] = React.useState<any | null>(null)
-  const [publishedLoading, setPublishedLoading] = React.useState(false)
-  const [publishedData, setPublishedData] = React.useState<any | null>(null)
-
   const projectQuery = useQuery({
     queryKey: ['project', projectId, 'details'],
     queryFn: async () => {
@@ -75,7 +60,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     queryFn: async (): Promise<SubmissionRow[]> => {
       
       try {
-        const response = await folioApi.listSubmissions2(projectId);
+        const response = await platformApi.listSubmissions2(projectId);
         
         if (!response.ok) {
           return [];
@@ -89,7 +74,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
           submissions.map(async (submission: any) => {
             const analysis = submission.analysis;
             
-            let analysisData: any = null;
             let status: 'published' | 'draft' | 'processing' = 'draft';
             
             if (submission.status === 'published') {
@@ -100,41 +84,23 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
               status = 'draft';
             }
             
-            if (!submission.status && submission.analysis_id) {
-              try {
-                
-                const studies = await projectService.listStudiesForProject(projectId);
-                
-                for (const study of studies) {
-                  try {
-                    analysisData = await projectService.getProjectAnalysis(study.study_id, submission.analysis_id);
-                    if (analysisData) {
-                      break;
-                    }
-                  } catch (error) {
-                  }
-                }
-                
-                if (analysisData?.analysisState === 'PUBLISHED') {
-                  status = 'published';
-                } else {
-                  status = 'draft';
-                }
-                
-              } catch (error) {
-                status = 'draft';
-              }
-            }
-
             let submissionUserName = 'Unknown';
             
             const userId = submission.user_id || submission.user?.id;
             
             if (userId) {
               try {
-                const userResponse = await folioApi.getUser(userId);
-                if (userResponse.ok) {
-                  const userData = await userResponse.json();
+                // Most submissions share a handful of uploaders: fetch each
+                // user once and reuse it across this list's frequent refetches.
+                const userData = await qc.fetchQuery({
+                  queryKey: ['user', userId],
+                  queryFn: async () => {
+                    const userResponse = await platformApi.getUser(userId);
+                    return userResponse.ok ? userResponse.json() : null;
+                  },
+                  staleTime: 5 * 60 * 1000,
+                });
+                if (userData) {
                   
                   const firstName = userData.attributes?.name?.[0] || userData.firstName;
                   const lastName = userData.attributes?.surname?.[0] || userData.lastName;
@@ -184,8 +150,8 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
               createdAt: submission.created_at || new Date().toISOString(),
               modifiedBy: submissionUserName,
               status: status,
-              fileCount: submission.total_isolates || analysisData?.files?.length || 0,
-              totalFiles: submission.total_isolates || analysisData?.files?.length || 0,
+              fileCount: submission.total_isolates || 0,
+              totalFiles: submission.total_isolates || 0,
               error: submission.error || (submission.errors ? JSON.stringify(submission.errors) : undefined),
             }
           })
@@ -273,84 +239,6 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     })
   }
   
-  const fetchViewData = async (sid: string) => {
-    setSelected(sid)
-    setViewLoading(true)
-    setViewOpen(true)
-    try {
-      const studies = await projectService.listStudiesForProject(projectId)
-      let analysisData = null
-      
-      for (const study of studies) {
-        try {
-          const analyses = await projectService.getStudyAnalyses(study.study_id)
-          analysisData = analyses.find((a: any) => a.analysisId === sid)
-          if (analysisData) break
-        } catch (error) {
-          continue
-        }
-      }
-      
-      setViewData(analysisData)
-    } catch (error) {
-      setViewData(null)
-    } finally {
-      setViewLoading(false)
-    }
-  }
-
-  const fetchDownloadDetails = async (sid: string) => {
-    setSelected(sid)
-    setDownloadLoading(true)
-    setDownloadOpen(true)
-    try {
-      const studies = await projectService.listStudiesForProject(projectId)
-      let downloadDetails = null
-      
-      for (const study of studies) {
-        try {
-          const analyses = await projectService.getStudyAnalyses(study.study_id)
-          downloadDetails = analyses.find((a: any) => a.analysisId === sid)
-          if (downloadDetails) break
-        } catch (error) {
-          continue
-        }
-      }
-      
-      setDownloadData(downloadDetails)
-    } catch (error) {
-      setDownloadData(null)
-    } finally {
-      setDownloadLoading(false)
-    }
-  }
-  
-  const fetchPublishedDetails = async (sid: string) => {
-    setSelected(sid)
-    setPublishedLoading(true)
-    setPublishedOpen(true)
-    try {
-      const studies = await projectService.listStudiesForProject(projectId)
-      let publishedDetails = null
-      
-      for (const study of studies) {
-        try {
-          const analyses = await projectService.getStudyAnalyses(study.study_id)
-          publishedDetails = analyses.find((a: any) => a.analysisId === sid)
-          if (publishedDetails) break
-        } catch (error) {
-          continue
-        }
-      }
-      
-      setPublishedData(publishedDetails)
-    } catch (error) {
-      setPublishedData(null)
-    } finally {
-      setPublishedLoading(false)
-    }
-  }
-  
   const rows = (submissionsQuery.data ?? []) as SubmissionRow[]
   const pathogenId = projectQuery.data?.info?.pathogenId
   
@@ -372,42 +260,8 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
         loading={submissionsQuery.isFetching && !!submissionsQuery.data}
         policy={currentPolicy}
         onUpload={handleUpload}
-        onViewData={(sid) => fetchViewData(sid)}
-        onDownloadDetails={(sid) => fetchDownloadDetails(sid)}
-        onPublishedDetails={(sid) => fetchPublishedDetails(sid)}
         onViewSubmission={handleViewSubmission}
         onRefresh={refreshSubmissions}
-      />
-      
-      <ViewSubmissionDataDialog
-        open={viewOpen}
-        onOpenChange={setViewOpen}
-        projectId={projectId}
-        submissionId={selected}
-        loading={viewLoading}
-        data={viewData}
-        onRefresh={() => selected && fetchViewData(selected)}
-      />
-      
-      <DownloadDetailsDialog
-        open={downloadOpen}
-        onOpenChange={setDownloadOpen}
-        projectId={projectId}
-        submissionId={selected}
-        loading={downloadLoading}
-        data={downloadData}
-        onRefresh={() => selected && fetchDownloadDetails(selected)}
-        onDownloadAll={() => {}}
-      />
-      
-      <PublishedDetailsDialog
-        open={publishedOpen}
-        onOpenChange={setPublishedOpen}
-        projectId={projectId}
-        submissionId={selected}
-        loading={publishedLoading}
-        data={publishedData}
-        onRefresh={() => selected && fetchPublishedDetails(selected)}
       />
     </div>
   )

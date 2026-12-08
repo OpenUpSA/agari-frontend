@@ -5,7 +5,7 @@ import FadeIn from '../components/FadeIn';
 import GeneticsHeroBackground from '../components/GeneticsHeroBackground';
 import imgGraphicStrip from '../assets/graphic-strip.png';
 import imgAslmLogoFinalFinal211 from '../assets/aslm-logo.png';
-import imgMap from '../assets/map.png';
+import imgMap from '../assets/map.webp';
 import imgGroup from '../assets/governance-icon.svg';
 import imgLucideUpload from '../assets/upload-icon.svg';
 import imgGroup1 from '../assets/share-icon.svg';

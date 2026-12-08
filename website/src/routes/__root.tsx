@@ -41,7 +41,6 @@ window.__vite_plugin_react_preamble_installed__ = true`
   component: RootComponent
 })
 
-const queryClient = new QueryClient()
 
 // const noHeaderPaths = ['/', '/create-account', '/login', '/guides', '/terms-and-conditions', '/privacy-policy']
 // const noHeaderPaths = ['/create-account', '/login']
@@ -49,6 +48,10 @@ const noHeaderPaths = ['/create-account', '/login', 'accept-invite']
 const getHeaderVisible = (path:string) => !noHeaderPaths.some((blocked) => blocked === '/' ? path === '/' : path.startsWith(blocked))
 
 function RootComponent() {
+  // One client per app instance. A module-level client would be shared by
+  // every request the SSR server renders, and on the server React Query never
+  // garbage-collects its cache, so it would grow for the life of the process.
+  const [queryClient] = React.useState(() => new QueryClient())
   const path = useRouterState().resolvedLocation?.pathname || useRouter().state.location.pathname || ''
   const showHeader = getHeaderVisible(path)
   // const [showHeader, setShowHeader] = React.useState(getHeaderVisible(path))

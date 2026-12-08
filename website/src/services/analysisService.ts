@@ -1,4 +1,4 @@
-import { folioApi, songApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { md5 } from 'js-md5';
 
 export interface AnalysisFile {
@@ -113,46 +113,15 @@ class AnalysisService {
     if (!pathogenId) return undefined
     
     try {
-      const pathogenData = await folioApi.getPathogen(pathogenId)
+      const pathogenData = await platformApi.getPathogen(pathogenId)
       return pathogenData
     } catch (error) {
       return undefined
     }
   }
 
-  async listAnalyses(studyId: string) {
-    try {
-      const response = await songApi.getAnalyses(studyId, 'analysisStates=PUBLISHED,UNPUBLISHED');
-      
-      if (response.ok) {
-        const data = await response.json();
-        return Array.isArray(data) ? data : data.analyses || [];
-      }
-      
-      return [];
-    } catch (error) {
-      return [];
-    }
-  }
-
-  async getAnalysis(studyId: string, analysisId: string) {
-    try {
-      const response = await songApi.getAnalysis(studyId, analysisId);
-      if (response.ok) {
-        const analysis = await response.json();
-        return analysis;
-      }
-      if (response.status === 404) {
-        return null;
-      }
-    } catch (error) {
-    }
-    
-    return null;
-  }
-
   async publishAnalysis(studyId: string, analysisId: string) {
-    const response = await folioApi.publishSubmission2(studyId, analysisId);
+    const response = await platformApi.publishSubmission2(studyId, analysisId);
     
     if (!response.ok) {
       let errorMessage = `Failed to publish analysis: ${response.status} ${response.statusText}`;
@@ -172,7 +141,7 @@ class AnalysisService {
   }
 
   async unpublishAnalysis(studyId: string, analysisId: string) {
-    const response = await folioApi.unpublishSubmission2(studyId, analysisId);
+    const response = await platformApi.unpublishSubmission2(studyId, analysisId);
     
     if (!response.ok) {
       let errorMessage = `Failed to unpublish analysis: ${response.status} ${response.statusText}`;
@@ -193,7 +162,7 @@ class AnalysisService {
 
   async deleteSubmissionFile(projectId: string, submissionId: string, fileId: string): Promise<void> {
     try {
-      const response = await folioApi.deleteSubmission2File(projectId, submissionId, fileId);
+      const response = await platformApi.deleteSubmission2File(projectId, submissionId, fileId);
       
       if (!response.ok) {
         if (response.status === 404) {
@@ -253,7 +222,7 @@ class AnalysisService {
       
       onProgress?.(20, 'Creating submission...');
 
-      const submissionResponse = await folioApi.createSubmission2(projectId, {
+      const submissionResponse = await platformApi.createSubmission2(projectId, {
         submission_name: data.name
       });
 
@@ -286,7 +255,7 @@ class AnalysisService {
 
           let uploadResponse: Response;
           try {
-            uploadResponse = await folioApi.uploadFileToSubmission2(
+            uploadResponse = await platformApi.uploadFileToSubmission2(
               projectId,
               submissionId,
               formData
@@ -308,7 +277,7 @@ class AnalysisService {
         // behind looking like a real submission (UAT FAIL-06). Best effort —
         // if the connection is down this fails too and the empty draft stays.
         try {
-          await folioApi.deleteSubmission2(projectId, submissionId);
+          await platformApi.deleteSubmission2(projectId, submissionId);
         } catch (rollbackError) {
           console.warn('Could not remove the incomplete submission:', rollbackError);
         }

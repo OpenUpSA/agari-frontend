@@ -1,4 +1,4 @@
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import {
   searchProjectCases as searchProjectCasesUtil,
   searchProjectCasesPage as searchProjectCasesPageUtil,
@@ -16,7 +16,6 @@ import {
   type CaseFieldBoundsResult,
   type CaseBucketCountsOptions
 } from '@/utils/projectSearch';
-import { analysisService } from './analysisService';
 import { authService } from './authService';
 
 export interface ProjectRequest {
@@ -100,10 +99,6 @@ export type {
 } from '@/utils/projectSearch';
 
 class ProjectService {
-  private generateStudyId(projectId: string): string {
-    return projectId;
-  }
-
   async searchProjectCases(options: ProjectCaseSearchOptions): Promise<ProjectCaseSearchResult> {
     return searchProjectCasesUtil(options);
   }
@@ -129,7 +124,7 @@ class ProjectService {
   }
 
   async downloadIsolates(isolateIds: string[]): Promise<IsolateDownloadResponse> {
-    const response = await folioApi.downloadIsolates(isolateIds);
+    const response = await platformApi.downloadIsolates(isolateIds);
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');
       throw new Error(`Failed to download isolates: ${response.status} ${errorText}`);
@@ -158,7 +153,7 @@ class ProjectService {
     };
   
     try {
-      const response = await folioApi.createProject(requestData);
+      const response = await platformApi.createProject(requestData);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -170,13 +165,13 @@ class ProjectService {
       const project = data.project;
       
       if (!project || !project.id) {
-        throw new Error('Invalid response from Folio - no project ID returned');
+        throw new Error('Invalid response from the platform - no project ID returned');
       }
       
       let pathogenName = 'Unknown Pathogen';
       if (project.pathogen_id) {
         try {
-          const pathogenData = await folioApi.getPathogen(project.pathogen_id);
+          const pathogenData = await platformApi.getPathogen(project.pathogen_id);
           pathogenName = pathogenData?.name || 'Unknown Pathogen';
         } catch (error) {
           pathogenName = 'Unknown Pathogen';
@@ -186,7 +181,7 @@ class ProjectService {
       let organizationName = 'Unknown';
       if (project.organisation_id) {
         try {
-          const orgResponse = await folioApi.getOrganisation(project.organisation_id);
+          const orgResponse = await platformApi.getOrganisation(project.organisation_id);
           if (orgResponse.ok) {
             const orgData = await orgResponse.json();
             organizationName = orgData.abbreviation || orgData.name || 'Unknown';
@@ -199,7 +194,7 @@ class ProjectService {
 
       let currentUserId = 'Unknown';
       try {
-        const userInfoResponse = await folioApi.getUserInfo();
+        const userInfoResponse = await platformApi.getUserInfo();
         if (userInfoResponse.ok) {
           const userInfo = await userInfoResponse.json();
           currentUserId = userInfo.user_id || userInfo.id || 'Unknown';
@@ -249,7 +244,7 @@ class ProjectService {
 
   async getProject(projectId: string): Promise<ProjectResponse> {
     try {
-      const response = await folioApi.getProject(projectId);
+      const response = await platformApi.getProject(projectId);
       
       if (!response.ok) {
         if (response.status === 404) {
@@ -275,7 +270,7 @@ class ProjectService {
     let pathogenName = 'Unknown Pathogen';
     if (project.pathogen_id) {
       try {
-        const pathogenData = await folioApi.getPathogen(project.pathogen_id);
+        const pathogenData = await platformApi.getPathogen(project.pathogen_id);
         pathogenName = pathogenData?.name || 'Unknown Pathogen';
       } catch (error) {
         pathogenName = 'Unknown Pathogen';
@@ -316,7 +311,7 @@ class ProjectService {
     organizationMap?: Map<string, string>;
   }> {
     try {
-      const projectsResponse = await folioApi.listProjects(params);
+      const projectsResponse = await platformApi.listProjects(params);
       
       if (!projectsResponse.ok) {
         // Surface the failure (UAT FAIL-01): an empty list here would read as
@@ -390,7 +385,7 @@ class ProjectService {
     
     const pathogenPromises = pathogenIds.map(async (pathogenId) => {
       try {
-        const pathogenData = await folioApi.getPathogen(pathogenId);
+        const pathogenData = await platformApi.getPathogen(pathogenId);
         return {
           id: pathogenId,
           name: pathogenData?.name || 'Unknown Pathogen'
@@ -422,7 +417,7 @@ class ProjectService {
       }
       
       try {
-        const orgResponse = await folioApi.getOrganisation(orgId);
+        const orgResponse = await platformApi.getOrganisation(orgId);
         if (orgResponse.ok) {
           const orgData = await orgResponse.json();
           return {
@@ -464,7 +459,7 @@ class ProjectService {
         requestData.privacy = updateData.privacy;
       }
 
-      const response = await folioApi.updateProject(projectId, requestData);
+      const response = await platformApi.updateProject(projectId, requestData);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -499,7 +494,7 @@ class ProjectService {
 
   async deleteProject(projectId: string): Promise<void> {
     try {
-      const response = await folioApi.deleteProject(projectId);
+      const response = await platformApi.deleteProject(projectId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -512,7 +507,7 @@ class ProjectService {
 
   async restoreProject(projectId: string): Promise<void> {
     try {
-      const response = await folioApi.restoreProject(projectId);
+      const response = await platformApi.restoreProject(projectId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -525,7 +520,7 @@ class ProjectService {
 
   async addUserToProject(projectId: string, userId: string, role: string): Promise<any> {
     try {
-      const response = await folioApi.addUserToProject(projectId, { user_id: userId, role });
+      const response = await platformApi.addUserToProject(projectId, { user_id: userId, role });
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -538,7 +533,7 @@ class ProjectService {
 
   async listProjectUsers(projectId: string): Promise<any[]> {
     try {
-      const response = await folioApi.listProjectUsers(projectId);
+      const response = await platformApi.listProjectUsers(projectId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -554,7 +549,7 @@ class ProjectService {
 
   async removeUserFromProject(projectId: string, userId: string): Promise<void> {
     try {
-      const response = await folioApi.removeUserFromProject(projectId, userId);
+      const response = await platformApi.removeUserFromProject(projectId, userId);
       
       if (!response.ok) {
         const errorText = await response.text();
@@ -567,7 +562,7 @@ class ProjectService {
 
   async getProjectUser(projectId: string, userId: string): Promise<any> {
     try {
-      const response = await folioApi.getProjectUser(projectId, userId);
+      const response = await platformApi.getProjectUser(projectId, userId);
       
       if (!response.ok) {
         if (response.status === 404) {
@@ -596,7 +591,7 @@ class ProjectService {
         return window.location.origin;
       };
 
-      const response = await folioApi.updateProjectUserRole(projectId, {
+      const response = await platformApi.updateProjectUserRole(projectId, {
         user_id: userId,
         role: role,
         redirect_uri: getRedirectUri(),
@@ -614,7 +609,7 @@ class ProjectService {
 
   async getUser(): Promise<UserResponse> {
     try {
-      const response = await folioApi.getUserInfo();
+      const response = await platformApi.getUserInfo();
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -624,7 +619,7 @@ class ProjectService {
       const data = await response.json();
 
       if (!data || typeof data !== 'object') {
-        throw new Error('Invalid user payload received from Folio');
+        throw new Error('Invalid user payload received from the platform');
       }
 
       return data as UserResponse;
@@ -635,7 +630,7 @@ class ProjectService {
 
   async getUserInfo(): Promise<any> {
     try {
-      const response = await folioApi.getUserInfo();
+      const response = await platformApi.getUserInfo();
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -661,92 +656,6 @@ class ProjectService {
     } catch (error) {
       return [];
     }
-  }
-
-  async createStudyForProject(projectId: string, studyData: {
-    name: string;
-    description: string;
-  }): Promise<any> {
-    const proposedStudyId = this.generateStudyId(projectId);
-
-    const project = await this.getProject(projectId);
-    
-    const response = await folioApi.createStudy({
-      studyId: proposedStudyId,
-      projectId: projectId,
-      pathogenId: project.info?.pathogenId,
-      name: studyData.name,
-      description: studyData.description,
-      study_type: 'genomics'
-    });
-    
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Failed to create study: ${response.status} ${errorText}`);
-    }
-    
-    const data = await response.json();
-    
-    const study = data.study || data;
-    
-    const backendStudyId = study.studyId || study.study_id || study.id;
-    
-    if (!backendStudyId) {
-      throw new Error('Backend did not return a valid study ID');
-    }
-    
-    return {
-      study_id: backendStudyId,
-      name: study.name || studyData.name,
-      description: study.description || studyData.description,
-      project_id: projectId,
-      created_at: study.created_at || new Date().toISOString()
-    };
-  }
-
-  async listStudiesForProject(projectId: string): Promise<any[]> {
-    try {
-      const response = await folioApi.listStudies();
-      
-      if (!response.ok) {
-        return [];
-      }
-      
-      const data = await response.json();
-      const allStudies = Array.isArray(data) ? data : data.studies || [];
-      
-      const projectStudies = allStudies.filter((study: any) => 
-        study.project_id === projectId || study.projectId === projectId
-      );
-      
-      return projectStudies;
-    } catch (error) {
-      return [];
-    }
-  }
-
-  async getStudyAnalyses(studyId: string): Promise<any[]> {
-    try {
-      return await analysisService.listAnalyses(studyId);
-    } catch (error) {
-      return [];
-    }
-  }
-
-  async getStudyAnalysis(studyId: string, analysisId: string): Promise<any> {
-    return await analysisService.getAnalysis(studyId, analysisId);
-  }
-
-  async getProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
-    return await analysisService.getAnalysis(studyId, analysisId);
-  }
-
-  async publishProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
-    return await analysisService.publishAnalysis(studyId, analysisId);
-  }
-
-  async unpublishProjectAnalysis(studyId: string, analysisId: string): Promise<any> {
-    return await analysisService.unpublishAnalysis(studyId, analysisId);
   }
 
   async getAllPublishedSamplesByPathogen(pathogenId: string): Promise<any[]> {

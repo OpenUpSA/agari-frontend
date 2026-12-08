@@ -4,7 +4,7 @@ import { Logo, Spinner } from "@/components/custom"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { folioApi } from "@/utils/apiClient"
+import { platformApi } from "@/utils/apiClient"
 import { useOnboardingStore } from "@/hooks/useOnboardingStore"
 import { toast } from "sonner"
 
@@ -42,11 +42,11 @@ export function CreateAccountScreen() {
   useEffect(() => {
     const loadUserData = async () => {
       try {
-        const userInfoResponse = await folioApi.getUserInfo()
+        const userInfoResponse = await platformApi.getUserInfo()
         const userInfo = await userInfoResponse.json()
         
         if (userInfo.user_id) {
-          const userResponse = await folioApi.getUser(userInfo.user_id)
+          const userResponse = await platformApi.getUser(userInfo.user_id)
           const userData = await userResponse.json()
           
           setForm({
@@ -76,7 +76,7 @@ export function CreateAccountScreen() {
     
     setSaving(true)
     try {
-      const userInfoResponse = await folioApi.getUserInfo()
+      const userInfoResponse = await platformApi.getUserInfo()
       const userInfo = await userInfoResponse.json()
       
       if (!userInfo.user_id) {
@@ -91,7 +91,7 @@ export function CreateAccountScreen() {
       }
   
       await Promise.all([
-        folioApi.updateUserProfile(userInfo.user_id, updatePayload),
+        platformApi.updateUserProfile(userInfo.user_id, updatePayload),
         onboardingStore.setProfileAsync({
           title: form.title,
           firstName: form.firstName,
