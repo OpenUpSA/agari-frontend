@@ -139,6 +139,14 @@ A headed run that is easy to follow on screen:
 Tune it with `AGARI_UAT_SLOWMO=<ms>` and `AGARI_UAT_DEMO_MAIL_MS=<ms>`.
 Normal runs (`yarn test:uat`, check-all) are unaffected.
 
+### What each test checks
+
+[`TESTS.md`](TESTS.md) lists every test with its requirement, the accounts it
+uses and its steps. It is generated from the specs: each test has a
+`Requirement:` comment above it and `await step('…')` markers in its body
+(the same steps are printed under the test while the suite runs). After
+changing either, run `yarn test:uat:doc`.
+
 ## 4. What other monitoring/reporting options are there?
 
 | What | How |

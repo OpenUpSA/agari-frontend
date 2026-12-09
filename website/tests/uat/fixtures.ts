@@ -70,6 +70,16 @@ export const DEMO_TIMEOUT_FACTOR = 3
 const DEMO_MAIL_PAUSE = Number(process.env.AGARI_UAT_DEMO_MAIL_MS || 3_000)
 
 /**
+ * Marks the start of one guide step inside a test. The list reporter prints it
+ * under the test as the run reaches it, the HTML report shows it, and
+ * `scripts/uat-tests-doc.mjs` lists every test's steps in tests/uat/TESTS.md.
+ * Use a plain string literal so the doc generator can read it.
+ */
+export async function step(title: string): Promise<void> {
+  await base.step(title, async () => {})
+}
+
+/**
  * Demo mode only: open `messageId` in Mailpit in a new tab of the persona's
  * browser, leave it up long enough to read, then return to the app tab.
  * A no-op otherwise, so tests can call it unconditionally.
