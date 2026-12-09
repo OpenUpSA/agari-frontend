@@ -190,8 +190,13 @@ test('DASH-02 map aggregation and interaction', { annotation: { type: 'uat-id', 
 
   await step('The map zooms out, then in')
   // Guide: zoom out to inspect clusters, then zoom in.
-  await teC1.page.getByRole('button', { name: 'Zoom out' }).click()
-  await teC1.page.getByRole('button', { name: 'Zoom out' }).click()
+  // The map opens at zoom 3 with a minimum of 2, so Zoom out disables after
+  // one step once the animation settles (always, in the slowed demo run) —
+  // click it only while it is enabled, or the click waits out the timeout.
+  const zoomOut = teC1.page.getByRole('button', { name: 'Zoom out' })
+  for (let i = 0; i < 2 && (await zoomOut.isEnabled()); i++) {
+    await zoomOut.click()
+  }
   await expect(map, 'map survives zoom-out (canvas — cluster labels are not in the aria tree)').toBeVisible()
   await teC1.page.getByRole('button', { name: 'Zoom in' }).click()
 
