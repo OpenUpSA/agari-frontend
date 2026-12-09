@@ -23,6 +23,8 @@
     "build-storybook": "storybook build",
     "test": "playwright test",
     "test:uat": "playwright test --config=playwright.uat.config.ts",
+    "test:uat:demo": "AGARI_UAT_DEMO=1 playwright test --config=playwright.uat.config.ts --headed",
+    "test:uat:doc": "node scripts/uat-tests-doc.mjs",
     "generate:status": "bun ./scripts/generate-status.ts",
     "generate:version-num": "bash -lc 'mkdir -p src/constants && value=$(tr -d \"\\r\\n\" < ./scripts/version.txt) && printf \"export const agariVersion = '\\''%s'\\'';\\n\" \"$value\" > src/constants/agariVersion.generated.ts'"
   },

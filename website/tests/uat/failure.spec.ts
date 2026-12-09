@@ -11,7 +11,7 @@
  */
 
 import type { Page } from '@playwright/test'
-import { API_ORIGIN, apiHeaders, expect, test } from './fixtures'
+import { API_ORIGIN, apiHeaders, expect, step, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -27,11 +27,17 @@ async function userId(page: Page): Promise<string> {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: when the project list cannot load, the page says so (not “no
+ * projects”) and Try Again brings the projects back once the connection
+ * returns.
+ */
 test('FAIL-01 project list fails to load', { annotation: { type: 'uat-id', description: 'FAIL-01' } }, async ({ teC1 }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
   note('injection-method', 'page.route abort on GET **/projects/ (list) while opening Projects')
 
+  await step('Loading the project list is made to fail')
   let blocked = true
   // Match the API COLLECTION url only (/projects, /projects/, /projects?…
   // never /projects/<uuid>) — and ONLY the api host, so the SPA document
@@ -45,6 +51,7 @@ test('FAIL-01 project list fails to load', { annotation: { type: 'uat-id', descr
   })
 
   await teC1.page.goto('/projects')
+  await step('Contributor One opens Projects and sees “Unable to Load Projects”, not an empty list')
   // listProjects now surfaces the failure: after the query's retries the
   // page shows the load-failure card with the guide's copy, never the
   // "No projects assigned to you" empty state.
@@ -56,6 +63,7 @@ test('FAIL-01 project list fails to load', { annotation: { type: 'uat-id', descr
   ).toBeVisible()
   await expect(teC1.page.getByText('No projects assigned to you'), 'no misleading empty state').toHaveCount(0)
 
+  await step('The connection returns and Try Again brings the projects back')
   blocked = false
   await teC1.page.getByRole('button', { name: 'Try Again' }).click()
   await expect(teC1.page.getByText('Project A'), 'Try Again restores the grid').toBeVisible({ timeout: 30_000 })
@@ -64,12 +72,17 @@ test('FAIL-01 project list fails to load', { annotation: { type: 'uat-id', descr
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: when creating a project fails, the window stays open with the
+ * entered details and a failure message, and no project is created.
+ */
 test('FAIL-02 project creation save fails', { annotation: { type: 'uat-id', description: 'FAIL-02' } }, async ({ teOwner }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'Medium' })
   note('injection-method', 'page.route abort on POST **/projects/ after the final create step')
 
   note('injection-method', 'page.route abort on POST /projects/ (create) after the final create step')
+  await step('Creating a project is made to fail')
   await teOwner.page.route(/\/projects\/?$/, async (route) => {
     if (route.request().method() === 'POST') return route.abort('connectionfailed')
     return route.continue()
@@ -77,6 +90,7 @@ test('FAIL-02 project creation save fails', { annotation: { type: 'uat-id', desc
 
   await teOwner.page.goto('/projects')
   await teOwner.page.getByRole('tab', { name: 'All Projects' }).click()
+  await step('The owner fills in the New Project window and clicks Create Project')
   await teOwner.page.getByRole('button', { name: 'New Project' }).click()
   const dialog = teOwner.page.getByRole('dialog')
   await expect(dialog.getByText('Create a New Project')).toBeVisible()
@@ -86,6 +100,7 @@ test('FAIL-02 project creation save fails', { annotation: { type: 'uat-id', desc
   await dialog.getByRole('button', { name: 'Next' }).click()
   await dialog.getByRole('button', { name: 'Create Project' }).click()
 
+  await step('The window stays open with a failure message and the entered name kept')
   // Guide: dialog stays open, entered values remain, failure message.
   // Filter by text — the projects screen also fires a "Welcome!" toast.
   const toast = teOwner.page.locator('[data-sonner-toast]').filter({ hasText: /Failed to create project/i }).first()
@@ -98,18 +113,25 @@ test('FAIL-02 project creation save fails', { annotation: { type: 'uat-id', desc
   await dialog.getByRole('button', { name: 'Back' }).click()
   await expect(dialog.getByPlaceholder('e.g., West African Cholera Surveillance'), 'entered name remains').toHaveValue('UAT FAIL-02 probe')
 
+  await step('No project was created')
   // Nothing was created.
   await teOwner.page.unroute('**/projects/')
   const { base, headers } = await apiHeaders(teOwner.page)
   const list = await (await fetch(`${base}/projects/`, { headers })).json()
   const projects: any[] = Array.isArray(list) ? list : (list.results ?? list.projects ?? [])
   expect(projects.some((p: any) => p.name === 'UAT FAIL-02 probe'), 'no project persisted').toBe(false)
+  await step('The window is closed')
   // Close the dialog without creating.
   await dialog.getByRole('button', { name: 'Cancel' }).click()
 })
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: when saving project settings fails, the changes stay in the
+ * window and the saved description is unchanged; when deleting fails, the user
+ * stays on Settings and only the confirmation closes.
+ */
 test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', description: 'FAIL-03' } }, async ({ teOwner }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'Medium' })
@@ -121,6 +143,7 @@ test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', d
   expect(projA, 'Project A exists').toBeTruthy()
   const pid = String(projA.id)
 
+  await step('Saving Project A\'s settings is made to fail')
   // --- (a) failed settings save -----------------------------------------
   note('injection-method', 'page.route abort on PUT **/projects/<id> while saving settings')
   await teOwner.page.route(`**/projects/${pid}`, async (route) => {
@@ -135,6 +158,7 @@ test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', d
   const saveToast = teOwner.page.locator('[data-sonner-toast]').filter({ hasText: /fail|error/i }).first()
   await expect(saveToast, 'failure toast on the edit').toBeVisible({ timeout: 20_000 })
   const saveToastText = (await saveToast.innerText()).replace(/\s+/g, ' ')
+  await step('The edit window keeps the changes and the page keeps the last saved description')
   // Guide: "The edit dialog preserves changes".
   await expect(dlg, 'edit dialog stays open after the failed save').toBeVisible()
   await expect(dlg.locator('#project-description'), 'entered value preserved').toHaveValue('UAT FAIL-03 edit [must-not-save]')
@@ -146,6 +170,7 @@ test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', d
   await expect(teOwner.page.getByText('UAT fixture P-PRIV — see the acceptance test guide.').first(), 'page keeps the saved description').toBeVisible()
   await teOwner.page.unroute(`**/projects/${pid}`)
 
+  await step('Deleting the project is made to fail')
   // --- (b) failed deletion ---------------------------------------------
   note('injection-method', 'page.route abort on DELETE **/projects/<id> while confirming deletion')
   await teOwner.page.route(`**/projects/${pid}`, async (route) => {
@@ -167,6 +192,7 @@ test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', d
   } else {
     note('known-deviation', `FAIL-03: delete toast reads "${delToastText}"`)
   }
+  await step('The owner stays on Settings and only the confirmation window closes')
   // Guide: keeps the user on Settings, closes ONLY the confirmation dialog.
   await expect(teOwner.page, 'stays on Settings').toHaveURL(/\/settings$/, { timeout: 15_000 })
   await teOwner.page.unroute(`**/projects/${pid}`)
@@ -176,11 +202,17 @@ test('FAIL-03 project edit or deletion fails', { annotation: { type: 'uat-id', d
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: when saving the profile fails, the window stays open with the
+ * changes intact; when the verification email cannot be sent, the user is told
+ * and the old address stays.
+ */
 test('FAIL-04 profile save or verification email fails', { annotation: { type: 'uat-id', description: 'FAIL-04' } }, async ({ teView }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'Medium' })
   const uid = await userId(teView.page)
 
+  await step('Saving the viewer\'s profile is made to fail')
   // --- (a) profile save fails -------------------------------------------
   note('injection-method', `page.route abort on PUT **/users/${uid} while saving the profile`)
   await teView.page.route(`**/users/${uid}`, async (route) => {
@@ -197,6 +229,7 @@ test('FAIL-04 profile save or verification email fails', { annotation: { type: '
   const toast = teView.page.locator('[data-sonner-toast]').filter({ hasText: /Failed to update profile|fail/i }).first()
   await expect(toast, 'profile failure toast').toBeVisible({ timeout: 20_000 })
   const toastText = (await toast.innerText()).replace(/\s+/g, ' ')
+  await step('The profile window stays open with the changes intact')
   // Guide: "The profile dialog remains open with changes intact".
   await expect(dlg, 'profile dialog stays open after the failed save').toBeVisible()
   await expect(dlg.locator('#about'), 'entered change intact').toHaveValue(`${originalAbout} [UAT-FAIL-04]`)
@@ -204,6 +237,7 @@ test('FAIL-04 profile save or verification email fails', { annotation: { type: '
   await dlg.getByRole('button', { name: 'Cancel' }).click()
   await teView.page.unroute(`**/users/${uid}`)
 
+  await step('Sending the verification email is made to fail; an error message appears')
   // --- (b) verification email cannot be sent ----------------------------
   note('injection-method', 'page.route abort on POST/PUT **/users/email while requesting a change')
   await teView.page.route(`**/users/email`, async (route) => route.abort('connectionfailed'))
@@ -220,6 +254,7 @@ test('FAIL-04 profile save or verification email fails', { annotation: { type: '
   const mailToast = teView.page.locator('[data-sonner-toast]').filter({ hasText: /Failed to send email confirmation/i }).first()
   await expect(mailToast, 'email-failure toast').toBeVisible({ timeout: 20_000 })
   const mailToastText = (await mailToast.innerText()).replace(/\s+/g, ' ')
+  await step('The old address is still shown')
   // Old address remains: profile still shows it (change only requests).
   await teView.page.unroute(`**/users/email`)
   await teView.page.goto('/profile')
@@ -229,6 +264,10 @@ test('FAIL-04 profile save or verification email fails', { annotation: { type: '
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: when a sign-in link cannot be requested, an error appears, the
+ * email address is kept and Continue can be pressed again.
+ */
 test('FAIL-05 authentication verification fails', { annotation: { type: 'uat-id', description: 'FAIL-05' } }, async ({ browser }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
@@ -237,6 +276,7 @@ test('FAIL-05 authentication verification fails', { annotation: { type: 'uat-id'
   const ctx = await browser.newContext()
   const page = await ctx.newPage()
   try {
+    await step('Requesting a sign-in link is made to fail; the viewer enters their address and clicks Continue')
     await page.route('**/users/sign-in-link', (route) => route.abort('connectionfailed'))
     // domcontentloaded: a cold context waiting on the full `load` event can
     // eat the whole test budget if one subresource stalls.
@@ -252,6 +292,7 @@ test('FAIL-05 authentication verification fails', { annotation: { type: 'uat-id'
     }).toPass({ timeout: 15_000 })
     await cont.click()
 
+    await step('An error appears, Continue works again and the address is kept')
     // Guide: an error appears, Continue re-enters, the address is kept.
     // The form renders failures in a dedicated red div (absent until an
     // actual failure — no static-text false positives).
@@ -272,6 +313,10 @@ test('FAIL-05 authentication verification fails', { annotation: { type: 'uat-id'
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: when an upload is cut off or permission is lost during it, the
+ * user is told, nothing looks successful, and no partial draft is left behind.
+ */
 test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'uat-id', description: 'FAIL-06' } }, async ({ teC1 }) => {
   test.setTimeout(120_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
@@ -284,6 +329,7 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   // Prefixed "UAT SUBM" so the submissions cleanup test also catches it.
   const title = `UAT SUBM FAIL-06 interruption ${Date.now()}`
 
+  await step('Drafts left by earlier runs are cleared')
   // Fresh baseline: earlier interrupted runs may have left drafts behind
   // (that is exactly what this test measures — purge first so the final
   // check reflects ONLY this run's leakage).
@@ -312,6 +358,7 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
     return dialog
   }
 
+  await step('The upload is cut off; “Upload interrupted” appears and Create Submission is offered again')
   // --- (a) disconnect during upload -------------------------------------
   note('injection-method', 'page.route abort on **/files (mid-upload disconnect)')
   let mode: 'abort' | 'forbid' = 'abort'
@@ -330,6 +377,7 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   await expect(dialog.getByRole('button', { name: 'Create Submission' }), 'retry is offered').toBeEnabled()
   expect(toastText, 'a clear interruption message').toMatch(/Upload interrupted/i)
 
+  await step('There is no success message and no complete-looking draft')
   // No misleading success state and no complete-looking partial draft.
   // Step 2 has no Cancel (Back + Create only) — a name-based click would
   // auto-wait until the test timeout; Escape closes the dialog instead.
@@ -346,6 +394,7 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   }
   await teC1.page.unroute('**/files')
 
+  await step('Permission is refused mid-upload; an error message appears')
   // --- (b) permission loss during upload --------------------------------
   note('injection-method', 'page.route fulfil 403 Permission denied on **/files (revoked mid-upload)')
   mode = 'forbid'
@@ -371,6 +420,7 @@ test('FAIL-06 upload interruption and permission loss', { annotation: { type: 'u
   // auto-waiting for a button that never exists.
   await teC1.page.keyboard.press('Escape')
 
+  await step('No partial drafts are left behind')
   // The draft is created before the uploads; a failed upload now deletes
   // it again. Any leftover is a finding; clean up, then verify zero.
   const subs2 = await (await fetch(`${base}/projects/${pid}/submissions`, { headers })).json()

@@ -18,7 +18,7 @@
  */
 
 import type { Page } from '@playwright/test'
-import { API_ORIGIN, apiHeaders, expect, loginViaMagicLink, MAILPIT_URL, test } from './fixtures'
+import { API_ORIGIN, apiHeaders, expect, loginViaMagicLink, MAILPIT_URL, showEmail, step, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -39,7 +39,7 @@ async function waitForMail(
   to: string,
   timeoutMs = 20_000,
   subjectRe?: RegExp
-): Promise<{ Subject: string; Body: string } | null> {
+): Promise<{ ID: string; Subject: string; Body: string } | null> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {
@@ -55,7 +55,11 @@ async function waitForMail(
       if (hit) {
         const full = await fetch(`${MAILPIT}/api/v1/message/${hit.ID}`)
         const msg = await full.json()
-        return { Subject: String(msg.Subject ?? hit.Subject ?? ''), Body: String(msg.Text ?? msg.Body ?? msg.HTML ?? '') }
+        return {
+          ID: String(hit.ID),
+          Subject: String(msg.Subject ?? hit.Subject ?? ''),
+          Body: String(msg.Text ?? msg.Body ?? msg.HTML ?? ''),
+        }
       }
     } catch {
       /* mailpit briefly unavailable — keep polling */
@@ -141,12 +145,18 @@ async function openEdit(page: Page) {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: a user can edit their name, email and bio but not their role or
+ * organisation; an empty name or an invalid email is refused with a clear
+ * message, and a valid change is saved with a success message.
+ */
 test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', description: 'PROF-01' } }, async ({ teView }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'Medium' })
 
   const dlg = await openEdit(teView.page)
 
+  await step('The viewer opens Edit Profile; only name, email and bio can be changed')
   // Role and organisation are NOT editable: the dialog exposes exactly the
   // three personal fields and no role/org inputs.
   await expect(dlg.locator('#full-name')).toBeVisible()
@@ -163,6 +173,7 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
     .replace(/\s*\[UAT-PROF-01\]/g, '')
     .trim()
 
+  await step('An empty name is refused with a message')
   // --- Empty Full Name blocks the save with inline guidance (guide) -----
   await dlg.locator('#full-name').fill('')
   await dlg.getByRole('button', { name: 'Save Changes' }).click()
@@ -171,6 +182,7 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
   await dlg.locator('#full-name').fill(originalName)
   await expect(dlg.getByText('Enter your full name.'), 'guidance clears on edit').toHaveCount(0)
 
+  await step('An invalid email is refused with a message and the address stays the same')
   // --- Invalid email blocks the save with inline guidance (guide) -------
   await dlg.locator('#email-address').fill('not-an-email-at-all')
   await dlg.getByRole('button', { name: 'Save Changes' }).click()
@@ -184,6 +196,7 @@ test('PROF-01 profile details and validation', { annotation: { type: 'uat-id', d
   // The address itself is unchanged.
   await expect(teView.page.getByText(await currentEmail(teView.page)).first(), 'address unchanged').toBeVisible()
 
+  await step('A valid bio change is saved with a success message (then restored)')
   // --- Valid change persists with a success toast (guide) ---------------
   const okDlg = await openEdit(teView.page)
   await okDlg.locator('#about').fill(`${originalAbout} [UAT-PROF-01]`.trim())
@@ -214,6 +227,11 @@ async function currentEmail(page: Page): Promise<string> {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: changing your email sends a verification email; the old address
+ * keeps working until the link is followed; afterwards the new address signs
+ * in and the old one no longer reaches the account.
+ */
 test('PROF-02 email change verification', { annotation: { type: 'uat-id', description: 'PROF-02' } }, async ({ browser }) => {
   test.setTimeout(180_000) // pre-create + mail waits + 3 contexts + cleanup
   test.info().annotations.push({ type: 'priority', description: 'High' })
@@ -222,6 +240,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
   const oldEmail = `te-prof02-${stamp}@agari.localhost`
   const newEmail = `te-prof02-new-${stamp}@agari.localhost`
 
+  await step('A new test account signs in')
   // --- Disposable signup ------------------------------------------------
   // The UI login REFUSES unknown addresses (createUserMagicLink throws
   // NO_ACCOUNT_FOUND after /info/userid — the backend's auto-create only
@@ -249,6 +268,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     await loginViaMagicLink(page, oldEmail)
     await completeOnboardingIfPresent(page)
 
+    await step('The user asks to change their email')
     // --- Request the change --------------------------------------------
     const dlg = await openEdit(page)
     await dlg.locator('#email-address').fill(newEmail)
@@ -258,6 +278,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
       'confirmation-sent toast'
     ).toBeVisible({ timeout: 15_000 })
 
+    await step('The old address is still active')
     // --- Old address remains ACTIVE until confirmation (guide) ----------
     const oldAlive = await page.evaluate(() => localStorage.getItem('agari_access_token'))
     expect(oldAlive, 'old session still holds a token before confirmation').toBeTruthy()
@@ -270,6 +291,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     expect(who.status, 'old session still authenticates before confirmation').toBe(200)
     const originalUserId = String((who.body as any).user_id ?? '')
 
+    await step('The verification email arrives')
     // --- Verification mail ----------------------------------------------
     // Guide: "The new address receives a verification email with expiry
     // and security wording." Observed: the platform delivers
@@ -285,6 +307,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
       mail = await waitForMail(oldEmail, 20_000, /Confirm your new email/i)
     }
     expect(mail, 'a verification mail exists (old or new inbox)').toBeTruthy()
+    await showEmail(page, mail!.ID)
     note('observed-verification-mail', `subject: "${mail!.Subject}"`)
     const bodyText = mail!.Body.replace(/&amp;/g, '&')
     expect(bodyText, 'mail carries a confirmation link').toMatch(/confirm-email-change/i)
@@ -293,6 +316,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
       'mail carries expiry and security wording'
     ).toBe(true)
 
+    await step('The link in the email confirms the change')
     // --- Confirm through the link ---------------------------------------
     const link = extractConfirmLink(mail!.Body)
     expect(link, 'confirm link extracted').toBeTruthy()
@@ -305,6 +329,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     await page.waitForTimeout(2_000)
     note('observed-confirm-page', `url after confirm: ${new URL(page.url()).pathname}`)
 
+    await step('The new address signs in')
     // --- Sign in with the NEW address ------------------------------------
     await ctx.close()
     const ctxNew = await browser.newContext()
@@ -321,6 +346,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     expect(String((newWho.body as any).user_id), 'same account after confirmation').toBe(originalUserId)
     await ctxNew.close()
 
+    await step('The old address no longer reaches the account')
     // --- OLD address no longer signs into the ORIGINAL account -----------
     const ctxOld = await browser.newContext()
     const pageOld = await ctxOld.newPage()
@@ -361,6 +387,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
     await ctxOld.close()
   } finally {
     await ctx.close().catch(() => {})
+    await step('The test accounts are removed')
     // Best-effort cleanup: hard-delete the disposable accounts.
     for (const email of [oldEmail, newEmail]) {
       try {
@@ -393,12 +420,18 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: a Project Admin sees the project's activity log with who did
+ * what and when, limited to that project; contributors and viewers cannot open
+ * it.
+ */
 test('PROF-03 project activity log', { annotation: { type: 'uat-id', description: 'PROF-03' } }, async ({ teC1, tePadm, teView }) => {
   test.setTimeout(120_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
 
   const pidA = await projectIdByNameLocal(teC1.page, 'Project A')
 
+  await step('Contributor One downloads data from Project A')
   // --- Actions that should write project-scoped entries ------------------
   // (a) a download (data_download logs to the project WITH the actor).
   const { base, headers } = await apiHeaders(teC1.page)
@@ -417,6 +450,7 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
   })
   expect(dl.ok, `download action ok (${dl.status})`).toBe(true)
 
+  await step('The Project Admin adds and removes a member')
   // (b) a project-member add + remove (expected to be logged by the guide).
   const ownerApi = await apiHeaders(tePadm.page)
   const noneUser = await fetch(`${ownerApi.base}/info/userid`, {
@@ -432,6 +466,7 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
   })
   expect(added.ok, `member add (${added.status})`).toBe(true)
   try {
+    await step('The Project Admin opens the activity log and sees user, action and time')
     // --- Authorised reader: Project Admin sees user/action/timestamp ----
     await tePadm.page.goto(`/projects/${pidA}/settings`)
     const logSection = tePadm.page.locator('#log')
@@ -448,12 +483,14 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
     } else {
       note('observed-project-log', `entries include the download with actor+timestamp; no signed-in events ✓ — log excerpt: ${logText.slice(0, 260)}`)
     }
+    await step('Only Project A\'s entries are listed')
     // Project-scoped entries must stay in THIS project (no cross-project
     // bleed). "UAT SUBM …" submissions live in Project A, so their entries
     // (e.g. a deleted FAIL-06 draft) belong here; the PROJ suite's
     // disposable project must never appear.
     expect(logText, 'log is scoped to Project A').not.toMatch(/PROJ disposable/)
 
+    await step('The member changes are logged')
     // Member add/remove logged? (guide expects member actions in the log)
     const afterMember = (await logSection.innerText()).replace(/\s+/g, ' ')
     if (!/member|invite|role|viewer/i.test(afterMember)) {
@@ -467,6 +504,7 @@ test('PROF-03 project activity log', { annotation: { type: 'uat-id', description
     expect(removed.ok, `member remove restore (${removed.status})`).toBe(true)
   }
 
+  await step('The contributor and the viewer cannot open the log')
   // --- Unauthorised roles cannot open the log ---------------------------
   // Contributor and Viewer do not even get a Settings entry on the project.
   await teC1.page.goto(`/projects/${pidA}/isolates`)
@@ -489,6 +527,11 @@ async function projectIdByNameLocal(page: Page, name: string): Promise<string> {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: the organisation owner sees the organisation's activity log
+ * (projects created and deleted, members invited) without project-level
+ * detail; other roles cannot see it.
+ */
 test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', description: 'PROF-04' } }, async ({ teOwner, teOrgc, teNone }) => {
   test.setTimeout(120_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
@@ -498,6 +541,7 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
   const orgId = Array.isArray(me?.organisation_id) ? me.organisation_id[0] : me?.organisation_id
   expect(orgId, 'owner has an organisation').toBeTruthy()
 
+  await step('The owner creates and deletes a test project and invites a member')
   // --- Actions: create+delete a disposable project, add+remove a member -
   // The create contract mirrors projectService.createProject: pathogen_id
   // is REQUIRED (the backend derives the organisation from the caller).
@@ -541,6 +585,7 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
   expect(memberAdd.ok, `org member add (${memberAdd.status}): ${memberText.slice(0, 250)}`).toBe(true)
 
   try {
+    await step('The owner opens the organisation activity log and sees user, action and time')
     // --- Owner sees high-level org events with user/action/timestamp ----
     await teOwner.page.goto('/settings/organization')
     const logSection = teOwner.page.locator('#activity, #log').first()
@@ -555,10 +600,12 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
     } else {
       note('observed-org-log-actor', 'org log entries do not name the acting owner in the visible text')
     }
+    await step('Project-level actions are not repeated in it')
     // Project-scoped actions must not be duplicated into the org context.
     if (/data_download|Downloaded/i.test(logText)) {
       note('finding', 'PROF-04: a project-scoped download entry appears in the ORGANISATION log (guide: project actions are not duplicated into the wrong context)')
     }
+    await step('The test project\'s creation and deletion are logged')
     // The probe project's create/delete events (guide expects them).
     if (!/project/i.test(logText) || !/creat|delet/i.test(logText)) {
       note(
@@ -566,6 +613,7 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
         'PROF-04: organisation log contains no project create/delete entry for the probe project (guide: create and delete a disposable project are recorded; matches F-03/F-04 — apps/projects never calls log_event)'
       )
     }
+    await step('The member invitation is logged')
     // Member add event: the guide expects it recorded with user/action/
     // timestamp. The force-add API path (used here) and the dead UI invite
     // dialog (T8) both leave the org log without a member entry.
@@ -576,6 +624,7 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
       )
     }
   } finally {
+    await step('The invitation is withdrawn and the test project removed')
     // Restore: revoke the pending invite + delete the probe project. The
     // revoke is a HARD assert — a lingering pending invite would taint the
     // next run's member check. Removal is DELETE /invites/organisation/
@@ -595,6 +644,7 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
     }
   }
 
+  await step('An organisation contributor cannot see the log')
   // --- Other roles cannot see the organisation log ----------------------
   for (const [persona, label] of [
     [teOrgc, 'Org Contributor'],
@@ -610,6 +660,7 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
       note('observed-org-log-access', `${label}: activity section absent (page-level signals: ${blocked}) ✓`)
     }
   }
+  await step('A user with no organisation cannot reach it either')
   // teNone (no org at all) must never reach another org's log.
   await teNone.page.goto('/settings/organization')
   await expect(
@@ -620,6 +671,11 @@ test('PROF-04 organisation activity log', { annotation: { type: 'uat-id', descri
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: success messages appear at the top centre, stack below one
+ * another, can be dismissed and disappear after about five seconds, and never
+ * get in the way of an open window.
+ */
 test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id', description: 'PROF-05' } }, async ({ teView }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'Medium' })
@@ -632,6 +688,7 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
     .replace(/\s*\[UAT-PROF-05-[^\]]*\]/g, '')
     .trim()
 
+  await step('Several changes are saved quickly, each with a success message')
   // --- Several success notifications quickly -----------------------------
   for (const marker of ['[UAT-PROF-05-a]', '[UAT-PROF-05-b]']) {
     const dlg = await openEdit(teView.page)
@@ -643,6 +700,7 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
   const count = await toasts.count()
   expect(count, 'success toasts stack').toBeGreaterThanOrEqual(1)
 
+  await step('The messages appear at the top centre')
   // --- Position: top-centre (guide) -------------------------------------
   const box = await toasts.first().boundingBox()
   const vp = teView.page.viewportSize()!
@@ -651,6 +709,7 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
   const centreDelta = Math.abs(box!.x + box!.width / 2 - vp.width / 2)
   expect(centreDelta, 'toast is horizontally centred').toBeLessThan(60)
 
+  await step('They stack below one another')
   // --- Stacking below one another ---------------------------------------
   if (count >= 2) {
     const b0 = await toasts.nth(0).boundingBox()
@@ -658,6 +717,7 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
     expect(b1!.y, 'second toast stacks below the first').toBeGreaterThan(b0!.y)
   }
 
+  await step('A message can be dismissed by hand')
   // --- Manual dismissal affordance --------------------------------------
   const hasClose = await toasts.first().getByRole('button').count()
   if (hasClose === 0) {
@@ -667,10 +727,12 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
     )
   }
 
+  await step('Messages disappear after about five seconds')
   // --- Expiry (~5s) -----------------------------------------------------
   await expect(toasts.first(), 'toast expires on its own').toBeHidden({ timeout: 9_000 })
   note('observed-toast-expiry', 'toast disappeared within 9s of appearing ✓')
 
+  await step('A message appears after saving in the profile window')
   // --- Toast interaction must not disturb an open modal -----------------
   const dlg2 = await openEdit(teView.page)
   await dlg2.locator('#about').fill(`${originalAbout} [UAT-PROF-05-modal]`.trim())
@@ -679,6 +741,7 @@ test('PROF-05 toast behaviour and modal safety', { annotation: { type: 'uat-id',
   // and shows the toast. Wait for that close, or the reopen below races it.
   await expect(teView.page.getByRole('dialog'), 'dialog closes after a successful save').toBeHidden({ timeout: 10_000 })
   await expect(teView.page.locator('[data-sonner-toast]').first(), 'success toast shows').toBeVisible({ timeout: 10_000 })
+  await step('The window reopens and works normally while the message is showing (then the bio is restored)')
   // Re-open the modal while the toast is still on screen.
   await teView.page.getByRole('button', { name: 'Edit Profile' }).click()
   await expect(teView.page.getByRole('dialog'), 'modal reopens while toast is visible').toBeVisible({ timeout: 5_000 })
