@@ -196,7 +196,17 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
         return response;
       } catch (error) {
         lastError = error as Error;
-        
+
+        // The fresh-login floor is for the empty-list race only. A request
+        // that cannot reach the server (or a 5xx) keeps the endpoint's own
+        // retry count: React Query retries the query on top of this, and
+        // stacking both kept a failed project list on a spinner for ~40s.
+        const isEmptyListRace =
+          error instanceof Error && error.message.includes('Empty project list detected');
+        if (freshLoginProjectRead && !isEmptyListRace && attempt >= maxRetriesCount) {
+          throw error;
+        }
+
         if (error instanceof Error) {
           if (error.message.includes('401') || 
               error.message.includes('403') || 
