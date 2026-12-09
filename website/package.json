@@ -59,7 +59,7 @@
     "js-md5": "^0.8.3",
     "jszip": "^3.10.1",
     "lucide-react": "^0.476.0",
-    "maplibre-gl": "4.7.1",
+    "maplibre-gl": "6.4.1",
     "next-themes": "^0.4.6",
     "node-fetch": "^3.3.2",
     "react": "^19.0.0",
