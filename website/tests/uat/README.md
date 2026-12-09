@@ -121,6 +121,24 @@ yarn test:uat -- --headed  # real browser window (serial — followable)
 The default `list` reporter also streams every test + timing to the
 terminal as it goes, so a plain `yarn test:uat` is already "live".
 
+### Demo mode: watching or recording a run
+
+```bash
+yarn test:uat:demo                     # whole suite
+yarn test:uat:demo --grep AUTH         # one group
+```
+
+A headed run that is easy to follow on screen:
+
+- every click and keystroke is slowed down (500 ms by default);
+- whenever a test uses an email (sign-in links, invitations, the email-change
+  confirmation), the message opens in Mailpit in a new tab for 3 seconds
+  before the test follows its link;
+- test timeouts are three times longer, so the slower run does not fail.
+
+Tune it with `AGARI_UAT_SLOWMO=<ms>` and `AGARI_UAT_DEMO_MAIL_MS=<ms>`.
+Normal runs (`yarn test:uat`, check-all) are unaffected.
+
 ## 4. What other monitoring/reporting options are there?
 
 | What | How |

@@ -26,6 +26,7 @@ import {
   expect,
   loginViaMagicLink,
   requestLoginLink,
+  showEmail,
   test,
   UAT_EMAILS,
   waitForEmail,
@@ -52,6 +53,7 @@ test.describe('AUTH Authentication and onboarding', () => {
     const seen = await requestLoginLink(page, email)
     const mail = await waitForEmail(email, { ignoreIds: seen })
     expect(mail, `sign-in email for ${email}`).not.toBeNull()
+    await showEmail(page, mail!.ID)
     expect(mail!.Subject).toBe('Your AGARI sign-in link')
     const text = mail!.Text ?? ''
     expect(text, 'expiry notice (T5: link, not a code — see header)').toContain('valid for 10 minutes')
@@ -202,6 +204,7 @@ test.describe('AUTH Authentication and onboarding', () => {
     const seen = await requestLoginLink(page, email)
     const mail = await waitForEmail(email, { ignoreIds: seen })
     expect(mail, `sign-in email for ${email}`).not.toBeNull()
+    await showEmail(page, mail!.ID)
     const code = extractLoginCode(mail!)
     await page.goto(`/?code=${code}`)
     await page.waitForFunction(() => localStorage.getItem('agari_access_token') !== null, null, {
@@ -229,6 +232,7 @@ test.describe('AUTH Authentication and onboarding', () => {
     const seen2 = await requestLoginLink(page, email)
     const mail2 = await waitForEmail(email, { ignoreIds: seen2 })
     expect(mail2, 'fresh sign-in email after the failed replay').not.toBeNull()
+    await showEmail(page, mail2!.ID)
     const code2 = extractLoginCode(mail2!)
     expect(code2, 'fresh link carries a new code').not.toBe(code)
     await page.goto(`/?code=${code2}`)
@@ -289,6 +293,7 @@ async function inviteAndOpenSetup(
 
   const mail = await waitForEmail(inviteeEmail, { timeoutMs: 20_000 })
   expect(mail, `invitation email for ${inviteeEmail}`).not.toBeNull()
+  await showEmail(ownerPage, mail!.ID)
   expect(mail!.Subject).toBe("You've been invited to AGARI")
   // Django escapes `{{ link }}` to `&amp;` even in .txt — decode first,
   // otherwise the browser would receive `amp;token=` as a parameter name.

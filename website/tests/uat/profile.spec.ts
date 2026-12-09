@@ -18,7 +18,7 @@
  */
 
 import type { Page } from '@playwright/test'
-import { API_ORIGIN, apiHeaders, expect, loginViaMagicLink, MAILPIT_URL, test } from './fixtures'
+import { API_ORIGIN, apiHeaders, expect, loginViaMagicLink, MAILPIT_URL, showEmail, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -39,7 +39,7 @@ async function waitForMail(
   to: string,
   timeoutMs = 20_000,
   subjectRe?: RegExp
-): Promise<{ Subject: string; Body: string } | null> {
+): Promise<{ ID: string; Subject: string; Body: string } | null> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {
@@ -55,7 +55,11 @@ async function waitForMail(
       if (hit) {
         const full = await fetch(`${MAILPIT}/api/v1/message/${hit.ID}`)
         const msg = await full.json()
-        return { Subject: String(msg.Subject ?? hit.Subject ?? ''), Body: String(msg.Text ?? msg.Body ?? msg.HTML ?? '') }
+        return {
+          ID: String(hit.ID),
+          Subject: String(msg.Subject ?? hit.Subject ?? ''),
+          Body: String(msg.Text ?? msg.Body ?? msg.HTML ?? ''),
+        }
       }
     } catch {
       /* mailpit briefly unavailable — keep polling */
@@ -285,6 +289,7 @@ test('PROF-02 email change verification', { annotation: { type: 'uat-id', descri
       mail = await waitForMail(oldEmail, 20_000, /Confirm your new email/i)
     }
     expect(mail, 'a verification mail exists (old or new inbox)').toBeTruthy()
+    await showEmail(page, mail!.ID)
     note('observed-verification-mail', `subject: "${mail!.Subject}"`)
     const bodyText = mail!.Body.replace(/&amp;/g, '&')
     expect(bodyText, 'mail carries a confirmation link').toMatch(/confirm-email-change/i)
