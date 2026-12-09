@@ -14,7 +14,7 @@
 
 import fs from 'node:fs'
 import type { Page } from '@playwright/test'
-import { apiHeaders, expect, test } from './fixtures'
+import { apiHeaders, expect, step, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -156,15 +156,22 @@ async function settledTotalAfter(page: Page, previous: number): Promise<number> 
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: the isolates table shows the published samples; columns can be
+ * hidden and shown again; text, date and number columns sort both ways; the
+ * page size can be changed and pages browsed.
+ */
 test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', description: 'DATA-01' } }, async ({ teC1 }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
   const pidPub = await projectIdByName(teC1.page, 'Public Project')
 
   await teC1.page.goto(`/projects/${pidPub}/isolates`)
+  await step('Contributor One opens the Public Project\'s isolates table')
   const baseline = await totalRows(teC1.page)
   expect(baseline, 'seeded published rows').toBeGreaterThanOrEqual(10)
 
+  await step('A column is hidden, then shown again')
   // --- Column show/hide round-trip -----------------------------------
   const cols = await headers(teC1.page)
   const target = cols.find((h) => h && h !== 'Action' && !/isolate/i.test(h)) ?? cols.find(Boolean)!
@@ -188,6 +195,7 @@ test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', descr
     await teC1.page.keyboard.press('Escape')
     note('observed-column-manager', `column "${target}" not exposed as a menuitemcheckbox (manager items rendered differently)`)
   }
+  await step('Column reordering is checked')
   // Reorder affordance? (guide: "show, hide and reorder")
   await teC1.page.getByRole('button', { name: 'Filter columns' }).click()
   const reorderAffordance = await teC1.page
@@ -199,6 +207,7 @@ test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', descr
     note('observed-no-column-reorder', 'column manager exposes show/hide + search only — no reorder control found (guide step asks for reorder)')
   }
 
+  await step('A text column sorts ascending, then descending')
   // --- Sort: text column asc→desc (two clicks toggle the order) ------
   const idCol = await columnByPattern(teC1.page, /^UAT-/)
   const ths = teC1.page.locator('table thead th')
@@ -212,6 +221,7 @@ test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', descr
   expect(order2.length).toBeGreaterThan(1)
   expect(order2, 'text sort toggles to the reverse order').toEqual([...order1].reverse())
 
+  await step('A date column sorts in date order')
   // --- Sort: date column (YYYY-MM-DD cells) --------------------------
   const dateCol = await columnByPattern(teC1.page, /^\d{4}-\d{2}-\d{2}$/)
   const dates = async () =>
@@ -228,6 +238,7 @@ test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', descr
   expect(d2.length).toBeGreaterThan(1)
   expect([...d2].reverse(), 'date sort toggles direction').toEqual(d1)
 
+  await step('A number column sorts in number order (if one is shown)')
   // --- Sort: numeric column, if one is visible -----------------------
   const numericCol = (await dataRows(teC1.page).allInnerTexts())
     .length
@@ -254,6 +265,7 @@ test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', descr
     note('observed-no-visible-numeric-column', 'no numeric cell in the default visible columns — numeric sort not exercised (guide expects text+date+numeric)')
   }
 
+  await step('The page size changes and the next page opens')
   // --- Page size + paging (Radix Select beside the "Rows per page"
   // label; options are 10/25/50 — there is no 5). The label renders in
   // more than one footer block, so scope .first().
@@ -278,6 +290,11 @@ test('DATA-01 table, columns and sorting', { annotation: { type: 'uat-id', descr
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: filters can be combined (country, text, date range), the table
+ * and the row count always agree, each filter can be cleared on its own, and
+ * Reset brings back the full table.
+ */
 test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', description: 'DATA-02' } }, async ({ teC1 }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'High' })
@@ -285,16 +302,20 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
   await teC1.page.goto(`/projects/${pidPub}/isolates`)
   const t0 = await totalRows(teC1.page)
 
+  await step('Contributor One filters the isolates table by South Africa; every row is South African')
   // --- Multi-select: country (popover trigger) ------------------------
   await expect(countryTrigger(teC1.page), 'country filter present in toolbar').toBeVisible({ timeout: 15_000 })
   await pickCountry(teC1.page, 'South Africa')
-  const tSa = await totalRows(teC1.page)
+  // The table refetches after a filter change: wait for the count to move
+  // off the baseline rather than reading the pre-refetch value.
+  const tSa = await settledTotalAfter(teC1.page, t0)
   expect(tSa, 'country filter narrows the result set').toBeLessThan(t0)
   // Table and count agree: every visible row is South Africa.
   const rows = await dataRows(teC1.page).allInnerTexts()
   const notSa = rows.filter((r) => !r.includes('South Africa'))
   expect(notSa.length, 'all visible rows match the country filter').toBe(0)
 
+  await step('A text filter narrows the results and is cleared on its own')
   // --- Text filter (individual clear) --------------------------------
   const textInput =
     (await teC1.page.getByPlaceholder(/^Filter sra/).count())
@@ -313,6 +334,7 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
   const tBack = await settledTotalAfter(teC1.page, 0) // footer reappears
   expect(tBack, 'clearing the text filter individually restores its results').toBe(tSa)
 
+  await step('The table rows and the row count agree')
   // --- Subset probe: table rows vs the visible count (guide: they
   // must agree). Text filters may apply client-side while the status
   // count stays at the server total — measure, don't assume.
@@ -339,6 +361,7 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
     })
     .toBe(tSa)
 
+  await step('A date range filter is applied')
   // --- Date range (best effort) --------------------------------------
   const dateInputs = teC1.page.locator('input[type="date"]')
   if ((await dateInputs.count()) >= 2) {
@@ -355,14 +378,18 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
     note('observed-date-range-control', `date range not rendered as input[type=date] (found ${await dateInputs.count()}) — likely popover-based; date-range filter not exercised`)
   }
 
+  await step('The country filter is removed on its own')
   // --- Individual clear: remove the country the same way it was added -
   await unpickCountry(teC1.page, 'South Africa')
   const tCleared = await settledTotalAfter(teC1.page, tSa)
   expect(tCleared, 'clearing the country individually restores the full set').toBe(t0)
 
+  await step('Reset brings back the full table')
   // --- Reset ----------------------------------------------------------
   await pickCountry(teC1.page, 'Kenya')
-  const tKenyaPre = await totalRows(teC1.page)
+  // Same as South Africa above: an immediate read can still show the
+  // unfiltered total, and Reset would then never "leave" it.
+  const tKenyaPre = await settledTotalAfter(teC1.page, t0)
   const textInputReset =
     (await teC1.page.getByPlaceholder(/^Filter sra/).count())
       ? teC1.page.getByPlaceholder(/^Filter sra/)
@@ -384,6 +411,10 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: a user can select one row, a whole page or a filtered set and
+ * download it; draft samples never appear in the table.
+ */
 test('DATA-03 select and download samples', { annotation: { type: 'uat-id', description: 'DATA-03' } }, async ({ teC1 }) => {
   test.setTimeout(120_000)
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
@@ -419,6 +450,7 @@ test('DATA-03 select and download samples', { annotation: { type: 'uat-id', desc
   const t0 = await totalRows(teC1.page)
   expect(t0).toBeGreaterThanOrEqual(10)
 
+  await step('Contributor One selects one row and downloads it')
   // --- One row ---------------------------------------------------------
   const firstRow = dataRows(teC1.page).first()
   await firstRow.getByRole('checkbox', { name: /^Select row/ }).check()
@@ -432,6 +464,7 @@ test('DATA-03 select and download samples', { annotation: { type: 'uat-id', desc
     note('observed-download-mechanism', `no download event/popup for a single selection (head=${one.head}); toasts: ${toasts.join(' | ') || 'none'}`)
   }
 
+  await step('All rows on the page are selected and downloaded')
   // --- Multiple rows (select-all on page) ------------------------------
   await teC1.page.getByRole('checkbox', { name: 'Select all rows on this page' }).check()
   await expect(teC1.page.getByText(`${t0} of ${t0} row(s) selected.`)).toBeVisible()
@@ -444,6 +477,7 @@ test('DATA-03 select and download samples', { annotation: { type: 'uat-id', desc
     note('observed-bulk-download-mechanism', `no download event for ${t0} rows; toasts: ${toasts.join(' | ') || 'none'}`)
   }
 
+  await step('The table is filtered to Kenya and the filtered rows are downloaded')
   // --- Filtered result set ---------------------------------------------
   await pickCountry(teC1.page, 'Kenya')
   const tKenya = await settledTotalAfter(teC1.page, t0)
@@ -458,6 +492,7 @@ test('DATA-03 select and download samples', { annotation: { type: 'uat-id', desc
   }
   await teC1.page.getByRole('button', { name: 'Reset' }).click().catch(() => {})
 
+  await step('Project A\'s table shows only its published rows, never drafts')
   // --- Draft-only rows are never on the page ---------------------------
   const pidA = await projectIdByName(teC1.page, 'Project A')
   await teC1.page.goto(`/projects/${pidA}/isolates`)

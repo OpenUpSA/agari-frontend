@@ -56,6 +56,46 @@ export const SESSION_PERSONAS = (Object.keys(UAT_EMAILS) as PersonaKey[]).filter
 /** Mailpit base URL — the stack exposes UI+API on one host. */
 export const MAILPIT_URL = process.env.AGARI_MAILPIT_URL || 'http://mailpit.agari.localhost:8080'
 
+/**
+ * Demo mode (`yarn test:uat:demo`, or AGARI_UAT_DEMO=1 with --headed): for
+ * watching or recording a run. Every action is slowed down (see
+ * playwright.uat.config.ts), test timeouts stretch to match, and each email a
+ * test uses is shown in Mailpit before the test acts on it. Off by default:
+ * normal runs behave exactly as before.
+ */
+export const DEMO = process.env.AGARI_UAT_DEMO === '1'
+/** How much longer every timeout is in demo mode. */
+export const DEMO_TIMEOUT_FACTOR = 3
+/** How long an email stays on screen in demo mode (ms). */
+const DEMO_MAIL_PAUSE = Number(process.env.AGARI_UAT_DEMO_MAIL_MS || 3_000)
+
+/**
+ * Marks the start of one guide step inside a test. The list reporter prints it
+ * under the test as the run reaches it, the HTML report shows it, and
+ * `scripts/uat-tests-doc.mjs` lists every test's steps in tests/uat/TESTS.md.
+ * Use a plain string literal so the doc generator can read it.
+ */
+export async function step(title: string): Promise<void> {
+  await base.step(title, async () => {})
+}
+
+/**
+ * Demo mode only: open `messageId` in Mailpit in a new tab of the persona's
+ * browser, leave it up long enough to read, then return to the app tab.
+ * A no-op otherwise, so tests can call it unconditionally.
+ */
+export async function showEmail(page: Page, messageId: string | undefined): Promise<void> {
+  if (!DEMO || !messageId) return
+  const tab = await page.context().newPage()
+  try {
+    await tab.goto(`${MAILPIT_URL}/view/${messageId}`)
+    await tab.waitForTimeout(DEMO_MAIL_PAUSE)
+  } finally {
+    await tab.close()
+    await page.bringToFront()
+  }
+}
+
 const AUTH_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '.auth')
 
 /** Path of the cached storageState for a persona. */
@@ -191,6 +231,7 @@ export async function loginViaMagicLink(page: Page, email: string): Promise<void
     throw new Error(`No sign-in email arrived for ${email} within timeout — is Mailpit running?`)
   }
   const code = extractLoginCode(message)
+  await showEmail(page, message.ID)
 
   // The callback lives on the index route and consumes ?code=.
   await page.goto(`/?code=${code}`)
@@ -436,7 +477,19 @@ function makePersona(key: PersonaKey) {
  * TE-DIS deliberately has no fixture: a disabled account can never hold a
  * session — drive it with the plain `page` fixture and assert the refusal.
  */
-export const test = base.extend<Record<PersonaName, PersonaFixture>>({
+export const test = base.extend<Record<PersonaName, PersonaFixture> & { demoTimeouts: void }>({
+  // Demo mode: specs that call test.setTimeout(n) get n x DEMO_TIMEOUT_FACTOR,
+  // so the slowed-down run does not trip their limits. Normal runs: untouched.
+  demoTimeouts: [
+    async ({}, use, testInfo) => {
+      if (DEMO) {
+        const setTimeout = testInfo.setTimeout.bind(testInfo)
+        testInfo.setTimeout = (ms: number) => setTimeout(ms === 0 ? 0 : ms * DEMO_TIMEOUT_FACTOR)
+      }
+      await use()
+    },
+    { auto: true },
+  ],
   teOwner: makePersona(PERSONA_KEYS.teOwner),
   teOrga: makePersona(PERSONA_KEYS.teOrga),
   teOrgc: makePersona(PERSONA_KEYS.teOrgc),

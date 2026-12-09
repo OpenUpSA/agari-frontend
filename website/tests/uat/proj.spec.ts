@@ -17,7 +17,7 @@
  */
 
 import type { Page } from '@playwright/test'
-import { apiHeaders, expect, test, whoami } from './fixtures'
+import { apiHeaders, expect, step, test, whoami } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -64,6 +64,13 @@ let disposableId = ''
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: an organisation owner can create a project through the
+ * two-step dialog, which will not continue without a name and a pathogen;
+ * the new card shows the pathogen, sharing policy and the creator's Admin
+ * role, the creator becomes Project Admin, and the organisation activity
+ * log records the creation.
+ */
 test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'PROJ-01' } }, async ({ teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'High' })
   const { base, headers } = await apiHeaders(teOwner.page)
@@ -74,11 +81,13 @@ test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'P
     await fetch(`${base}/projects/${p.id}`, { method: 'DELETE', headers })
   }
 
+  await step('Open the New Project dialog as the organisation owner')
   await showAllProjects(teOwner.page)
   await teOwner.page.getByRole('button', { name: 'New Project' }).click()
   const dialog = teOwner.page.getByRole('dialog')
   await expect(dialog.getByText('Create a New Project')).toBeVisible()
 
+  await step('Next stays disabled until both a name and a pathogen are given')
   // Step 1 gate: the guide's "Continue with no name or pathogen" — the
   // button is labelled "Next" and needs BOTH name and pathogen.
   const next = dialog.getByRole('button', { name: 'Next' })
@@ -93,6 +102,7 @@ test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'P
   )
   await next.click()
 
+  await step('Choose the Private sharing policy and create the project')
   // Step 2: sharing policy — pick Private (default is Semi-private).
   await expect(dialog.getByRole('heading', { name: 'Sharing Policy' })).toBeVisible()
   await dialog.getByRole('heading', { name: 'Private', exact: true }).click()
@@ -103,6 +113,7 @@ test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'P
   // return to the grid for the card assertions the guide asks for.
   await showAllProjects(teOwner.page)
 
+  await step('The new card shows Cholera, Private and the Admin role')
   // The card shows the chosen pathogen + policy, and the creator's role.
   const card = cardWith(teOwner.page, disposableName)
   await expect(card, 'created project card renders').toBeVisible({ timeout: 15_000 })
@@ -110,6 +121,7 @@ test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'P
   await expect(card.getByText('Private', { exact: true })).toBeVisible()
   await expect(card.getByText('Admin', { exact: true })).toBeVisible()
 
+  await step('The creator is Project Admin of the new project')
   // The creator becomes Project Admin (whoami attributes — fetched AFTER
   // the create so the attributes are current).
   const me: any = await whoami(teOwner.page)
@@ -118,6 +130,7 @@ test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'P
   const adminProjects: string[] = me?.attributes?.['project-admin'] ?? []
   expect(adminProjects, 'creator granted project-admin on the new project').toContain(disposableId)
 
+  await step('The organisation activity log records the creation')
   // Guide: "Project Created appears in the organisation activity log".
   const logRes = await fetch(`${base}/activity-log/${orgId}?page=1&limit=100`, { headers })
   const logBody = await logRes.json().catch(() => null)
@@ -134,6 +147,11 @@ test('PROJ-01 create a project', { annotation: { type: 'uat-id', description: 'P
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: users can find projects by title search, the pathogen filter
+ * and the My Organisation tab; cards show the user's role and the policy;
+ * a pinned project sorts first and stays pinned across a page refresh.
+ */
 test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', description: 'PROJ-02' } }, async ({ teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Medium' })
   expect(disposableId, 'PROJ-01 must have created the disposable project').toBeTruthy()
@@ -151,6 +169,7 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   // match the shared "Search" prefix only.
   const search = teOwner.page.getByPlaceholder(/Search/)
 
+  await step('Search by title narrows the grid; an unknown title shows the empty state')
   // Search by title: match narrows, nonsense yields the empty state.
   await search.fill(disposableName)
   await expect(teOwner.page.getByRole('heading', { name: disposableName })).toBeVisible()
@@ -159,6 +178,7 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   await expect(teOwner.page.getByText('No projects found')).toBeVisible()
   await search.fill('')
 
+  await step('The pathogen filter keeps cholera projects and hides others')
   // Pathogen filter: Cholera keeps cholera projects, hides the mpox one.
   await teOwner.page.getByRole('button', { name: 'All Pathogens' }).click()
   await teOwner.page.getByRole('menuitem', { name: 'Cholera' }).click()
@@ -169,18 +189,21 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   await teOwner.page.getByRole('button', { name: 'Cholera', exact: true }).click()
   await teOwner.page.getByRole('menuitem').first().click()
 
+  await step('The My Organisation tab lists the organisation\'s projects')
   // Filter tabs: guide says "My Organisation".
   const orgTab = teOwner.page.getByRole('tab', { name: 'My Organisation', exact: true })
   await expect(orgTab, 'guide "My Organisation" tab').toBeVisible()
   await orgTab.click()
   await expect(teOwner.page.getByRole('heading', { name: disposableName })).toBeVisible()
 
+  await step('Cards show the user\'s role and the sharing policy')
   // Cards show the user's role and policy (guide: "compare displayed role").
   await teOwner.page.getByRole('tab', { name: 'All Projects' }).click()
   const cardA = cardWith(teOwner.page, 'Project A')
   await expect(cardA.getByText('Admin', { exact: true })).toBeVisible()
   await expect(cardA.getByText('Private', { exact: true })).toBeVisible()
 
+  await step('Pinning moves a project first; unpinning restores the order')
   // Pin → first → unpin → order restored (in-session mechanics work).
   const pubCard = cardWith(teOwner.page, 'Public Project')
   await pubCard.getByTitle('Pin project').click()
@@ -192,6 +215,7 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
   await pubCard.getByTitle('Unpin project').click()
   await expect(pubCard.getByTitle('Pin project')).toBeVisible()
 
+  await step('A pin survives a page refresh')
   // Guide: "Pinned projects stay first across refresh" — pin, reload, check.
   await pubCard.getByTitle('Pin project').click()
   await expect(pubCard.getByTitle('Unpin project')).toBeVisible()
@@ -208,6 +232,12 @@ test('PROJ-02 find and organise projects', { annotation: { type: 'uat-id', descr
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: only a Project Admin can edit a project; a new name and
+ * description show on the settings page, the card, and for other users;
+ * each sharing policy can be chosen in turn; a failed save says so and keeps
+ * the entered values without saving them.
+ */
 test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id', description: 'PROJ-03' } }, async ({ teOwner, teOrga, teC1 }) => {
   // 180s: four personas + a 3-iteration policy loop of full page loads; the
   // dev box also runs a game server + editor, so budgets need real headroom.
@@ -215,6 +245,7 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
   test.info().annotations.push({ type: 'priority', description: 'High' })
   expect(disposableId, 'PROJ-01 must have created the disposable project').toBeTruthy()
 
+  await step('A contributor is not offered the Settings tab')
   // Non-admin roles cannot see Settings (guide) — contributor on Project A.
   const pidA = await projectIdByName(teC1.page, 'Project A')
   await teC1.page.goto(`/projects/${pidA}/isolates`)
@@ -223,6 +254,7 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
     'contributor must not be offered a Settings entry'
   ).toHaveCount(0)
 
+  await step('The Project Admin edits the name and description')
   // Edit name + description as the Project Admin (owner).
   await teOwner.page.goto(`/projects/${disposableId}/settings`)
   await teOwner.page.getByRole('button', { name: 'Edit', exact: true }).first().click()
@@ -241,6 +273,7 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
   ).toBeVisible()
   disposableName = editedName
 
+  await step('The card shows the new name, for the admin and for an organisation admin')
   // The project card reflects the update…
   await showAllProjects(teOwner.page)
   await expect(teOwner.page.getByRole('heading', { name: editedName })).toBeVisible()
@@ -251,6 +284,7 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
   await expect(orgaCard, 'second account sees the edited project').toBeVisible({ timeout: 15_000 })
   await expect(orgaCard.getByText('Private', { exact: true })).toBeVisible()
 
+  await step('Change the sharing policy to Semi-private, Public, then Private')
   // Each sharing policy in turn: change → card display follows.
   for (const policy of ['Semi-private', 'Public', 'Private'] as const) {
     await teOwner.page.goto(`/projects/${disposableId}/settings`)
@@ -264,6 +298,7 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
     ).toBeVisible()
   }
 
+  await step('A failed save shows an error and keeps the entered values unsaved')
   // Failed save: abort the PUT — guide expects the failure notification
   // AND the entered values preserved (F-06 records what actually happens).
   await teOwner.page.goto(`/projects/${disposableId}/settings`)
@@ -294,6 +329,12 @@ test('PROJ-03 edit project details and sharing', { annotation: { type: 'uat-id',
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: a Project Admin can delete a project only after confirming;
+ * Cancel changes nothing; once deleted the project disappears for everyone,
+ * the API no longer serves it, and the organisation activity log records the
+ * deletion.
+ */
 test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'PROJ-04' } }, async ({ teOwner, teOrga }) => {
   test.setTimeout(90_000) // three persona boots + watcher + API checks
   test.info().annotations.push({ type: 'priority', description: 'High' })
@@ -303,6 +344,7 @@ test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'P
   const me: any = await whoami(teOwner.page)
   const orgId = Array.isArray(me?.organisation_id) ? me.organisation_id[0] : me?.organisation_id
 
+  await step('A second account sees the project on its Projects page')
   // Second account watching the Projects page (guide step 1).
   await showAllProjects(teOrga.page)
   await expect(
@@ -310,6 +352,7 @@ test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'P
     'watcher sees the project before deletion'
   ).toBeVisible({ timeout: 15_000 })
 
+  await step('The admin opens Delete Project and is asked to confirm')
   await teOwner.page.goto(`/projects/${disposableId}/settings`)
   // "Delete Project" lives in the Edit dialog's footer (gated by
   // canDeleteProject) — it is not on the card itself.
@@ -318,6 +361,7 @@ test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'P
   let dlg = teOwner.page.getByRole('dialog')
   await expect(dlg.getByText(`Delete "${disposableName}"?`)).toBeVisible()
 
+  await step('Cancel leaves the project in place')
   // Cancel once: changes nothing (platform returns to the edit view with
   // the dialog still open — project untouched).
   await dlg.getByRole('button', { name: 'Cancel' }).click()
@@ -325,6 +369,7 @@ test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'P
   const stillThere = await fetch(`${base}/projects/${disposableId}`, { headers })
   expect(stillThere.ok, `project must survive cancel (GET ${stillThere.status})`).toBe(true)
 
+  await step('Confirm the deletion: the admin returns to Projects and the card is gone')
   // Confirm with the second account watching.
   await teOwner.page.getByRole('button', { name: 'Delete Project' }).click()
   dlg = teOwner.page.getByRole('dialog')
@@ -335,6 +380,7 @@ test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'P
     'deleted project gone for the deleter'
   ).toHaveCount(0)
 
+  await step('The second account no longer sees the project after a reload')
   // Watcher: reload → gone.
   await teOrga.page.reload()
   await teOrga.page.getByRole('tab', { name: 'All Projects' }).click()
@@ -343,11 +389,13 @@ test('PROJ-04 delete a project', { annotation: { type: 'uat-id', description: 'P
     'deleted project gone for the second account'
   ).toHaveCount(0)
 
+  await step('The API no longer serves the project')
   // API: the project is really gone (submissions/member access ride along
   // — the disposable project has none of its own).
   const gone = await fetch(`${base}/projects/${disposableId}`, { headers })
   expect(gone.ok, `GET after delete must fail, got ${gone.status}`).toBe(false)
 
+  await step('The organisation activity log records the deletion')
   // Guide: "The organisation activity log records Project Deleted".
   const logRes = await fetch(`${base}/activity-log/${orgId}?page=1&limit=100`, { headers })
   const logBody = await logRes.json().catch(() => null)

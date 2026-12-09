@@ -439,11 +439,12 @@ export function ProjectsIndexScreen() {
         if (isFreshLogin && failureCount < 6) return true;
         if (failureCount < 4) return true;
       }
-      
-      if (failureCount < 4) return true;
-      return false;
+
+      // Anything else (server unreachable, 5xx): two quick retries, then the
+      // "Unable to Load Projects" card with its Try Again button.
+      return failureCount < 2;
     },
-    retryDelay: (attemptIndex) => Math.min(1500 * Math.pow(2, attemptIndex), 6000),
+    retryDelay: (attemptIndex) => Math.min(1000 * Math.pow(2, attemptIndex), 4000),
   })
 
   // Pins are kept per user in this browser, so they survive a refresh (UAT

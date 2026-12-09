@@ -21,9 +21,20 @@ import { defineConfig, devices } from '@playwright/test'
  *
  * Run:  yarn test:uat            (all)
  *       yarn test:uat --grep AUTH-01
+ *       yarn test:uat:demo       (headed and slowed down, emails shown in
+ *                                 Mailpit: for watching or recording a run)
+ *
+ * Demo mode (AGARI_UAT_DEMO=1, set by test:uat:demo):
+ *   AGARI_UAT_SLOWMO=ms          pause before every action (default 500)
+ *   AGARI_UAT_DEMO_MAIL_MS=ms    how long each email stays on screen (3000)
  */
 
 const baseURL = process.env.AGARI_UAT_BASE_URL || 'http://agari.localhost:8080'
+
+const DEMO = process.env.AGARI_UAT_DEMO === '1'
+// Keep in step with DEMO_TIMEOUT_FACTOR in tests/uat/fixtures.ts.
+const DEMO_TIMEOUT_FACTOR = DEMO ? 3 : 1
+const slowMo = DEMO ? Number(process.env.AGARI_UAT_SLOWMO || 500) : 0
 
 export default defineConfig({
   testDir: './tests/uat',
@@ -40,13 +51,14 @@ export default defineConfig({
   // same-account refresh races (see plan run 10/11). Every file is green
   // solo; one worker makes the full gate deterministic (~12-15 min).
   workers: 1,
-  timeout: 60_000,
+  timeout: 60_000 * DEMO_TIMEOUT_FACTOR,
   // Local cluster cold-start (token refresh ×N + project + pathogens +
   // submissions + ES search) routinely paints first rows in 5–8s.
-  expect: { timeout: 15_000 },
+  expect: { timeout: 15_000 * DEMO_TIMEOUT_FACTOR },
   reporter: [
     // Streams every test + step to the terminal as it runs (real-time view).
-    ['list'],
+    // printSteps: each test's guide steps are listed under it as they run.
+    ['list', { printSteps: true }],
     ['html', { outputFolder: 'playwright-uat-report', open: 'never' }],
     ['json', { outputFile: 'test-results/uat-summary.json' }],
   ],
@@ -57,6 +69,7 @@ export default defineConfig({
     // report next to the UAT test ID annotation.
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    launchOptions: { slowMo },
   },
   projects: [
     {

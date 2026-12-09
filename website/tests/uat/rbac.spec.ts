@@ -25,6 +25,7 @@ import {
   apiHeaders,
   expect,
   storageStatePath,
+  step,
   test,
   UAT_EMAILS,
   waitForEmail,
@@ -114,10 +115,17 @@ async function showAllProjects(page: Page): Promise<void> {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Requirement: contributors on the same project can both reach the submission
+ * controls but not the project settings; each sees their own drafts and every
+ * published sample, never another contributor's draft (in the app or through
+ * the API), and can publish their own draft.
+ */
 test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', description: 'RBAC-01' } }, async ({ teC1, teC2 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pid = await projectIdByName(teC1.page, 'Project A')
 
+  await step('Both contributors see the submission controls but not Settings')
   // Step 1: both contributors get the submission control — it lives on the
   // Submissions screen, not the isolates table — and neither gets settings.
     // 25s: the SPA cold-renders slowly when the dev box is loaded.
@@ -129,12 +137,14 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   await expect(teC2.page.getByText('New Submission')).toBeVisible({ timeout: 15_000 })
   await expect(teC2.page.getByText('Settings', { exact: true })).toHaveCount(0)
 
+  await step('Neither contributor can edit the project through the API')
   // Neither can manage the project via API either — PUT is the edit method
   // (empty body → no mutation; a non-403 would mean the permission gate let
   // a contributor through, 400 = gate passed but body rejected).
   const edit = await postJson(teC1.page, `/projects/${pid}`, {}, 'PUT')
   expect(edit.status, `contributor project edit must be denied: ${edit.text}`).toBe(403)
 
+  await step('Each contributor sees only their own drafts')
   // Step 2: draft visibility — C1 owns both seeded submissions; C2 sees neither.
   await teC1.page.goto(`/projects/${pid}/submissions`)
   await expect(teC1.page.getByText('UAT-A draft')).toBeVisible()
@@ -146,6 +156,7 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   await expect(teC2.page.getByText('UAT-A published')).toBeVisible({ timeout: 15_000 })
   await expect(teC2.page.getByText('UAT-A draft')).toHaveCount(0)
 
+  await step('The API also hides another contributor\'s draft')
   // The same boundary at the API, which the UI cannot show: C2 can neither
   // list, open nor publish C1's draft (404 hides that it exists).
   {
@@ -161,6 +172,7 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
     expect([403, 404], `C2 publishing C1's draft must be refused, got ${pub.status}: ${pub.text}`).toContain(pub.status)
   }
 
+  await step('Published samples are visible to both; drafts never appear in the isolates table')
   // Published samples visible to both; drafts never appear in the isolates
   // table (the screen hard-filters status=published).
   await teC1.page.goto(`/projects/${pid}/isolates`)
@@ -169,6 +181,7 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   await expect(teC1.page.getByText('UAT-A-PUB-001', { exact: true })).toBeVisible()
   await expect(teC1.page.getByText('UAT-A-DRF-001', { exact: true })).toHaveCount(0)
 
+  await step('A contributor publishes their own draft (then it is restored)')
   // "A can publish their own draft" — then restore so RBAC-03 finds it
   // publishable (unpublish returns isolates to VALIDATED).
   const { sid } = await submissionByName(teC1.page, 'Project A', 'UAT-A draft')
@@ -186,10 +199,16 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   }
 })
 
+/**
+ * Requirement: a project viewer sees only the isolates table: no submissions,
+ * settings or upload controls, no drafts in the app or through the API, and
+ * cannot download draft data.
+ */
 test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', description: 'RBAC-02' } }, async ({ teView, teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pid = await projectIdByName(teView.page, 'Project A')
 
+  await step('The viewer sees only the Isolates Table tab')
   // Tabs: only the isolates table; no submissions, no settings, no upload.
   await teView.page.goto(`/projects/${pid}`)
   await expect(teView.page.getByText('Isolates Table')).toBeVisible()
@@ -197,12 +216,14 @@ test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', descripti
   await expect(teView.page.getByText('Settings', { exact: true })).toHaveCount(0)
   await expect(teView.page.getByText('New Submission')).toHaveCount(0)
 
+  await step('Opening the submissions page directly shows no drafts and no upload control')
   // Direct navigation to the submissions route exposes no drafts and no
   // upload control (guide step 2: "attempt an upload").
   await teView.page.goto(`/projects/${pid}/submissions`)
   await expect(teView.page.getByText('UAT-A draft')).toHaveCount(0)
   await expect(teView.page.getByText('New Submission')).toHaveCount(0)
 
+  await step('The API gives the viewer published submissions only')
   // API: a viewer's submission list holds published submissions only, and a
   // draft cannot be opened directly (RBAC matrix: viewers see no drafts).
   {
@@ -216,11 +237,13 @@ test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', descripti
     expect(detail.status, 'viewer opening a draft').toBe(404)
   }
 
+  await step('Published isolates are visible; draft-only ones are not')
   // Isolates: published visible, draft-only never exposed.
   await teView.page.goto(`/projects/${pid}/isolates`)
   await expect(teView.page.getByText('UAT-A-PUB-001', { exact: true })).toBeVisible()
   await expect(teView.page.getByText('UAT-A-DRF-001', { exact: true })).toHaveCount(0)
 
+  await step('Downloading draft-only data returns nothing')
   // Guide step 2: a download attempt aimed at draft-only data must not
   // return it (the endpoint filters status=published → nothing valid).
   const { sid: draftSid } = await submissionByName(teOwner.page, 'Project A', 'UAT-A draft')
@@ -229,6 +252,11 @@ test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', descripti
   expect(leak.ok, `draft download must be denied, got ${leak.status}: ${leak.text}`).toBe(false)
 })
 
+/**
+ * Requirement: a Project Admin can edit the project, add and remove members,
+ * and publish a contributor's draft; the actions are recorded in the activity
+ * log against the right project and person.
+ */
 test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', description: 'RBAC-03' } }, async ({ tePadm, teNone }) => {
   test.info().annotations.push({ type: 'priority', description: 'High' })
   const pid = await projectIdByName(tePadm.page, 'Project A')
@@ -238,6 +266,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
   await tePadm.page.goto(`/projects/${pid}/settings`)
   await expect(tePadm.page.getByText('Project Details')).toBeVisible()
 
+  await step('The Project Admin edits the project description (then restores it)')
   // Edit the project (description — name is the seeder's lookup key, never
   // touch it) … restore in finally so the fixture survives a failed run.
   try {
@@ -255,6 +284,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
     await expect(tePadm.page.getByText(/\[UAT-RBAC-03\]/)).toHaveCount(0)
   }
 
+  await step('The Project Admin adds a member, then removes them')
   // Members management: add a member (force_role = direct add, no invite
   // email), verify, then remove — restored by the removal itself.
   const none = await whoami(teNone.page)
@@ -280,6 +310,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
     expect(remove.ok, `remove member restore ${remove.status}: ${await remove.text()}`).toBe(true)
   }
 
+  await step('The Project Admin publishes a contributor\'s draft')
   // Publish a contributor's draft as the Project Admin (the guide's step 2),
   // then restore it. After both actions the activity log must show them
   // attributed to this admin (guide: "recorded against the correct project
@@ -312,6 +343,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
     await expect(logTable, 'Activity Log table renders').toBeVisible({ timeout: 10_000 })
     await expect(logTable.locator('th', { hasText: 'Action' }), 'Action column header').toBeVisible()
 
+    await step('The activity log records the actions against the admin')
     // F-02: publish events are written with resource_id=submission.pk and
     // without user= (verified in apps/submissions/services.py), while this
     // UI queries /activity-log/<project_id> — so no publish entry ever
@@ -343,9 +375,14 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
   }
 })
 
+/**
+ * Requirement: organisation owners and admins can create projects;
+ * organisation contributors and viewers cannot.
+ */
 test('RBAC-04 organisation roles — project creation matrix', { annotation: { type: 'uat-id', description: 'RBAC-04' } }, async ({ teOwner, teOrga, teOrgc, teOrgv }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
 
+  await step('Owner and organisation admin see New Project; contributor and viewer do not')
   // Owner + Org Admin can create projects; Contributor + Viewer cannot
   // (RBAC matrix "Create new projects"). The button only renders on the
   // All Projects tab when the assigned list is non-empty — hence the tab click.
@@ -365,11 +402,16 @@ test('RBAC-04 organisation roles — project creation matrix', { annotation: { t
   }
 })
 
+/**
+ * Requirement: an organisation contributor cannot add organisation members,
+ * and nobody but the owner can change the organisation's owner.
+ */
 test('RBAC-04 organisation roles — members and ownership', { annotation: { type: 'uat-id', description: 'RBAC-04' } }, async ({ teOrga, teOrgc, teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const orgId = (await whoami(teOrgc.page)).organisation_id?.[0]
   expect(orgId, 'te-orgc belongs to an org').toBeTruthy()
 
+  await step('An organisation contributor cannot add organisation members')
   // Org Contributor cannot add organisation members (matrix: members are
   // owner/admin only). Invalid user_id keeps this side-effect free: the
   // permission check must fire BEFORE any lookup.
@@ -380,6 +422,7 @@ test('RBAC-04 organisation roles — members and ownership', { annotation: { typ
   )
   expect(addStatus, `contributor org-member add must be 403, got ${addStatus}: ${addText}`).toBe(403)
 
+  await step('An organisation admin cannot make themselves owner')
   // The Owner cannot be changed by other users — org-admin attempting a
   // self-elevation must be denied (403 perm / 400 rule; a 404 would mean
   // the route is wrong and must not silently pass).
@@ -397,18 +440,25 @@ test('RBAC-04 organisation roles — members and ownership', { annotation: { typ
   ).toContain(transfer.status)
 })
 
+/**
+ * Requirement: a signed-in user with no project access sees the public project
+ * but not private or semi-private ones, in the app or through the API.
+ */
 test('RBAC-05 no project access (active user)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ teNone, teC1 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
 
   await showAllProjects(teNone.page)
+  await step('The user sees the public project')
   // Sees the public project…
   await expect(teNone.page.getByText('Public Project')).toBeVisible()
+  await step('The private and semi-private projects are not shown')
   // …not the private one…
   await expect(teNone.page.getByText('Project A')).toHaveCount(0)
   // …nor the semi-private one: semi-private pages, rows and downloads are
   // for members only; non-members see it only in dashboard aggregates.
   await expect(teNone.page.getByText('Project B')).toHaveCount(0)
 
+  await step('The API also hides the semi-private project')
   // The same at the API: the project list omits B and its page is a 404.
   const pidB = await projectIdByName(teC1.page, 'Project B')
   const { base, headers } = await apiHeaders(teNone.page)
@@ -419,6 +469,10 @@ test('RBAC-05 no project access (active user)', { annotation: { type: 'uat-id', 
   expect(page.status, 'non-member opening semi-private Project B').toBe(404)
 })
 
+/**
+ * Requirement: a disabled account cannot sign in or reach any application
+ * content.
+ */
 test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ browser }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   note('decision-pending', 'D-01: expected disabled-user response is undecided — this test records, it does not judge, the message/emails')
@@ -431,6 +485,7 @@ test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForTimeout(2_500) // let the request + error render
 
+    await step('The disabled account\'s sign-in attempt gets no session')
     // The disabled user never reaches application content…
     expect(page.url(), 'must stay on the login screen').toContain('/login')
     expect(
@@ -438,6 +493,7 @@ test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-
       'no session for a disabled account'
     ).toBeNull()
 
+    await step('Record what the screen and the mailbox showed')
     // …record what the UI and the mailbox actually did (for D-01).
     const uiText = await page.locator('div.text-red-600').allTextContents()
     note('observed-ui', uiText.length ? uiText.join(' | ') : 'no error message rendered')
@@ -449,27 +505,39 @@ test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-
   }
 })
 
+/**
+ * Requirement: an assigned member sees the private, semi-private and public
+ * projects; a user without a role, or from another organisation, sees only the
+ * public one.
+ */
 test('RBAC-06 sharing visibility matrix', { annotation: { type: 'uat-id', description: 'RBAC-06' } }, async ({ teC1, teNone, teXorg }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   // Semi-private (T1) is asserted once, in RBAC-05 — not repeated here.
 
+  await step('An assigned member sees all three projects')
   // Assigned member sees all three projects.
   await showAllProjects(teC1.page)
   await expect(teC1.page.getByText('Project A')).toBeVisible()
   await expect(teC1.page.getByText('Project B')).toBeVisible()
   await expect(teC1.page.getByText('Public Project')).toBeVisible()
 
+  await step('A user without a role sees only the public project')
   // No-role user: public only (private absent).
   await showAllProjects(teNone.page)
   await expect(teNone.page.getByText('Public Project')).toBeVisible()
   await expect(teNone.page.getByText('Project A')).toHaveCount(0)
 
+  await step('A user from another organisation sees only the public project')
   // Cross-organisation user: same — public yes, other org's private no.
   await showAllProjects(teXorg.page)
   await expect(teXorg.page.getByText('Public Project')).toBeVisible()
   await expect(teXorg.page.getByText('Project A')).toHaveCount(0)
 })
 
+/**
+ * Requirement: private project data can be downloaded only by its members;
+ * public project data by any signed-in user.
+ */
 test('RBAC-06 download isolation', { annotation: { type: 'uat-id', description: 'RBAC-06' } }, async ({ teOwner, teC1, teNone, teXorg }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   note('potential-finding', 'F-01: POST /download/isolates has authentication_required but no project ACL in source — private-download results are recorded below as findings if allowed')
@@ -480,6 +548,7 @@ test('RBAC-06 download isolation', { annotation: { type: 'uat-id', description: 
   const pub = await submissionByName(teOwner.page, 'Public Project', 'UAT-PUBLIC published')
   const publicIds = await isolatePks(teOwner.page, pub.pid, pub.sid)
 
+  await step('Private project data: only a member may download it')
   // Private project data: only the assigned member may download.
   // F-01: recorded, not asserted — the endpoint carries authentication
   // but no project ACL in source, so an allow is the platform behaviour
@@ -497,16 +566,23 @@ test('RBAC-06 download isolation', { annotation: { type: 'uat-id', description: 
   const asMember = await postJson(teC1.page, '/download/isolates', { isolates: privateIds })
   expect(asMember.ok, `assigned member download of published data: ${asMember.status}`).toBe(true)
 
+  await step('Public project data: every signed-in user may download it')
   // Public project data: available to every authenticated account (matrix).
   const publicAsNone = await postJson(teNone.page, '/download/isolates', { isolates: publicIds })
   expect(publicAsNone.ok, `public download by no-role user: ${publicAsNone.status}`).toBe(true)
 })
 
+/**
+ * Requirement: when a contributor's role is removed during a session, their
+ * access ends on the next action and they are told why; a disabled account
+ * loses access even with a project open.
+ */
 test('RBAC-07 access revoked during an active session', { annotation: { type: 'uat-id', description: 'RBAC-07' } }, async ({ teC1, teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pidA = await projectIdByName(teC1.page, 'Project A')
   const pidB = await projectIdByName(teC1.page, 'Project B')
 
+  await step('The contributor has Project A open')
   // Establish the session the guide asks for: Project A open, working.
   await teC1.page.goto(`/projects/${pidA}/isolates`)
   await expect(teC1.page.getByText('UAT-A-PUB-001', { exact: true })).toBeVisible()
@@ -515,6 +591,7 @@ test('RBAC-07 access revoked during an active session', { annotation: { type: 'u
   const c1 = await whoami(teC1.page)
   const { base, headers, origin } = await apiHeaders(teOwner.page)
 
+  await step('An administrator removes the contributor\'s role')
   // Step 1: a second administrator removes the role (separate session = the
   // owner's own context).
   const remove = await fetch(`${base}/projects/${pidA}/users/${c1.user_id}`, {
@@ -524,10 +601,12 @@ test('RBAC-07 access revoked during an active session', { annotation: { type: 'u
   expect(remove.ok, `role removal ${remove.status}: ${await remove.text()}`).toBe(true)
 
   try {
+    await step('On reload, the submission controls are gone')
     // Objective revocation: the submissions capability disappears on reload.
     await teC1.page.goto(`/projects/${pidA}/isolates`)
     await expect(teC1.page.getByText('Submissions', { exact: true })).toHaveCount(0)
 
+    await step('The next protected action redirects and explains the change')
     // Guide: "the next protected action redirects to Projects and explains
     // the access update".
     await teC1.page.goto(`/projects/${pidA}/submissions`)
@@ -537,6 +616,7 @@ test('RBAC-07 access revoked during an active session', { annotation: { type: 'u
       'the redirect explains the access update'
     ).toBeVisible({ timeout: 10_000 })
 
+    await step('Disabling the account with another project open ends access')
     // Step 2: disable the user while another authorised project (B) is open.
     await teC1.page.goto(`/projects/${pidB}/isolates`)
     await expect(teC1.page.getByText('UAT-B-001', { exact: true })).toBeVisible()
