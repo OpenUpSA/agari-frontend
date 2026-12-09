@@ -120,7 +120,7 @@ for (const [file, heading] of SPECS) {
     else if (t.signedOut) meta.push('**Accounts:** a fresh, signed-out browser')
     if (meta.length) lines.push(meta.join(' · '), '')
     if (t.steps.length) {
-      t.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`))
+      t.steps.forEach((s) => lines.push(`- [ ] ${s}`))
     } else {
       lines.push('_No steps marked yet._')
     }

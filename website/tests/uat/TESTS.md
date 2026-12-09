@@ -29,35 +29,49 @@ through. The same steps are printed under each test while the suite runs.
 
 ### AUTH-01 returning user sign-in
 
-_No requirement written yet._
+**Requirement:** a returning user signs in with an emailed link: the email says how long the link is valid and warns about requests they did not make, the link signs in the right account with a Welcome back message, private projects of other organisations stay hidden, and a fresh link works again later.
 
 **Priority:** Critical · **Accounts:** a fresh, signed-out browser
 
-_No steps marked yet._
+- [ ] Ask for a sign-in link on the login page
+- [ ] The email arrives with the validity period and a security warning
+- [ ] Follow the link: the user is signed in
+- [ ] A Welcome back message appears
+- [ ] The session belongs to the right account
+- [ ] All Projects shows the public project but no private one from another organisation
+- [ ] A fresh link in a new browser signs in again
 
 ### AUTH-02 first invitation and account setup
 
-_No requirement written yet._
+**Requirement:** a person invited to the organisation can open the invitation email, fill in their profile, accept the agreements and finish setup; they land on Projects with an active account.
 
 **Priority:** Critical · **Accounts:** TE-OWNER
 
-_No steps marked yet._
+- [ ] The organisation owner invites a new person; the invitation email opens account setup
+- [ ] Fill in title, first name and surname
+- [ ] Tick all three agreements and complete sign-up
+- [ ] The new user lands on Projects with an active account
 
 ### AUTH-03 account setup validation
 
-_No requirement written yet._
+**Requirement:** account setup cannot be finished with a missing first name or without every agreement ticked, and the account is not active until setup is complete.
 
 **Priority:** High · **Accounts:** TE-OWNER
 
-_No steps marked yet._
+- [ ] Next stays disabled until the first name is filled in
+- [ ] Complete Sign Up stays disabled with one or no agreements ticked
+- [ ] The account is not active before setup is complete
+- [ ] With every agreement ticked, Complete Sign Up becomes available
 
 ### AUTH-04 expired or reused authentication link
 
-_No requirement written yet._
+**Requirement:** a sign-in link works only once: reusing it gives no access, and asking for a new link gives a fresh one that works.
 
 **Priority:** High · **Accounts:** a fresh, signed-out browser
 
-_No steps marked yet._
+- [ ] Sign in once with an emailed link
+- [ ] Reusing the same link in a new browser gives no access
+- [ ] Ask for a new link: it is different and signs in
 
 ## RBAC: Roles and access
 
@@ -65,83 +79,106 @@ _No steps marked yet._
 
 ### RBAC-01 contributor boundaries
 
-_No requirement written yet._
+**Requirement:** contributors on the same project can both reach the submission controls but not the project settings; each sees their own drafts and every published sample, never another contributor's draft (in the app or through the API), and can publish their own draft.
 
 **Priority:** Critical · **Accounts:** TE-C1, TE-C2
 
-_No steps marked yet._
+- [ ] Both contributors see the submission controls but not Settings
+- [ ] Neither contributor can edit the project through the API
+- [ ] Each contributor sees only their own drafts
+- [ ] The API also hides another contributor's draft
+- [ ] Published samples are visible to both; drafts never appear in the isolates table
+- [ ] A contributor publishes their own draft (then it is restored)
 
 ### RBAC-02 viewer confidentiality
 
-_No requirement written yet._
+**Requirement:** a project viewer sees only the isolates table: no submissions, settings or upload controls, no drafts in the app or through the API, and cannot download draft data.
 
 **Priority:** Critical · **Accounts:** TE-VIEW, TE-OWNER
 
-_No steps marked yet._
+- [ ] The viewer sees only the Isolates Table tab
+- [ ] Opening the submissions page directly shows no drafts and no upload control
+- [ ] The API gives the viewer published submissions only
+- [ ] Published isolates are visible; draft-only ones are not
+- [ ] Downloading draft-only data returns nothing
 
 ### RBAC-03 project admin controls
 
-_No requirement written yet._
+**Requirement:** a Project Admin can edit the project, add and remove members, and publish a contributor's draft; the actions are recorded in the activity log against the right project and person.
 
 **Priority:** High · **Accounts:** TE-PADM, TE-NONE
 
-_No steps marked yet._
+- [ ] The Project Admin edits the project description (then restores it)
+- [ ] The Project Admin adds a member, then removes them
+- [ ] The Project Admin publishes a contributor's draft
+- [ ] The activity log records the actions against the admin
 
 ### RBAC-04 organisation roles — project creation matrix
 
-_No requirement written yet._
+**Requirement:** organisation owners and admins can create projects; organisation contributors and viewers cannot.
 
 **Priority:** Critical · **Accounts:** TE-OWNER, TE-ORGA, TE-ORGC, TE-ORGV
 
-_No steps marked yet._
+- [ ] Owner and organisation admin see New Project; contributor and viewer do not
 
 ### RBAC-04 organisation roles — members and ownership
 
-_No requirement written yet._
+**Requirement:** an organisation contributor cannot add organisation members, and nobody but the owner can change the organisation's owner.
 
 **Priority:** Critical · **Accounts:** TE-ORGA, TE-ORGC, TE-OWNER
 
-_No steps marked yet._
+- [ ] An organisation contributor cannot add organisation members
+- [ ] An organisation admin cannot make themselves owner
 
 ### RBAC-05 no project access (active user)
 
-_No requirement written yet._
+**Requirement:** a signed-in user with no project access sees the public project but not private or semi-private ones, in the app or through the API.
 
 **Priority:** Critical · **Accounts:** TE-NONE, TE-C1
 
-_No steps marked yet._
+- [ ] The user sees the public project
+- [ ] The private and semi-private projects are not shown
+- [ ] The API also hides the semi-private project
 
 ### RBAC-05 disabled account (D-01 observations)
 
-_No requirement written yet._
+**Requirement:** a disabled account cannot sign in or reach any application content.
 
 **Priority:** Critical
 
-_No steps marked yet._
+- [ ] The disabled account's sign-in attempt gets no session
+- [ ] Record what the screen and the mailbox showed
 
 ### RBAC-06 sharing visibility matrix
 
-_No requirement written yet._
+**Requirement:** an assigned member sees the private, semi-private and public projects; a user without a role, or from another organisation, sees only the public one.
 
 **Priority:** Critical · **Accounts:** TE-C1, TE-NONE, TE-XORG
 
-_No steps marked yet._
+- [ ] An assigned member sees all three projects
+- [ ] A user without a role sees only the public project
+- [ ] A user from another organisation sees only the public project
 
 ### RBAC-06 download isolation
 
-_No requirement written yet._
+**Requirement:** private project data can be downloaded only by its members; public project data by any signed-in user.
 
 **Priority:** Critical · **Accounts:** TE-OWNER, TE-C1, TE-NONE, TE-XORG
 
-_No steps marked yet._
+- [ ] Private project data: only a member may download it
+- [ ] Public project data: every signed-in user may download it
 
 ### RBAC-07 access revoked during an active session
 
-_No requirement written yet._
+**Requirement:** when a contributor's role is removed during a session, their access ends on the next action and they are told why; a disabled account loses access even with a project open.
 
 **Priority:** Critical · **Accounts:** TE-C1, TE-OWNER
 
-_No steps marked yet._
+- [ ] The contributor has Project A open
+- [ ] An administrator removes the contributor's role
+- [ ] On reload, the submission controls are gone
+- [ ] The next protected action redirects and explains the change
+- [ ] Disabling the account with another project open ends access
 
 ## PROJ: Create and manage projects
 
@@ -153,12 +190,12 @@ _No steps marked yet._
 
 **Priority:** High · **Accounts:** TE-OWNER
 
-1. Open the New Project dialog as the organisation owner
-2. Next stays disabled until both a name and a pathogen are given
-3. Choose the Private sharing policy and create the project
-4. The new card shows Cholera, Private and the Admin role
-5. The creator is Project Admin of the new project
-6. The organisation activity log records the creation
+- [ ] Open the New Project dialog as the organisation owner
+- [ ] Next stays disabled until both a name and a pathogen are given
+- [ ] Choose the Private sharing policy and create the project
+- [ ] The new card shows Cholera, Private and the Admin role
+- [ ] The creator is Project Admin of the new project
+- [ ] The organisation activity log records the creation
 
 ### PROJ-02 find and organise projects
 
@@ -166,12 +203,12 @@ _No steps marked yet._
 
 **Priority:** Medium · **Accounts:** TE-OWNER
 
-1. Search by title narrows the grid; an unknown title shows the empty state
-2. The pathogen filter keeps cholera projects and hides others
-3. The My Organisation tab lists the organisation's projects
-4. Cards show the user's role and the sharing policy
-5. Pinning moves a project first; unpinning restores the order
-6. A pin survives a page refresh
+- [ ] Search by title narrows the grid; an unknown title shows the empty state
+- [ ] The pathogen filter keeps cholera projects and hides others
+- [ ] The My Organisation tab lists the organisation's projects
+- [ ] Cards show the user's role and the sharing policy
+- [ ] Pinning moves a project first; unpinning restores the order
+- [ ] A pin survives a page refresh
 
 ### PROJ-03 edit project details and sharing
 
@@ -179,11 +216,11 @@ _No steps marked yet._
 
 **Priority:** High · **Accounts:** TE-OWNER, TE-ORGA, TE-C1
 
-1. A contributor is not offered the Settings tab
-2. The Project Admin edits the name and description
-3. The card shows the new name, for the admin and for an organisation admin
-4. Change the sharing policy to Semi-private, Public, then Private
-5. A failed save shows an error and keeps the entered values unsaved
+- [ ] A contributor is not offered the Settings tab
+- [ ] The Project Admin edits the name and description
+- [ ] The card shows the new name, for the admin and for an organisation admin
+- [ ] Change the sharing policy to Semi-private, Public, then Private
+- [ ] A failed save shows an error and keeps the entered values unsaved
 
 ### PROJ-04 delete a project
 
@@ -191,13 +228,13 @@ _No steps marked yet._
 
 **Priority:** High · **Accounts:** TE-OWNER, TE-ORGA
 
-1. A second account sees the project on its Projects page
-2. The admin opens Delete Project and is asked to confirm
-3. Cancel leaves the project in place
-4. Confirm the deletion: the admin returns to Projects and the card is gone
-5. The second account no longer sees the project after a reload
-6. The API no longer serves the project
-7. The organisation activity log records the deletion
+- [ ] A second account sees the project on its Projects page
+- [ ] The admin opens Delete Project and is asked to confirm
+- [ ] Cancel leaves the project in place
+- [ ] Confirm the deletion: the admin returns to Projects and the card is gone
+- [ ] The second account no longer sees the project after a reload
+- [ ] The API no longer serves the project
+- [ ] The organisation activity log records the deletion
 
 ## SUBM: Submissions
 
@@ -205,83 +242,120 @@ _No steps marked yet._
 
 ### SUBM-01 submission entry and role control
 
-_No requirement written yet._
+**Requirement:** a contributor sees the New Submission control on the Submissions page; a viewer gets no upload controls, even when opening the page directly.
 
 **Priority:** Critical · **Accounts:** TE-C1, TE-VIEW
 
-_No steps marked yet._
+- [ ] Contributor One opens Submissions and sees New Submission
+- [ ] The viewer opens the same page and sees no upload controls
 
 ### SUBM-02 create a draft with one FASTA file
 
-_No requirement written yet._
+**Requirement:** a contributor can create a draft from a metadata file and one FASTA file; the progress window cannot be closed while uploading, a success message appears, and the draft's page shows counts that match the metadata file.
 
 **Priority:** Critical · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One creates a draft with a metadata file and one FASTA file; the progress window cannot be closed while uploading
+- [ ] A success message appears
+- [ ] The draft's page opens with its title and Draft status
+- [ ] The Correct tab shows 5 samples, matching the metadata file
 
 ### SUBM-03 create a draft with multiple FASTA files
 
-_No requirement written yet._
+**Requirement:** a contributor can create a draft from a metadata file and several FASTA files, one per sample; the sample count matches the number of files.
 
 **Priority:** Critical · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One creates a draft with a metadata file and four FASTA files
+- [ ] The Correct tab shows 4 samples, one per file
+- [ ] Each row of the metadata file points to its own FASTA file
 
 ### SUBM-04 file selection and create-button gating
 
-_No requirement written yet._
+**Requirement:** the New Submission window will not continue without a format, a title and a metadata file; unsupported files are ignored with a clear message, whether picked or dropped; supported files can be removed before creating.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One opens the New Submission window
+- [ ] Next stays unavailable until a format is chosen
+- [ ] Creating without a title shows “Title is required”
+- [ ] Creating without a metadata file shows an error
+- [ ] A .txt file picked in the file browser is ignored with a message
+- [ ] A .txt file dropped onto the window is ignored with a message
+- [ ] Supported files are listed and can be removed
+- [ ] The window closes without creating anything
 
 ### SUBM-05 server-side validation errors
 
-_No requirement written yet._
+**Requirement:** a metadata file with errors still creates a draft (not a published submission); the Errors tab lists each problem row with the field and a hint, and the downloadable error log matches.
 
 **Priority:** Critical · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One uploads a metadata file with a duplicate ID, a blank required field and a bad date
+- [ ] The submission is saved as a draft
+- [ ] The Errors tab lists the blank field and the bad date
+- [ ] The duplicate ID is checked (noted as F-11 if it is not listed)
+- [ ] The downloaded error log contains the same errors
 
 ### SUBM-06 missing sequence data
 
-_No requirement written yet._
+**Requirement:** a sample without sequence data is listed only under Missing sequence data, the other samples stay Correct, and the draft cannot be published.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One uploads a draft with one FASTA file left out
+- [ ] Three samples are Correct and one is under Missing sequence data
+- [ ] The Missing sequence data tab lists the sample without a sequence
+- [ ] Publish is unavailable while a sample lacks sequence data
+- [ ] The Correct tab does not list that sample
 
 ### SUBM-07 publish eligible samples
 
-_No requirement written yet._
+**Requirement:** Publish is available when a draft has at least one eligible sample, and only eligible samples are published; a Project Admin can publish a contributor's valid draft, and viewers never see excluded samples.
 
 **Priority:** Critical · **Accounts:** TE-C1, TE-PADM, TE-VIEW
 
-_No steps marked yet._
+- [ ] Contributor One uploads a draft mixing valid, missing-sequence and invalid samples
+- [ ] The tabs show correct samples, one missing sequence and errors
+- [ ] Publish is checked for the eligible samples (noted as F-07 if unavailable)
+- [ ] The Project Admin publishes the valid draft from SUBM-02
+- [ ] The viewer sees the newly published samples
+- [ ] Invalid and missing-sequence samples never reach the viewer
 
 ### SUBM-08 new version and unpublish
 
-_No requirement written yet._
+**Requirement:** a published submission can be unpublished, returning it to Draft and hiding it from viewers, with both actions logged; a corrected metadata file can then replace the old one and the new version can be published again.
 
 **Priority:** High · **Accounts:** TE-C1, TE-VIEW, TE-PADM
 
-_No steps marked yet._
+- [ ] On the published submission, Overwrite is unavailable (noted as F-08)
+- [ ] Contributor One unpublishes it; it returns to Draft and the viewer no longer sees its samples
+- [ ] The activity log records the publish and the unpublish
+- [ ] Contributor One opens Overwrite on the draft
+- [ ] The old metadata file is removed and the corrected one uploaded
+- [ ] The new version can be published again (noted as F-12 if not)
 
 ### SUBM-09 delete a submission
 
-_No requirement written yet._
+**Requirement:** only an authorised user can delete a submission: a contributor deletes only their own drafts and a viewer never can; deleting asks for confirmation, cancelling changes nothing, and the deletion is logged.
 
 **Priority:** High · **Accounts:** TE-C1, TE-C2, TE-PADM, TE-VIEW
 
-_No steps marked yet._
+- [ ] Contributor Two creates a draft
+- [ ] Contributor One can neither see nor delete Contributor Two's draft
+- [ ] The viewer has no Delete action
+- [ ] The Project Admin cancels a delete, then deletes Contributor Two's draft
+- [ ] The deletion is recorded in the activity log (noted as F-10 if not)
+- [ ] Contributor One cancels, then deletes their own draft
+- [ ] The API refuses a viewer's delete
 
 ### SUBM suite cleanup (infrastructure)
 
-_No requirement written yet._
+**Requirement:** the test submissions this suite created are removed so the next run starts from the seeded data.
 
 **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Delete this suite's test submissions
 
 ## DATA: Isolates table and downloads
 
@@ -289,27 +363,41 @@ _No steps marked yet._
 
 ### DATA-01 table, columns and sorting
 
-_No requirement written yet._
+**Requirement:** the isolates table shows the published samples; columns can be hidden and shown again; text, date and number columns sort both ways; the page size can be changed and pages browsed.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One opens the Public Project's isolates table
+- [ ] A column is hidden, then shown again
+- [ ] Column reordering is checked
+- [ ] A text column sorts ascending, then descending
+- [ ] A date column sorts in date order
+- [ ] A number column sorts in number order (if one is shown)
+- [ ] The page size changes and the next page opens
 
 ### DATA-02 filter combinations and reset
 
-_No requirement written yet._
+**Requirement:** filters can be combined (country, text, date range), the table and the row count always agree, each filter can be cleared on its own, and Reset brings back the full table.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One filters the isolates table by South Africa; every row is South African
+- [ ] A text filter narrows the results and is cleared on its own
+- [ ] The table rows and the row count agree
+- [ ] A date range filter is applied
+- [ ] The country filter is removed on its own
+- [ ] Reset brings back the full table
 
 ### DATA-03 select and download samples
 
-_No requirement written yet._
+**Requirement:** a user can select one row, a whole page or a filtered set and download it; draft samples never appear in the table.
 
 **Priority:** Critical · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One selects one row and downloads it
+- [ ] All rows on the page are selected and downloaded
+- [ ] The table is filtered to Kenya and the filtered rows are downloaded
+- [ ] Project A's table shows only its published rows, never drafts
 
 ## DASH: Dashboard
 
@@ -317,27 +405,42 @@ _No steps marked yet._
 
 ### DASH-01 time and geography controls
 
-_No requirement written yet._
+**Requirement:** the dashboard's timeframe controls switch between 12 months and monthly, the arrows move through time and Today returns to the current month; the geography can be drilled down and back up with the breadcrumb.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One opens the cholera dashboard; it shows the last 12 months
+- [ ] Switching to Monthly shows one month
+- [ ] Today jumps to the current month
+- [ ] An arrow moves to another month and Today comes back
+- [ ] Back to 12 months; the arrows move a year at a time
+- [ ] Drilling down from Africa to a region and a country
+- [ ] The breadcrumb leads back up to the top
 
 ### DASH-02 map aggregation and interaction
 
-_No requirement written yet._
+**Requirement:** the map can be zoomed out and in, a region can be selected, no individual sample location or ID is shown, and the location counts agree with the isolates table.
 
 **Priority:** Critical · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One opens the cholera dashboard map
+- [ ] The map zooms out, then in
+- [ ] A region is selected and the side panel follows
+- [ ] No individual sample location or ID is shown on the map
+- [ ] The location counts agree with the isolates table
 
 ### DASH-03 lineage and location side panel
 
-_No requirement written yet._
+**Requirement:** lineages can be shown on the map and ticked on and off; choosing a month or a province updates the side panel, and the counts agree with the isolates table.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Contributor One opens the cholera dashboard; lineages are shown with one checkbox each
+- [ ] A lineage is unticked and ticked again
+- [ ] A month is chosen in the isolates graph; its count agrees with the table
+- [ ] A province is chosen from Locations
+- [ ] The isolates table shows that province's rows
+- [ ] The breadcrumb leads back up
 
 ## PROF: Profile and activity logs
 
@@ -345,43 +448,71 @@ _No steps marked yet._
 
 ### PROF-01 profile details and validation
 
-_No requirement written yet._
+**Requirement:** a user can edit their name, email and bio but not their role or organisation; an empty name or an invalid email is refused with a clear message, and a valid change is saved with a success message.
 
 **Priority:** Medium · **Accounts:** TE-VIEW
 
-_No steps marked yet._
+- [ ] The viewer opens Edit Profile; only name, email and bio can be changed
+- [ ] An empty name is refused with a message
+- [ ] An invalid email is refused with a message and the address stays the same
+- [ ] A valid bio change is saved with a success message (then restored)
 
 ### PROF-02 email change verification
 
-_No requirement written yet._
+**Requirement:** changing your email sends a verification email; the old address keeps working until the link is followed; afterwards the new address signs in and the old one no longer reaches the account.
 
 **Priority:** High
 
-_No steps marked yet._
+- [ ] A new test account signs in
+- [ ] The user asks to change their email
+- [ ] The old address is still active
+- [ ] The verification email arrives
+- [ ] The link in the email confirms the change
+- [ ] The new address signs in
+- [ ] The old address no longer reaches the account
+- [ ] The test accounts are removed
 
 ### PROF-03 project activity log
 
-_No requirement written yet._
+**Requirement:** a Project Admin sees the project's activity log with who did what and when, limited to that project; contributors and viewers cannot open it.
 
 **Priority:** High · **Accounts:** TE-C1, TE-PADM, TE-VIEW
 
-_No steps marked yet._
+- [ ] Contributor One downloads data from Project A
+- [ ] The Project Admin adds and removes a member
+- [ ] The Project Admin opens the activity log and sees user, action and time
+- [ ] Only Project A's entries are listed
+- [ ] The member changes are logged
+- [ ] The contributor and the viewer cannot open the log
 
 ### PROF-04 organisation activity log
 
-_No requirement written yet._
+**Requirement:** the organisation owner sees the organisation's activity log (projects created and deleted, members invited) without project-level detail; other roles cannot see it.
 
 **Priority:** High · **Accounts:** TE-OWNER, TE-ORGC, TE-NONE
 
-_No steps marked yet._
+- [ ] The owner creates and deletes a test project and invites a member
+- [ ] The owner opens the organisation activity log and sees user, action and time
+- [ ] Project-level actions are not repeated in it
+- [ ] The test project's creation and deletion are logged
+- [ ] The member invitation is logged
+- [ ] The invitation is withdrawn and the test project removed
+- [ ] An organisation contributor cannot see the log
+- [ ] A user with no organisation cannot reach it either
 
 ### PROF-05 toast behaviour and modal safety
 
-_No requirement written yet._
+**Requirement:** success messages appear at the top centre, stack below one another, can be dismissed and disappear after about five seconds, and never get in the way of an open window.
 
 **Priority:** Medium · **Accounts:** TE-VIEW
 
-_No steps marked yet._
+- [ ] Several changes are saved quickly, each with a success message
+- [ ] The messages appear at the top centre
+- [ ] They stack below one another
+- [ ] A message can be dismissed by hand
+- [ ] Messages disappear after about five seconds
+- [ ] A message appears after saving in the profile window
+- [ ] The window reopens and works normally while the message is showing (then the bio is restored)
 
 ## FAIL: Failure handling
 
@@ -389,48 +520,65 @@ _No steps marked yet._
 
 ### FAIL-01 project list fails to load
 
-_No requirement written yet._
+**Requirement:** when the project list cannot load, the page says so (not “no projects”) and Try Again brings the projects back once the connection returns.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Loading the project list is made to fail
+- [ ] Contributor One opens Projects and sees “Unable to Load Projects”, not an empty list
+- [ ] The connection returns and Try Again brings the projects back
 
 ### FAIL-02 project creation save fails
 
-_No requirement written yet._
+**Requirement:** when creating a project fails, the window stays open with the entered details and a failure message, and no project is created.
 
 **Priority:** Medium · **Accounts:** TE-OWNER
 
-_No steps marked yet._
+- [ ] Creating a project is made to fail
+- [ ] The owner fills in the New Project window and clicks Create Project
+- [ ] The window stays open with a failure message and the entered name kept
+- [ ] No project was created
+- [ ] The window is closed
 
 ### FAIL-03 project edit or deletion fails
 
-_No requirement written yet._
+**Requirement:** when saving project settings fails, the changes stay in the window and the saved description is unchanged; when deleting fails, the user stays on Settings and only the confirmation closes.
 
 **Priority:** Medium · **Accounts:** TE-OWNER
 
-_No steps marked yet._
+- [ ] Saving Project A's settings is made to fail
+- [ ] The edit window keeps the changes and the page keeps the last saved description
+- [ ] Deleting the project is made to fail
+- [ ] The owner stays on Settings and only the confirmation window closes
 
 ### FAIL-04 profile save or verification email fails
 
-_No requirement written yet._
+**Requirement:** when saving the profile fails, the window stays open with the changes intact; when the verification email cannot be sent, the user is told and the old address stays.
 
 **Priority:** Medium · **Accounts:** TE-VIEW
 
-_No steps marked yet._
+- [ ] Saving the viewer's profile is made to fail
+- [ ] The profile window stays open with the changes intact
+- [ ] Sending the verification email is made to fail; an error message appears
+- [ ] The old address is still shown
 
 ### FAIL-05 authentication verification fails
 
-_No requirement written yet._
+**Requirement:** when a sign-in link cannot be requested, an error appears, the email address is kept and Continue can be pressed again.
 
 **Priority:** High
 
-_No steps marked yet._
+- [ ] Requesting a sign-in link is made to fail; the viewer enters their address and clicks Continue
+- [ ] An error appears, Continue works again and the address is kept
 
 ### FAIL-06 upload interruption and permission loss
 
-_No requirement written yet._
+**Requirement:** when an upload is cut off or permission is lost during it, the user is told, nothing looks successful, and no partial draft is left behind.
 
 **Priority:** High · **Accounts:** TE-C1
 
-_No steps marked yet._
+- [ ] Drafts left by earlier runs are cleared
+- [ ] The upload is cut off; “Upload interrupted” appears and Create Submission is offered again
+- [ ] There is no success message and no complete-looking draft
+- [ ] Permission is refused mid-upload; an error message appears
+- [ ] No partial drafts are left behind

@@ -27,6 +27,7 @@ import {
   loginViaMagicLink,
   requestLoginLink,
   showEmail,
+  step,
   test,
   UAT_EMAILS,
   waitForEmail,
@@ -45,21 +46,31 @@ function freshInviteEmail(): string {
 }
 
 test.describe('AUTH Authentication and onboarding', () => {
+  /**
+   * Requirement: a returning user signs in with an emailed link: the email
+   * says how long the link is valid and warns about requests they did not
+   * make, the link signs in the right account with a Welcome back message,
+   * private projects of other organisations stay hidden, and a fresh link
+   * works again later.
+   */
   test('AUTH-01 returning user sign-in', { annotation: { type: 'uat-id', description: 'AUTH-01' } }, async ({ page, browser }) => {
     test.info().annotations.push({ type: 'priority', description: 'Critical' })
     const email = UAT_EMAILS['TE-NONE'] // fresh context == signed out
 
+    await step('Ask for a sign-in link on the login page')
     // Guide steps 1–2: request a link, then inspect the email itself.
     const seen = await requestLoginLink(page, email)
     const mail = await waitForEmail(email, { ignoreIds: seen })
     expect(mail, `sign-in email for ${email}`).not.toBeNull()
     await showEmail(page, mail!.ID)
+    await step('The email arrives with the validity period and a security warning')
     expect(mail!.Subject).toBe('Your AGARI sign-in link')
     const text = mail!.Text ?? ''
     expect(text, 'expiry notice (T5: link, not a code — see header)').toContain('valid for 10 minutes')
     expect(text, 'security warning').toContain("didn't request this")
     const code = extractLoginCode(mail!)
 
+    await step('Follow the link: the user is signed in')
     // Guide step 3: sign in with the link.
     await page.goto(`/?code=${code}`)
     await page.waitForFunction(() => localStorage.getItem('agari_access_token') !== null, null, {
@@ -67,14 +78,17 @@ test.describe('AUTH Authentication and onboarding', () => {
     })
     await page.waitForURL((url) => !url.searchParams.has('code'), { timeout: 15_000 })
 
+    await step('A Welcome back message appears')
     // "The Welcome back toast appears." — time-sensitive: it fires 800ms
     // after /projects mounts and lives ~4s, so assert it BEFORE the API call.
     await expect(page.getByText('Welcome back')).toBeVisible({ timeout: 15_000 })
 
+    await step('The session belongs to the right account')
     // "…grant access to the correct account": ask the API who we became.
     const user = await whoami(page)
     expect(user.email).toBe(email)
 
+    await step('All Projects shows the public project but no private one from another organisation')
     // "No private project from an unassigned organisation is visible":
     // the projects screen defaults to the "Assigned to me" tab (empty for
     // TE-NONE) — switch to "All Projects" to judge what they can SEE.
@@ -82,6 +96,7 @@ test.describe('AUTH Authentication and onboarding', () => {
     await expect(page.getByText('Public Project').first()).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('Project A')).toHaveCount(0)
 
+    await step('A fresh link in a new browser signs in again')
     // "…repeat with a fresh link": a brand-new context + a new link works.
     // (Guide says "sign out"; a fresh context is the same observable state
     // and avoids depending on the sign-out menu's selectors.)
@@ -95,6 +110,11 @@ test.describe('AUTH Authentication and onboarding', () => {
     }
   })
 
+  /**
+   * Requirement: a person invited to the organisation can open the invitation
+   * email, fill in their profile, accept the agreements and finish setup; they
+   * land on Projects with an active account.
+   */
   test('AUTH-02 first invitation and account setup', { annotation: { type: 'uat-id', description: 'AUTH-02' } }, async ({
     browser,
     teOwner,
@@ -103,6 +123,7 @@ test.describe('AUTH Authentication and onboarding', () => {
     const spa = spaOrigin()
     const invitee = freshInviteEmail()
 
+    await step('The organisation owner invites a new person; the invitation email opens account setup')
     // Guide step 1: invite a new user at organisation level, as the Owner.
     const { page: inviteePage, context: inviteeContext } = await inviteAndOpenSetup(
       browser,
@@ -111,6 +132,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       invitee
     )
     try {
+      await step('Fill in title, first name and surname')
       // Guide step 2 (continued): fill the profile — title, first name, surname.
       await inviteePage.getByText('Select a title').click()
       await inviteePage.getByRole('option', { name: 'Dr', exact: true }).click()
@@ -119,6 +141,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       await inviteePage.getByRole('button', { name: 'Next' }).click()
       await inviteePage.waitForURL('**/create-account/terms', { timeout: 15_000 })
 
+      await step('Tick all three agreements and complete sign-up')
       // Guide step 3: accept the agreements (three gates — see T7) and finish.
       await inviteePage.locator('#dataConsent').click()
       await inviteePage.locator('#privacyPolicy').click()
@@ -126,6 +149,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       await expect(inviteePage.getByRole('button', { name: 'Complete Sign Up' })).toBeEnabled()
       await inviteePage.getByRole('button', { name: 'Complete Sign Up' }).click()
 
+      await step('The new user lands on Projects with an active account')
       // Expected: non-owner invitee lands on Projects…
       await inviteePage.waitForURL('**/projects', { timeout: 20_000 })
       // …and the account is now fully active (durable check via API).
@@ -139,6 +163,11 @@ test.describe('AUTH Authentication and onboarding', () => {
     }
   })
 
+  /**
+   * Requirement: account setup cannot be finished with a missing first name or
+   * without every agreement ticked, and the account is not active until setup
+   * is complete.
+   */
   test('AUTH-03 account setup validation', { annotation: { type: 'uat-id', description: 'AUTH-03' } }, async ({
     browser,
     teOwner,
@@ -154,6 +183,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       invitee
     )
     try {
+      await step('Next stays disabled until the first name is filled in')
       // Guide step 1: an empty first name blocks progress — Next stays
       // disabled even with title + surname filled (isValid needs all three).
       await inviteePage.getByText('Select a title').click()
@@ -166,6 +196,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       await next.click()
       await inviteePage.waitForURL('**/create-account/terms', { timeout: 15_000 })
 
+      await step('Complete Sign Up stays disabled with one or no agreements ticked')
       // Guide step 2: agreements gate the finish button — one ticked: no;
       // none ticked: no; all ticked: yes. (Three checkboxes — see T7.)
       const done = inviteePage.getByRole('button', { name: 'Complete Sign Up' })
@@ -178,6 +209,7 @@ test.describe('AUTH Authentication and onboarding', () => {
         'setup not marked complete before the agreements'
       ).toBeNull()
 
+      await step('The account is not active before setup is complete')
       // Guide expected: "not marked active before setup completes" — the
       // durable flag is accepted_terms, still false at this point.
       expect((await whoami(inviteePage)).accepted_terms).toBe(false)
@@ -185,6 +217,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       await inviteePage.locator('#dataConsent').click()
       await inviteePage.locator('#privacyPolicy').click()
       await inviteePage.locator('#termsOfUse').click()
+      await step('With every agreement ticked, Complete Sign Up becomes available')
       await expect(done, 'all agreements → enabled').toBeEnabled()
       // Deliberately NOT completed: the guide only asserts the blocked
       // states here; AUTH-02 covers the successful completion.
@@ -193,6 +226,10 @@ test.describe('AUTH Authentication and onboarding', () => {
     }
   })
 
+  /**
+   * Requirement: a sign-in link works only once: reusing it gives no access,
+   * and asking for a new link gives a fresh one that works.
+   */
   test('AUTH-04 expired or reused authentication link', { annotation: { type: 'uat-id', description: 'AUTH-04' } }, async ({
     page,
     browser,
@@ -200,6 +237,7 @@ test.describe('AUTH Authentication and onboarding', () => {
     test.info().annotations.push({ type: 'priority', description: 'High' })
     const email = UAT_EMAILS['TE-ORGV'] // own address — see Mailpit race rule
 
+    await step('Sign in once with an emailed link')
     // Request + consume a link once.
     const seen = await requestLoginLink(page, email)
     const mail = await waitForEmail(email, { ignoreIds: seen })
@@ -211,6 +249,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       timeout: 15_000,
     })
 
+    await step('Reusing the same link in a new browser gives no access')
     // Guide step 1: replaying the consumed link must grant no access.
     // Fresh context so the callback's sessionStorage `auth_code_used_`
     // guard doesn't mask the backend's own single-use check.
@@ -228,6 +267,7 @@ test.describe('AUTH Authentication and onboarding', () => {
       await replay.close()
     }
 
+    await step('Ask for a new link: it is different and signs in')
     // Guide step 2: restart sign-in and get a FRESH link that works.
     const seen2 = await requestLoginLink(page, email)
     const mail2 = await waitForEmail(email, { ignoreIds: seen2 })
