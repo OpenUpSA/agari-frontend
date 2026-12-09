@@ -206,7 +206,7 @@ export async function loginViaMagicLink(page: Page, email: string): Promise<void
 // ---------------------------------------------------------------------------
 
 /**
- * API origin for a SPA origin. The local stack rewrites folio to
+ * API origin for a SPA origin. The local stack rewrites the platform URL to
  * `api.<host>` at image build time (agari-stack/images/Dockerfile.frontend);
  * staging/production put the API on another domain, so set
  * `AGARI_UAT_API_URL` explicitly when running against those.

@@ -5,7 +5,7 @@ import { InviteMembersDialog } from '@/components/custom/settings/InviteMembersD
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog'
 import { SettingsSkeleton } from '@/components/custom/settings/SettingsSkeleton'
 import { organisationService } from '@/services/organisationService'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { toast } from 'sonner'
 
 interface SettingsMembersScreenProps {
@@ -84,7 +84,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
       let userData: any = null;
       
       try {
-        const orgResponse = await folioApi.listOrganisationMembers(organisationId);
+        const orgResponse = await platformApi.listOrganisationMembers(organisationId);
         
         if (orgResponse.ok) {
           const orgData = await orgResponse.json();
@@ -131,7 +131,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
         const results = await Promise.allSettled(
           userAssignedProjectIds.map(async (projectId) => {
             try {
-              const response = await folioApi.getProject(projectId);
+              const response = await platformApi.getProject(projectId);
               
               if (response.ok) {
                 const projectData = await response.json();
@@ -217,7 +217,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
             batch.map(async (projectRole) => {
               if (projectRole.active) {
                 try {
-                  await folioApi.updateProjectUserRole(projectRole.projectId, {
+                  await platformApi.updateProjectUserRole(projectRole.projectId, {
                     user_id: manageRoleDialog.member!.id,
                     role: projectRole.role,
                     redirect_uri: window.location.origin,
@@ -246,7 +246,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
 
   const handleDisableMember = React.useCallback(async (member: OrgMember) => {
     try {
-      await folioApi.disableUser(member.id);
+      await platformApi.disableUser(member.id);
       toast.success(`Successfully disabled ${member.name}`);
       queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
     } catch (error) {
@@ -257,7 +257,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
 
   const handleEnableMember = React.useCallback(async (member: OrgMember) => {
     try {
-      await folioApi.enableUser(member.id);
+      await platformApi.enableUser(member.id);
       toast.success(`Successfully enabled ${member.name}`);
       queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
     } catch (error) {
@@ -268,7 +268,7 @@ export function SettingsMembersScreen({ organisationId }: SettingsMembersScreenP
 
   const handleDeleteMember = React.useCallback(async (member: OrgMember) => {
     try {
-      await folioApi.removeMemberFromOrganisation(organisationId, { user_id: member.id });
+      await platformApi.removeMemberFromOrganisation(organisationId, { user_id: member.id });
       toast.success(`Successfully removed ${member.name} from the organisation`);
       queryClient.invalidateQueries({ queryKey: ['org', 'members', organisationId] });
     } catch (error) {

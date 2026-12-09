@@ -43,9 +43,6 @@ export interface ProjectSubmissionsPanelProps {
     studyId?: string;
     error?: string;
   }) => void
-  onViewData?: (submissionId: string) => void
-  onDownloadDetails?: (submissionId: string) => void
-  onPublishedDetails?: (submissionId: string) => void
   onViewSubmission?: (submissionId: string) => void
   onRefresh?: () => void
 }
@@ -58,9 +55,6 @@ export function ProjectSubmissionsPanel({
   loading = false,
   policy,
   onUpload,
-  onViewData,
-  onDownloadDetails,
-  onPublishedDetails,
   onViewSubmission,
   onRefresh,
 }: ProjectSubmissionsPanelProps) {

@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Logo, Spinner } from "@/components/custom"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { folioApi } from "@/utils/apiClient"
+import { platformApi } from "@/utils/apiClient"
 
 function StepIndicator({ currentStep, totalSteps }: { currentStep: number; totalSteps: number }) {
   return (
@@ -40,7 +40,7 @@ export function TermsConditionsScreen() {
     setSaving(true)
     
     try {
-      const userInfoResponse = await folioApi.getUserInfo()
+      const userInfoResponse = await platformApi.getUserInfo()
       const userInfo = await userInfoResponse.json()
       
       if (!userInfo.user_id) {
@@ -48,7 +48,7 @@ export function TermsConditionsScreen() {
       }
   
       try {
-        await folioApi.updateUserProfile(userInfo.user_id, {
+        await platformApi.updateUserProfile(userInfo.user_id, {
           accepted_terms: true,
           accepted_governance: true
         })

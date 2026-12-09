@@ -8,7 +8,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { ProjectDetailsPanel, type ProjectDetailsForm } from '@/components/custom/project/ProjectDetailsPanel'
 import { ProjectCard } from '@/components/custom/project/ProjectCard'
 import { projectService } from '@/services/projectService'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { toast } from 'sonner'
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -51,7 +51,7 @@ const fetchUserAndOrganization = async (): Promise<{
   organization: Organization | null;
 }> => {
   try {
-    const response = await folioApi.getUserInfo();
+    const response = await platformApi.getUserInfo();
     if (!response.ok) {
       return { userInfo: null, organization: null };
     }
@@ -68,7 +68,7 @@ const fetchUserAndOrganization = async (): Promise<{
       const orgId = userInfo.organisation_id[0];
       
       try {
-        const orgResponse = await folioApi.getOrganisation(orgId);
+        const orgResponse = await platformApi.getOrganisation(orgId);
         if (orgResponse.ok) {
           const orgData = await orgResponse.json();
           organization = {
@@ -465,7 +465,7 @@ export function ProjectsIndexScreen() {
 
   const { data: pathogensData } = useQuery({
     queryKey: ['pathogens'],
-    queryFn: () => folioApi.listPathogens(),
+    queryFn: () => platformApi.listPathogens(),
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     refetchOnMount: false,

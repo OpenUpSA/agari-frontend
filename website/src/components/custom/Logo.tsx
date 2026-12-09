@@ -1,5 +1,5 @@
 import { useUserPrefs } from "@/hooks/useUserPrefs";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 interface LogoProps {
   className?: string;
@@ -26,14 +26,13 @@ export function Logo({ className = "", align = "center", themeOverride }: LogoPr
 
   return (
     <div className={`flex ${alignmentClass} ${className}`}>
-      <div
-        className="w-[71px] h-[33px]"
-        style={{
-          backgroundImage: `url(${bgUrl})`,
-          backgroundSize: '70.6px 32.7px',
-          backgroundPosition: 'center',
-        }}
-      />
+      {/* Drawn at the SVG's own 72x34 size: the old background image was
+          scaled to 70.6x32.7 and centred on fractional pixels, which blurred it. */}
+      {bgUrl ? (
+        <img src={bgUrl} alt="AGARI" width={72} height={34} className="block" />
+      ) : (
+        <div className="w-[72px] h-[34px]" />
+      )}
     </div>
   );
 }

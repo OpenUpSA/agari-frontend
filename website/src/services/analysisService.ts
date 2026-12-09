@@ -1,14 +1,4 @@
-import { folioApi, songApi } from '@/utils/apiClient';
-import { md5 } from 'js-md5';
-
-export interface AnalysisFile {
-  fileName: string;
-  fileType: string;
-  fileSize: number;
-  fileAccess: string;
-  dataType: string;
-  fileMd5sum: string;
-}
+import { platformApi } from '@/utils/apiClient';
 
 export class ValidationError extends Error {
   public fieldErrors: Array<{ field: string; message: string }>;
@@ -77,123 +67,9 @@ export interface UploadedFile {
 }
 
 class AnalysisService {
-  private determineFileType(fileName: string): string {
-    const name = fileName.toLowerCase();
-    if (name.endsWith('.tsv')) return 'TSV';
-    if (name.endsWith('.csv')) return 'CSV';
-    if (name.endsWith('.fasta') || name.endsWith('.fa')) return 'FASTA';
-    if (name.endsWith('.fastq') || name.endsWith('.fq')) return 'FASTQ';
-    return 'TXT';
-  }
-
-  private parseSONGValidationErrors(errorResponse: any): Array<{ field: string; message: string }> {
-    if (!errorResponse.message) return [];
-    
-    const parts = errorResponse.message.split(' - ');
-    if (parts.length < 2) return [];
-    
-    const validationPart = parts[1];
-    
-    const errors = validationPart.split(',#/').map((err: string, index: number) => {
-      const fullError = index === 0 ? err : '#/' + err;
-      
-      const colonIndex = fullError.indexOf(': ');
-      if (colonIndex === -1) return null;
-      
-      const field = fullError.substring(0, colonIndex).replace('#/', '').trim();
-      const message = fullError.substring(colonIndex + 2).trim();
-      
-      return { field, message };
-    }).filter(Boolean);
-    
-    return errors as Array<{ field: string; message: string }>;
-  }
-
-  private async getPathogenData(pathogenId?: string): Promise<{ name?: string; scientific_name?: string } | undefined> {
-    if (!pathogenId) return undefined
-    
-    try {
-      const pathogenData = await folioApi.getPathogen(pathogenId)
-      return pathogenData
-    } catch (error) {
-      return undefined
-    }
-  }
-
-  async listAnalyses(studyId: string) {
-    try {
-      const response = await songApi.getAnalyses(studyId, 'analysisStates=PUBLISHED,UNPUBLISHED');
-      
-      if (response.ok) {
-        const data = await response.json();
-        return Array.isArray(data) ? data : data.analyses || [];
-      }
-      
-      return [];
-    } catch (error) {
-      return [];
-    }
-  }
-
-  async getAnalysis(studyId: string, analysisId: string) {
-    try {
-      const response = await songApi.getAnalysis(studyId, analysisId);
-      if (response.ok) {
-        const analysis = await response.json();
-        return analysis;
-      }
-      if (response.status === 404) {
-        return null;
-      }
-    } catch (error) {
-    }
-    
-    return null;
-  }
-
-  async publishAnalysis(studyId: string, analysisId: string) {
-    const response = await folioApi.publishSubmission2(studyId, analysisId);
-    
-    if (!response.ok) {
-      let errorMessage = `Failed to publish analysis: ${response.status} ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.message || errorData.error) {
-          errorMessage = errorData.message || errorData.error;
-        }
-      } catch (parseError) {}
-      
-      const error = new Error(errorMessage);
-      (error as any).status = response.status;
-      throw error;
-    }
-    
-    return await response.json();
-  }
-
-  async unpublishAnalysis(studyId: string, analysisId: string) {
-    const response = await folioApi.unpublishSubmission2(studyId, analysisId);
-    
-    if (!response.ok) {
-      let errorMessage = `Failed to unpublish analysis: ${response.status} ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.message || errorData.error) {
-          errorMessage = errorData.message || errorData.error;
-        }
-      } catch (parseError) {}
-      
-      const error = new Error(errorMessage);
-      (error as any).status = response.status;
-      throw error;
-    }
-    
-    return await response.json();
-  }
-
   async deleteSubmissionFile(projectId: string, submissionId: string, fileId: string): Promise<void> {
     try {
-      const response = await folioApi.deleteSubmission2File(projectId, submissionId, fileId);
+      const response = await platformApi.deleteSubmissionFile(projectId, submissionId, fileId);
       
       if (!response.ok) {
         if (response.status === 404) {
@@ -214,22 +90,6 @@ class AnalysisService {
       }
       throw new Error('Delete file failed: Unknown error');
     }
-  }
-
-  private async calculateMD5(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const buffer = event.target?.result as ArrayBuffer;
-          resolve(md5(buffer));
-        } catch (err) {
-          reject(err);
-        }
-      };
-      reader.onerror = () => reject(new Error('File read failed'));
-      reader.readAsArrayBuffer(file);
-    });
   }
 
   async submitAnalysisMetadata(data: {
@@ -253,7 +113,7 @@ class AnalysisService {
       
       onProgress?.(20, 'Creating submission...');
 
-      const submissionResponse = await folioApi.createSubmission2(projectId, {
+      const submissionResponse = await platformApi.createSubmission(projectId, {
         submission_name: data.name
       });
 
@@ -286,7 +146,7 @@ class AnalysisService {
 
           let uploadResponse: Response;
           try {
-            uploadResponse = await folioApi.uploadFileToSubmission2(
+            uploadResponse = await platformApi.uploadSubmissionFile(
               projectId,
               submissionId,
               formData
@@ -308,7 +168,7 @@ class AnalysisService {
         // behind looking like a real submission (UAT FAIL-06). Best effort —
         // if the connection is down this fails too and the empty draft stays.
         try {
-          await folioApi.deleteSubmission2(projectId, submissionId);
+          await platformApi.deleteSubmission(projectId, submissionId);
         } catch (rollbackError) {
           console.warn('Could not remove the incomplete submission:', rollbackError);
         }

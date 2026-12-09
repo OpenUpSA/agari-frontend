@@ -69,8 +69,8 @@ async function submissionByName(
 ): Promise<{ pid: string; sid: string }> {
   const pid = await projectIdByName(page, projectName)
   const { base, headers } = await apiHeaders(page)
-  const res = await fetch(`${base}/projects/${pid}/submissions2`, { headers })
-  expect(res.ok, `GET submissions2 ${res.status}`).toBe(true)
+  const res = await fetch(`${base}/projects/${pid}/submissions`, { headers })
+  expect(res.ok, `GET submissions ${res.status}`).toBe(true)
   const sub = asList(await res.json(), 'results', 'submissions').find(
     (s: any) => (s.submission_name ?? s.name) === submissionName
   )
@@ -151,13 +151,13 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   {
     const { sid: draftSid } = await submissionByName(teC1.page, 'Project A', 'UAT-A draft')
     const { base, headers } = await apiHeaders(teC2.page)
-    const list = await fetch(`${base}/projects/${pid}/submissions2`, { headers })
+    const list = await fetch(`${base}/projects/${pid}/submissions`, { headers })
     expect(list.ok, `C2 submissions list ${list.status}`).toBe(true)
     const names = asList(await list.json(), 'results', 'submissions').map((x: any) => x.submission_name ?? x.name)
     expect(names, "C2's list excludes C1's draft").not.toContain('UAT-A draft')
-    const detail = await fetch(`${base}/projects/${pid}/submissions2/${draftSid}`, { headers })
+    const detail = await fetch(`${base}/projects/${pid}/submissions/${draftSid}`, { headers })
     expect(detail.status, "C2 opening C1's draft").toBe(404)
-    const pub = await postJson(teC2.page, `/projects/${pid}/submissions/${draftSid}/publish2`, { ack: true })
+    const pub = await postJson(teC2.page, `/projects/${pid}/submissions/${draftSid}/publish`, { ack: true })
     expect([403, 404], `C2 publishing C1's draft must be refused, got ${pub.status}: ${pub.text}`).toContain(pub.status)
   }
 
@@ -173,17 +173,15 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
   // publishable (unpublish returns isolates to VALIDATED).
   const { sid } = await submissionByName(teC1.page, 'Project A', 'UAT-A draft')
   try {
-    // NOTE: action routes are singular /submissions/ (only list+detail are
-    // submissions2/). Path straightened after a Django 404 page exposed it.
-    const pub = await postJson(teC1.page, `/projects/${pid}/submissions/${sid}/publish2`, { ack: true })
+    const pub = await postJson(teC1.page, `/projects/${pid}/submissions/${sid}/publish`, { ack: true })
     expect(pub.ok, `publish own draft ${pub.status}: ${pub.text}`).toBe(true)
     const after = await submissionByName(teC1.page, 'Project A', 'UAT-A draft')
     const { base, headers } = await apiHeaders(teC1.page)
-    const check = await fetch(`${base}/projects/${after.pid}/submissions2`, { headers })
+    const check = await fetch(`${base}/projects/${after.pid}/submissions`, { headers })
     const listed = asList(await check.json(), 'results', 'submissions').find((s: any) => (s.submission_name ?? s.name) === 'UAT-A draft')
     expect(String(listed?.status)).toBe('published')
   } finally {
-    const unpub = await postJson(teC1.page, `/projects/${pid}/submissions/${sid}/unpublish2`, { ack: true })
+    const unpub = await postJson(teC1.page, `/projects/${pid}/submissions/${sid}/unpublish`, { ack: true })
     expect(unpub.ok, `unpublish restore ${unpub.status}: ${unpub.text}`).toBe(true)
   }
 })
@@ -210,11 +208,11 @@ test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', descripti
   {
     const { sid: draftSid } = await submissionByName(teOwner.page, 'Project A', 'UAT-A draft')
     const { base, headers } = await apiHeaders(teView.page)
-    const list = await fetch(`${base}/projects/${pid}/submissions2`, { headers })
+    const list = await fetch(`${base}/projects/${pid}/submissions`, { headers })
     expect(list.ok, `viewer submissions list ${list.status}`).toBe(true)
     const statuses = asList(await list.json(), 'results', 'submissions').map((x: any) => String(x.status))
     expect(statuses.filter((st) => st !== 'published'), 'viewer sees no unpublished submissions').toEqual([])
-    const detail = await fetch(`${base}/projects/${pid}/submissions2/${draftSid}`, { headers })
+    const detail = await fetch(`${base}/projects/${pid}/submissions/${draftSid}`, { headers })
     expect(detail.status, 'viewer opening a draft').toBe(404)
   }
 
@@ -288,7 +286,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
   // and user").
   const { sid } = await submissionByName(tePadm.page, 'Project A', 'UAT-A draft')
   try {
-    const pub = await postJson(tePadm.page, `/projects/${pid}/submissions/${sid}/publish2`, { ack: true })
+    const pub = await postJson(tePadm.page, `/projects/${pid}/submissions/${sid}/publish`, { ack: true })
     expect(pub.ok, `admin publish ${pub.status}: ${pub.text}`).toBe(true)
 
     // (goto, not reload — apiHeaders above may have moved this page)
@@ -340,7 +338,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
       ).toContain('UAT Project Admin')
     }
   } finally {
-    const unpub = await postJson(tePadm.page, `/projects/${pid}/submissions/${sid}/unpublish2`, { ack: true })
+    const unpub = await postJson(tePadm.page, `/projects/${pid}/submissions/${sid}/unpublish`, { ack: true })
     expect(unpub.ok, `unpublish restore ${unpub.status}: ${unpub.text}`).toBe(true)
   }
 })

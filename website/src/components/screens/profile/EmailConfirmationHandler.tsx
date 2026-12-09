@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearch, useNavigate } from '@tanstack/react-router'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { authService } from '@/services/authService'
 import { XCircle, CheckCircle } from 'lucide-react'
 import { Spinner } from '@/components/custom/Spinner'
@@ -33,7 +33,7 @@ export function EmailConfirmationHandler() {
       }
 
       try {
-        const response = await folioApi.confirmEmailChange(token)
+        const response = await platformApi.confirmEmailChange(token)
         
         authService.setTokenFromResponse(response)
         

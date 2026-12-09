@@ -7,7 +7,7 @@ on:
 
 jobs:
   tests:
-    name: Tests
+    name: Build
     uses: ./.github/workflows/_tests.yml
 
   deploy:
@@ -19,7 +19,13 @@ jobs:
       - name: Trigger dev hook
         env:
           DEPLOY_URL: ${{ secrets.DEV_DEPLOY_URL }}
+        # A fork has no deploy hook: build only, and say so.
         run: |
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "::notice::DEV_DEPLOY_URL is not set; skipping the deploy"
+            echo "no deploy hook configured" > deploy.log
+            exit 0
+          fi
           curl -sfL "$DEPLOY_URL" -o deploy.log
           echo '---- deploy.log ----'
           cat deploy.log

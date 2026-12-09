@@ -1,4 +1,4 @@
-import { folioApi, type FolioSearchPayload } from '@/utils/apiClient'
+import { platformApi, type SearchPayload } from '@/utils/apiClient'
 import type { PathogenCaseRow } from '@/components/custom/grid/pathogenColumns/types'
 
 type ElasticTotal = number | { value: number; relation: string }
@@ -28,17 +28,17 @@ export interface ProjectSampleDocument extends Record<string, unknown> {
   reference_genome_accession?: string
 }
 
-interface FolioSearchHit<T = ProjectSampleDocument> {
+interface SearchHit<T = ProjectSampleDocument> {
   _id: string
   _source: T
   sort?: unknown[]
   highlight?: Record<string, unknown>
 }
 
-interface FolioSearchResponse<T = ProjectSampleDocument> {
+interface SearchResponse<T = ProjectSampleDocument> {
   hits?: {
     total?: ElasticTotal
-    hits: Array<FolioSearchHit<T>>
+    hits: Array<SearchHit<T>>
   }
   aggregations?: Record<string, unknown>
   took?: number
@@ -156,7 +156,7 @@ const buildFilterClause = (filter: ProjectSearchFilter): Record<string, unknown>
 const buildSearchPayload = (
   options: ProjectCaseSearchOptions,
   pagination: { from: number; size: number }
-): FolioSearchPayload => {
+): SearchPayload => {
   const mustClauses = options.additionalMust ? [...options.additionalMust] : []
   const filterClauses: Record<string, unknown>[] = []
 
@@ -220,7 +220,7 @@ const buildSearchPayload = (
     query = { match_all: {} }
   }
 
-  const payload: FolioSearchPayload = {
+  const payload: SearchPayload = {
     query,
     from: pagination.from,
     size: pagination.size,
@@ -237,13 +237,13 @@ const buildSearchPayload = (
   return payload
 }
 
-const executeSearch = async <T = ProjectSampleDocument>(payload: FolioSearchPayload): Promise<FolioSearchResponse<T>> => {
-  const response = await folioApi.search(payload)
+const executeSearch = async <T = ProjectSampleDocument>(payload: SearchPayload): Promise<SearchResponse<T>> => {
+  const response = await platformApi.search(payload)
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Folio search failed: ${response.status} ${errorText}`)
+    throw new Error(`Search failed: ${response.status} ${errorText}`)
   }
-  return response.json() as Promise<FolioSearchResponse<T>>
+  return response.json() as Promise<SearchResponse<T>>
 }
 
 const coerceString = (value: unknown): string => {
@@ -256,7 +256,7 @@ const coerceString = (value: unknown): string => {
   return String(value)
 }
 
-const resolveSampleId = (hit: FolioSearchHit<ProjectSampleDocument>): string => {
+const resolveSampleId = (hit: SearchHit<ProjectSampleDocument>): string => {
   const source = hit._source || {}
   const candidate = (source.id ||
     source.sample_id ||
@@ -272,7 +272,7 @@ const resolveSampleId = (hit: FolioSearchHit<ProjectSampleDocument>): string => 
 }
 
 const transformSearchHitToCaseRow = (
-  hit: FolioSearchHit<ProjectSampleDocument>,
+  hit: SearchHit<ProjectSampleDocument>,
   fallbackPathogenType?: string
 ): PathogenCaseRow => {
   const source = hit._source || {}

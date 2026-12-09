@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Plus, MoreHorizontal, Slash } from 'lucide-react';
 import { ManageRoleDialog } from '@/components/custom/project/ManageRoleDialog';
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { projectService } from '@/services/projectService';
 import { organisationService } from '@/services/organisationService';
 import { inviteService } from '@/services/inviteService';
@@ -116,7 +116,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       const batchResults = await Promise.allSettled(
         batch.map(async (projectId) => {
           try {
-            const response = await folioApi.getProject(projectId);
+            const response = await platformApi.getProject(projectId);
             if (response.ok) {
               const projectData = await response.json();
               const project = { id: projectData.id, title: projectData.name || 'Untitled' };
@@ -163,7 +163,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
       if (!projectId) return;
       
       try {
-        const response = await folioApi.getActivityLog(projectId);
+        const response = await platformApi.getActivityLog(projectId);
         if (!response.ok) {
           console.warn('Failed to fetch activity log');
           return;
@@ -257,7 +257,7 @@ export const ProjectMembersSection: React.FC<ProjectMembersSectionProps> = ({
         
         if (organizationId && pendingInvites.length > 0) {
           try {
-            const orgResponse = await folioApi.listOrganisationMembers(organizationId);
+            const orgResponse = await platformApi.listOrganisationMembers(organizationId);
             
             if (orgResponse.ok) {
               const orgData = await orgResponse.json();
@@ -360,7 +360,7 @@ useEffect(() => {
         setLoading(true);
         setError(null);
         
-        const usersResponse = await folioApi.listProjectUsers(projectId);
+        const usersResponse = await platformApi.listProjectUsers(projectId);
         
         let confirmedUsers: ProjectMember[] = [];
         
@@ -467,7 +467,7 @@ useEffect(() => {
         if (organizationId) {
           setTimeout(async () => {
             try {
-              const orgResponse = await folioApi.listOrganisationMembers(organizationId);
+              const orgResponse = await platformApi.listOrganisationMembers(organizationId);
               
               if (orgResponse.ok) {
                 const orgData = await orgResponse.json();
@@ -567,7 +567,7 @@ useEffect(() => {
       
       if (organizationId) {
         try {
-          const orgResponse = await folioApi.listOrganisationMembers(organizationId);
+          const orgResponse = await platformApi.listOrganisationMembers(organizationId);
           
           if (orgResponse.ok) {
             const orgData = await orgResponse.json();
@@ -582,7 +582,7 @@ useEffect(() => {
       
       if (!userData) {
         try {
-          const currentProjectResponse = await folioApi.listProjectUsers(projectId!);
+          const currentProjectResponse = await platformApi.listProjectUsers(projectId!);
           if (currentProjectResponse.ok) {
             const currentProjectData = await currentProjectResponse.json();
             
@@ -634,7 +634,7 @@ useEffect(() => {
         
         let currentProject: {id: string; title: string} | null = null;
         try {
-          const response = await folioApi.getProject(projectId!);
+          const response = await platformApi.getProject(projectId!);
           if (response.ok) {
             const projectData = await response.json();
             currentProject = { id: projectData.id, title: projectData.name || 'Current Project' };
@@ -709,7 +709,7 @@ useEffect(() => {
           throw new Error('Organization ID is required for organization role changes');
         }
 
-        await folioApi.addMemberToOrganisation(organizationId, {
+        await platformApi.addMemberToOrganisation(organizationId, {
           user_id: manageRoleDialog.member.id,
           email: manageRoleDialog.member.email,
           role: orgRole,
@@ -748,7 +748,7 @@ useEffect(() => {
       toast.success(`Successfully updated role for ${memberName}`);
       setManageRoleDialog({ open: false, member: null, projectRoles: [], availableProjects: [] });
       
-      const usersResponse = await folioApi.listProjectUsers(projectId);
+      const usersResponse = await platformApi.listProjectUsers(projectId);
       
       let confirmedUsers: ProjectMember[] = [];
       
@@ -786,7 +786,7 @@ useEffect(() => {
       
       toast.success(`Successfully removed ${member.name} from the project`);
       
-      const usersResponse = await folioApi.listProjectUsers(projectId);
+      const usersResponse = await platformApi.listProjectUsers(projectId);
       
       let confirmedUsers: ProjectMember[] = [];
       

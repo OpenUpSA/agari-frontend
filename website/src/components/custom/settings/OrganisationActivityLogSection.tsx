@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { usePermissions } from '@/hooks/usePermissions';
 import { InlineLoading } from '@/components/custom/empty/InlineLoading';
 import { AccessDeniedNotice } from '@/components/custom/AccessDeniedNotice';
-import { folioApi } from '@/utils/apiClient';
+import { platformApi } from '@/utils/apiClient';
 import { 
   mapBackendLogToFrontend, 
   deduplicateActivityLogEntries,
@@ -51,7 +51,7 @@ export function OrganisationActivityLogSection({
         setLoading(true);
         setError(null);
         
-        const response = await folioApi.getActivityLog(organisationId, { page: 1, limit: 100 });
+        const response = await platformApi.getActivityLog(organisationId, { page: 1, limit: 100 });
         
         if (!response.ok) {
           const errorText = await response.text();
@@ -158,7 +158,7 @@ export function OrganisationActivityLogSection({
     const interval = setInterval(() => {
       const fetchActivityLog = async () => {
         try {
-          const response = await folioApi.getActivityLog(organisationId, { page: 1, limit: 100 });
+          const response = await platformApi.getActivityLog(organisationId, { page: 1, limit: 100 });
           if (!response.ok) return;
           
           const data = await response.json() as PaginatedActivityLogResponse;
@@ -248,6 +248,7 @@ export function OrganisationActivityLogSection({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     
     toast.success('Activity log downloaded successfully');
   }, [allActivityLog]);

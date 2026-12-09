@@ -2,7 +2,7 @@ import React, { createContext, useContext, useMemo, useState, useCallback, useEf
 import { useOnboardingStore } from '@/hooks/useOnboardingStore'
 import { authService } from '@/services/authService'
 import { projectService } from '@/services/projectService'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { useTokenManager } from '@/hooks/useTokenManager'
 
 type Role = 'Owner' | 'Organisation Admin' | 'Organisation Contributor' | 'Organisation Viewer' | 'Contributor' | 'Viewer'
@@ -104,7 +104,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       
       if (userInfo && userInfo.user_id) {
         const userResponse = await fetchWithTimeoutAndRetry(
-          () => folioApi.getUser(userInfo.user_id),
+          () => platformApi.getUser(userInfo.user_id),
           20000,
           3,
           2000

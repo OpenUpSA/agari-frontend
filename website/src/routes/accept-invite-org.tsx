@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState, useRef } from 'react'
-import { folioApi } from '@/utils/apiClient'
+import { platformApi } from '@/utils/apiClient'
 import { authService } from '@/services/authService'
 import { Logo } from '@/components/custom/Logo'
 import { useQueryClient } from '@tanstack/react-query'
@@ -34,7 +34,7 @@ function AcceptInviteOrgScreen() {
           return
         }
     
-        const data = await folioApi.acceptOrganisationInvite(token)
+        const data = await platformApi.acceptOrganisationInvite(token)
         
         if (data.access_token) {
           authService.storeAccessToken(data.access_token)
@@ -52,7 +52,7 @@ function AcceptInviteOrgScreen() {
         let needsOnboarding = true
         
         try {
-          const userResponse = await folioApi.getUser(userId)
+          const userResponse = await platformApi.getUser(userId)
           const userData = await userResponse.json()
           
           needsOnboarding = !(userData.name && userData.surname)

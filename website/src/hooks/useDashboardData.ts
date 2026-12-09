@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import africaTree from '@/constants/provinces'
 import { MAP_FILTER_FIELDS, type MapFilterFieldId } from '@/constants/mapFilters'
 import { COUNTRY_ALIASES, normalizeCountryKey, normalizeLabel, normalizeProvinceKey } from '@/constants/locationAliases'
-import { folioApi, type FolioSearchPayload } from '@/utils/apiClient'
+import { platformApi, type SearchPayload } from '@/utils/apiClient'
 
 const AGG_KEY = 'monthly_geo_lineage_pathogen_counts'
 //: Dashboard-card composite: ``status`` exists on every matched document,
@@ -90,7 +90,7 @@ const buildCompositeSources = (facetField: string) => (afterKey?: Record<string,
   return composite
 }
 
-const buildPayload = (afterKeys?: Record<string, Record<string, unknown>>): FolioSearchPayload => {
+const buildPayload = (afterKeys?: Record<string, Record<string, unknown>>): SearchPayload => {
   const aggEntries: Record<string, unknown> = {}
   Object.values(MAP_FILTER_FIELDS)
     .filter((f) => f.sourceField)
@@ -152,10 +152,10 @@ const fetchDashboardBuckets = async (): Promise<{ rowsByFacet: Record<string, Da
 
   while (keepPaging) {
     const payload = buildPayload(afterKeys)
-    const response = await folioApi.search(payload)
+    const response = await platformApi.search(payload)
     if (!response.ok) {
       const errorText = await response.text().catch(() => '')
-      throw new Error(`Folio search failed: ${response.status} ${errorText}`)
+      throw new Error(`Search failed: ${response.status} ${errorText}`)
     }
     const body = await response.json()
     keepPaging = false

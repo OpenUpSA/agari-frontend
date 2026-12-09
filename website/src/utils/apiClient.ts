@@ -1,15 +1,11 @@
-import axios from 'axios';
 import { authService } from '@/services/authService';
 import { serviceUrls } from '@/constants/serviceUrls';
 
 export const API_ENDPOINTS = {
-  get SONG() { return serviceUrls.song; },
-  get SCORE() { return serviceUrls.score; },
-  get FOLIO() { return serviceUrls.folio; },
-  ARRANGER: 'https://apaarranger.sanbi.ac.za/graphql'
+  get PLATFORM() { return serviceUrls.platform; },
 };
 
-export interface FolioSearchPayload {
+export interface SearchPayload {
   query: Record<string, unknown>;
   from?: number;
   size?: number;
@@ -19,11 +15,6 @@ export interface FolioSearchPayload {
   track_total_hits?: boolean | number;
   [key: string]: unknown;
 }
-
-export const apiClient = axios.create({
-  baseURL: API_ENDPOINTS.SONG,
-  timeout: 30000,
-});
 
 type RequestPolicy = {
   timeout: number;
@@ -42,14 +33,6 @@ const REQUEST_POLICY_RULES: Array<{
   policy: RequestPolicy;
 }> = [
   {
-    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise'),
-    policy: { timeout: 60000, maxRetries: 3, retryDelay: 5000 },
-  },
-  {
-    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise-part'),
-    policy: { timeout: 30000, maxRetries: 3, retryDelay: 3000 },
-  },
-  {
     matches: (url, options) =>
       (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST',
     policy: { timeout: 45000, maxRetries: 2, retryDelay: 3000 },
@@ -60,7 +43,7 @@ const REQUEST_POLICY_RULES: Array<{
   },
   {
     matches: (url, options) =>
-      options.method === 'POST' && url.includes('/upload2') && options.body instanceof FormData,
+      options.method === 'POST' && /\/submissions\/[^/]+\/files$/.test(url) && options.body instanceof FormData,
     policy: { timeout: Number.POSITIVE_INFINITY, maxRetries: 1, retryDelay: 0 },
   },
   {
@@ -83,12 +66,6 @@ const REQUEST_POLICY_RULES: Array<{
 
 const resolveRequestPolicy = (url: string, options: RequestInit): RequestPolicy =>
   REQUEST_POLICY_RULES.find((rule) => rule.matches(url, options))?.policy ?? DEFAULT_REQUEST_POLICY;
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
-};
 
 export const makeAuthenticatedRequest = async (url: string, options: RequestInit = {}) => {
   let token = authService.getToken();
@@ -253,118 +230,13 @@ export const makeAuthenticatedRequest = async (url: string, options: RequestInit
   }
 };
 
-export const songApi = {
-  getStudies: () => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/all`),
-  
-  getStudy: (id: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${id}/`),
-  
-  createStudy: (data: any) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${data.studyId}/`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  
-  updateStudy: (id: string, data: any) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${id}/`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-  
-  getAnalyses: (studyId: string, queryParams?: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis${queryParams ? `?${queryParams}` : ''}`),
-  
-  getAnalysis: (studyId: string, analysisId: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/${analysisId}`),
-  
-  publishAnalysis: (studyId: string, analysisId: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/publish/${analysisId}`, {
-      method: 'PUT',
-    }),
-  
-  unpublishAnalysis: (studyId: string, analysisId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SONG}/studies/${studyId}/analysis/unpublish/${analysisId}`, {
-      method: 'POST',
-    }),
-};
-
-export const scoreApi = {
-  initUpload: async (objectId: string, fileSize: number, md5: string) => {
-    const token = authService.getToken();
-    if (!token) throw new Error('No authentication token available');
-    
-    const body = `fileSize=${fileSize}&md5=${md5}&overwrite=true`;
-    
-    try {
-      const response = await fetch(`${API_ENDPOINTS.SCORE}/upload/${objectId}/uploads`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: body,
-      });
-      
-      if (!response.ok) {
-        const responseText = await response.text();
-        throw new Error(`Score API request failed: ${response.status} ${response.statusText} - ${responseText}`);
-      }
-      
-      return response;
-    } catch (error) {
-      throw error;
-    }
-  },
-  
-  finalizePartUpload: (objectId: string, uploadId: string, etag: string | null, md5: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/upload/${objectId}/parts?partNumber=1&etag=${etag}&md5=${md5}&uploadId=${uploadId}`, {
-      method: 'POST',
-    }),
-  
-  finalizeUpload: (objectId: string, uploadId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/upload/${objectId}?uploadId=${uploadId}`, { 
-      method: 'POST' 
-    }),
-  
-  downloadFile: (objectId: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/download/${objectId}`),
-  
-  testAuth: () => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/`),
-  
-  testDownload: async () => {
-    try {
-      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.SCORE}/download/test-object-id`);
-      return { success: response.status !== 403, status: response.status };
-    } catch (error) {
-      const errMsg = getErrorMessage(error);
-      return { 
-        success: false, 
-        error: errMsg, 
-        isCORS: errMsg.includes('CORS') || errMsg.includes('Failed to fetch') 
-      };
-    }
-  },
-};
-
-export const folioApi = {
-  assignUserRole: (data: { user_id: string; realmRoles?: string[]; attributes?: Record<string, string[]> }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        user_id: data.user_id,
-        realmRoles: data.realmRoles,
-        attributes: data.attributes
-      }),
-    }),
-
+export const platformApi = {
   createUser: (data: {
     email: string;
     redirect_uri: string;
     send_email: boolean;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -372,7 +244,7 @@ export const folioApi = {
 
   checkUserExists: async (email: string) => {
     try {
-      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/userid`, {
+      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/info/userid`, {
         method: 'POST',
         body: JSON.stringify({
           email: email
@@ -396,33 +268,27 @@ export const folioApi = {
   },
 
   getUserInfo: () =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/info/whoami`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/info/whoami`, {
       method: 'GET',
     }),
 
   getUser: (userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/${userId}`, {
       method: 'GET',
     }),
 
-  updateUser: (userId: string, data: any) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-
   disableUser: (userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/${userId}`, {
       method: 'DELETE',
     }),
 
   enableUser: (userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/${userId}`, {
       method: 'POST',
     }),
 
   hardDeleteUser: (userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}/hard-delete`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/${userId}/hard-delete`, {
       method: 'DELETE',
     }),
 
@@ -435,7 +301,7 @@ export const folioApi = {
     accepted_terms?: boolean;
     accepted_governance?: boolean;
   }) => {
-    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/${userId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
@@ -459,7 +325,7 @@ export const folioApi = {
       redirectUri = window.location.origin;
     }
     
-    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/email`, {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/email`, {
       method: 'PUT',
       body: JSON.stringify({
         user_id: userId,
@@ -475,7 +341,7 @@ export const folioApi = {
   },
 
   acceptTerms: async (userId: string) => {
-    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/${userId}`, {
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/users/${userId}`, {
       method: 'PUT',
       body: JSON.stringify({ accepted_terms: true }),
     });
@@ -486,11 +352,8 @@ export const folioApi = {
     return response.json();
   },
 
-  listAllUsers: () =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/users/`),
-
   createProject: (data: any) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -511,56 +374,56 @@ export const folioApi = {
     
     const queryString = queryParams.toString();
     return makeAuthenticatedRequest(
-      `${API_ENDPOINTS.FOLIO}/projects/${queryString ? `?${queryString}` : ''}`
+      `${API_ENDPOINTS.PLATFORM}/projects/${queryString ? `?${queryString}` : ''}`
     );
   },
   
-  search: (payload: FolioSearchPayload) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/search/`, {
+  search: (payload: SearchPayload) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/search/`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
   
   getProject: (projectId: string) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`),
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}`),
   
   updateProject: (projectId: string, data: any) => 
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
   
   deleteProject: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}`, {
       method: 'DELETE',
     }),
   
   restoreProject: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/restore/`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/restore/`, {
       method: 'POST',
     }),
 
   addUserToProject: (projectId: string, data: { user_id: string; role: string; redirect_uri?: string; send_email?: boolean }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/users`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   listProjectUsers: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`),
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/users`),
 
   removeUserFromProject: (projectId: string, userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/users/${userId}`, {
       method: 'DELETE',
     }),
 
   getProjectUser: (projectId: string, userId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users/${userId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/users/${userId}`, {
       method: 'GET',
     }),
 
   acceptProjectInvite: async (token: string) => {
-    const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/project/${token}/accept`, {
+    const response = await fetch(`${API_ENDPOINTS.PLATFORM}/invites/project/${token}/accept`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -576,7 +439,7 @@ export const folioApi = {
   },
 
   acceptOrganisationInvite: async (token: string) => {
-    const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/organisation/${token}/accept`, {
+    const response = await fetch(`${API_ENDPOINTS.PLATFORM}/invites/organisation/${token}/accept`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -592,7 +455,7 @@ export const folioApi = {
   },
 
   confirmEmailChange: async (token: string) => {
-    const response = await fetch(`${API_ENDPOINTS.FOLIO}/invites/email/${token}/confirm`, {
+    const response = await fetch(`${API_ENDPOINTS.PLATFORM}/invites/email/${token}/confirm`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -607,145 +470,81 @@ export const folioApi = {
     return response.json();
   },
 
-  createSubmission: (projectId: string, formData: FormData) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions`, {
+  // Submissions: every route lives under /projects/<id>/submissions.
+  createSubmission: (projectId: string, data: { submission_name: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions`, {
       method: 'POST',
-      body: formData,
+      body: JSON.stringify(data),
     }),
 
   listSubmissions: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions`),
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions`),
 
   getSubmission: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}`),
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}`),
 
-  initSubmissionUpload: (projectId: string, submissionId: string, data: {
-    object_id: string;
-    overwrite: boolean;
-    fileSize: number;
-    md5: string;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/upload/init`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  finalizeSubmissionPartUpload: (projectId: string, submissionId: string, data: {
-    object_id: string;
-    upload_id: string;
-    etag: string;
-    part_number: number;
-    md5: string;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/upload/finalise-part`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  finalizeSubmissionUpload: (projectId: string, submissionId: string, data: {
-    object_id: string;
-    upload_id: string;
-    parts: Array<{ part_number: number; etag: string }>;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/upload/finalise`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  createSubmission2: (projectId: string, data: { submission_name: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  listSubmissions2: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2`),
-
-  getSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}`),
-
-  updateSubmission2: (projectId: string, submissionId: string, data: { submission_name: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}`, {
+  updateSubmission: (projectId: string, submissionId: string, data: { submission_name: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
-  deleteSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions2/${submissionId}`, {
+  deleteSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}`, {
       method: 'DELETE',
     }),
 
-  uploadFileToSubmission2: (projectId: string, submissionId: string, formData: FormData) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/upload2`, {
+  uploadSubmissionFile: (projectId: string, submissionId: string, formData: FormData) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/files`, {
       method: 'POST',
       body: formData,
     }),
 
-  deleteSubmission2File: (projectId: string, submissionId: string, fileId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/files2/${fileId}`, {
+  deleteSubmissionFile: (projectId: string, submissionId: string, fileId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/files/${fileId}`, {
       method: 'DELETE',
     }),
 
-  validateSubmission2: (projectId: string, submissionId: string, data: { split_on_fasta_headers: boolean }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/validate2`, {
+  validateSubmission: (projectId: string, submissionId: string, data: { split_on_fasta_headers: boolean }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/validate`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
-
-  getSubmissionValidation2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/validate2`, {
+  getSubmissionValidation: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/validate`, {
       method: 'GET',
     }),
 
-  getSubmissionIsolates2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/isolates`),
-
-  getIsolateSequence2: (projectId: string, submissionId: string, isolateId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/isolates/${isolateId}/sequence`),
-
-  finalizeSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/finalise`, {
+  publishSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/publish`, {
       method: 'POST',
     }),
 
-  publishSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/publish2`, {
-      method: 'POST',
-    }),
-
-  unpublishSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/unpublish2`, {
+  unpublishSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/unpublish`, {
       method: 'POST',
     }),
 
   overwriteSubmission: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/submissions/${submissionId}/overwrite`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/overwrite`, {
       method: 'POST',
     }),
 
   listPathogens: async () => {
-    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`);
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/pathogens/`);
     const data = await response.json();
     return data;
   },
 
   downloadIsolates: (isolateIds: string[]) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/download/isolates`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/download/isolates`, {
       method: 'POST',
       body: JSON.stringify({ isolates: isolateIds }),
     }),
 
   getPathogen: async (pathogenId: string) => {
-    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/${pathogenId}`);
-    return response.json();
-  },
-
-  createPathogen: async (data: { name: string; scientific_name?: string; description?: string }) => {
-    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/pathogens/`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/pathogens/${pathogenId}`);
     return response.json();
   },
 
@@ -756,7 +555,7 @@ export const folioApi = {
     if (params?.limit) queryParams.append('limit', params.limit.toString());
     
     const queryString = queryParams.toString();
-    const fullUrl = `${API_ENDPOINTS.FOLIO}/activity-log/${resourceId}${queryString ? `?${queryString}` : ''}`;
+    const fullUrl = `${API_ENDPOINTS.PLATFORM}/activity-log/${resourceId}${queryString ? `?${queryString}` : ''}`;
     
     return makeAuthenticatedRequest(fullUrl, {
       method: 'GET',
@@ -764,10 +563,8 @@ export const folioApi = {
   },
 
 
-  // Legacy study endpoints removed - use submissions2 system instead
-
   listOrganisations: () =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/`, {
       method: 'GET',
     }),
 
@@ -781,13 +578,13 @@ export const folioApi = {
     url?: string;
     contact_email?: string;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   getOrganisation: (orgId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}`, {
       method: 'GET',
     }),
 
@@ -801,18 +598,18 @@ export const folioApi = {
     url?: string;
     contact_email?: string;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
   deleteOrganisation: (orgId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}`, {
       method: 'DELETE',
     }),
 
   listOrganisationMembers: (orgId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}/members`, {
       method: 'GET',
     }),
 
@@ -824,13 +621,13 @@ export const folioApi = {
     send_email?: boolean;
     force_role?: boolean;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}/members`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   removeMemberFromOrganisation: (orgId: string, data: { user_id: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/members`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/members`, {
       method: 'DELETE',
       body: JSON.stringify(data),
     }),
@@ -841,7 +638,7 @@ export const folioApi = {
     redirect_uri?: string;
     force_role?: boolean;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/members`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}/members`, {
       method: 'POST',
       body: JSON.stringify({
         user_id: data.user_id,
@@ -856,7 +653,7 @@ export const folioApi = {
     new_owner_id: string;
     redirect_uri?: string;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/organisations/${orgId}/owner`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/organisations/${orgId}/owner`, {
       method: 'POST',
       body: JSON.stringify({
         current_owner_id: data.current_owner_id,
@@ -871,7 +668,7 @@ export const folioApi = {
     redirect_uri?: string;
     force_role?: boolean;
   }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.FOLIO}/projects/${projectId}/users`, {
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/users`, {
       method: 'POST',
       body: JSON.stringify({
         user_id: data.user_id,
@@ -880,34 +677,4 @@ export const folioApi = {
         force_role: data.force_role !== undefined ? data.force_role : true,
       }),
     }),
-};
-
-export const arrangerApi = {
-  query: async (operation: string, query: string, variables: Record<string, any> | null = null) => {
-    const token = authService.getToken();
-    const API_KEY = 'CylrqKEFiaRLW';
-    
-    const response = await fetch(`${API_ENDPOINTS.ARRANGER}/${operation}`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'x-api-key': API_KEY,
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
-      body: JSON.stringify({ query, variables: variables || {} }),
-    });
-    
-    if (!response.ok) {
-      throw new Error(`GraphQL request failed: ${response.statusText}`);
-    }
-    
-    const payload = await response.json();
-    
-    if (payload.errors) {
-      throw new Error(JSON.stringify(payload.errors, null, 2));
-    }
-    
-    return payload.data;
-  },
 };

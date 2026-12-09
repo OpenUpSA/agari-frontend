@@ -1,4 +1,4 @@
-// Shared helpers for normalizing geo labels coming from Folio data so they
+// Shared helpers for normalizing geo labels coming from the platform so they
 // align with our provinces tree.
 export const normalizeLabel = (value: string): string =>
   (value || '')

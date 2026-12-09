@@ -1,21 +1,19 @@
 import { getAgariEnv } from '@/runtimeConfig'
 
 type ServiceUrls = {
-  folio: string
-  score: string
-  song: string
+  /** The AGARI platform API (Django). */
+  platform: string
 }
 
+// The host names are the platform's live DNS names. They still read "folio"
+// because the platform took over the old Folio service's domain; renaming them
+// is a DNS/ingress change (agari-stack values), not a code change.
 const prodUrls: ServiceUrls = {
-  folio: 'https://folio-ilifu.openup.org.za',
-  score: 'https://score-ilifu.openup.org.za',
-  song: 'https://song-ilifu.openup.org.za',
+  platform: 'https://folio-ilifu.openup.org.za',
 }
 
 const stagingUrls: ServiceUrls = {
-  folio: 'https://folio-staging.openup.org.za',
-  score: 'https://score-staging.openup.org.za',
-  song: 'https://song-staging.openup.org.za',
+  platform: 'https://folio-staging.openup.org.za',
 }
 
 const getCurrentUrls = () => getAgariEnv() === 'production' ? prodUrls : stagingUrls
