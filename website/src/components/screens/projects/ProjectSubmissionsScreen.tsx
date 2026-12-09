@@ -60,7 +60,7 @@ export function ProjectSubmissionsScreen({ projectId }: ProjectSubmissionsScreen
     queryFn: async (): Promise<SubmissionRow[]> => {
       
       try {
-        const response = await platformApi.listSubmissions2(projectId);
+        const response = await platformApi.listSubmissions(projectId);
         
         if (!response.ok) {
           return [];

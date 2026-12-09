@@ -70,8 +70,8 @@ async function projectIdByName(page: Page, name: string): Promise<string> {
 
 async function submissionsList(page: Page, pid: string): Promise<any[]> {
   const { base, headers } = await apiHeaders(page)
-  const res = await fetch(`${base}/projects/${pid}/submissions2`, { headers })
-  expect(res.ok, `GET submissions2 ${res.status}`).toBe(true)
+  const res = await fetch(`${base}/projects/${pid}/submissions`, { headers })
+  expect(res.ok, `GET submissions ${res.status}`).toBe(true)
   const body = await res.json()
   return body.submissions ?? []
 }
@@ -543,12 +543,12 @@ test('SUBM-08 new version and unpublish', { annotation: { type: 'uat-id', descri
   await dialog.getByRole('button', { name: 'Next' }).click()
   await expect(dialog.locator('#file-upload-input')).toBeAttached()
 
-  // Replace semantics: validate2 requires EXACTLY 1 TSV — the original
+  // Replace semantics: validate requires EXACTLY 1 TSV — the original
   // must be marked for removal before adding the corrected file. (Adding
   // it alongside triggers "Exactly 1 TSV file required, found 2" →
   // status='error' while the UI keeps showing a clean Draft with Publish
   // disabled — verified in source + DB during development; see note.)
-  note('observed-overwrite-pitfall', 'validate2 enforces exactly 1 TSV: uploading a corrected TSV WITHOUT removing the original sets submission.status=error (validate fails) while the UI still shows Draft + Errors (0) and a disabled Publish — the old file must be marked for removal in the dialog first')
+  note('observed-overwrite-pitfall', 'validate enforces exactly 1 TSV: uploading a corrected TSV WITHOUT removing the original sets submission.status=error (validate fails) while the UI still shows Draft + Errors (0) and a disabled Publish — the old file must be marked for removal in the dialog first')
   const oldTsvRow = dialog.locator('div.bg-blue-50').filter({ hasText: 'sample_metadata.tsv' })
   await expect(oldTsvRow, 'existing TSV listed as uploaded').toBeVisible()
   await oldTsvRow.getByRole('button', { name: 'Remove uploaded file' }).click()
@@ -573,7 +573,7 @@ test('SUBM-08 new version and unpublish', { annotation: { type: 'uat-id', descri
     // Guide expects validate + publish again — record the blockage with
     // server-side evidence instead of failing blind.
     const probe = await apiHeaders(teC1.page)
-    const res = await fetch(`${probe.base}/projects/${pidA}/submissions2/${sid02}`, { headers: probe.headers })
+    const res = await fetch(`${probe.base}/projects/${pidA}/submissions/${sid02}`, { headers: probe.headers })
     const body: any = await res.json().catch(() => ({}))
     const tabs = await teC1.page.locator('[role="tablist"]').innerText().catch(() => '(page navigated)')
     note('finding', `F-12: republish unavailable after corrected-version upload — submission.status='${body?.status ?? res.status}' while tabs show "${tabs.replace(/\s+/g, ' ')}" (guide: new version must be validatable and publishable again)`)
@@ -610,7 +610,7 @@ test('SUBM-09 delete a submission', { annotation: { type: 'uat-id', description:
     'another contributor\'s draft is not in Contributor One\'s list'
   ).toBe(false)
   const asC1 = await apiHeaders(teC1.page)
-  const c1Delete = await fetch(`${asC1.base}/projects/${pidA}/submissions2/${otherSid}`, {
+  const c1Delete = await fetch(`${asC1.base}/projects/${pidA}/submissions/${otherSid}`, {
     method: 'DELETE',
     headers: asC1.headers,
   })
@@ -687,7 +687,7 @@ test('SUBM-09 delete a submission', { annotation: { type: 'uat-id', description:
   // viewer DELETE against a submission must be refused. Uses SUBM-02,
   // which nothing after this test needs.
   const asView = await apiHeaders(teView.page)
-  const probe = await fetch(`${asView.base}/projects/${pidA}/submissions2/${sid02}`, {
+  const probe = await fetch(`${asView.base}/projects/${pidA}/submissions/${sid02}`, {
     method: 'DELETE',
     headers: asView.headers,
   })
@@ -709,7 +709,7 @@ test('SUBM suite cleanup (infrastructure)', { annotation: { type: 'uat-id', desc
   const leftovers = all.filter((s: any) => String(s.submission_name).startsWith('UAT SUBM'))
   const { base, headers } = await apiHeaders(teC1.page)
   for (const s of leftovers) {
-    const res = await fetch(`${base}/projects/${pidA}/submissions2/${s.id}`, { method: 'DELETE', headers })
+    const res = await fetch(`${base}/projects/${pidA}/submissions/${s.id}`, { method: 'DELETE', headers })
     expect(res.ok, `cleanup delete ${s.submission_name} -> ${res.status}`).toBe(true)
   }
   const after = await submissionsList(teC1.page, pidA)

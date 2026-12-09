@@ -33,14 +33,6 @@ const REQUEST_POLICY_RULES: Array<{
   policy: RequestPolicy;
 }> = [
   {
-    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise'),
-    policy: { timeout: 60000, maxRetries: 3, retryDelay: 5000 },
-  },
-  {
-    matches: (url, options) => options.method === 'POST' && url.includes('/upload/finalise-part'),
-    policy: { timeout: 30000, maxRetries: 3, retryDelay: 3000 },
-  },
-  {
     matches: (url, options) =>
       (url.includes('/publish') || url.includes('/unpublish')) && options.method === 'POST',
     policy: { timeout: 45000, maxRetries: 2, retryDelay: 3000 },
@@ -51,7 +43,7 @@ const REQUEST_POLICY_RULES: Array<{
   },
   {
     matches: (url, options) =>
-      options.method === 'POST' && url.includes('/upload2') && options.body instanceof FormData,
+      options.method === 'POST' && /\/submissions\/[^/]+\/files$/.test(url) && options.body instanceof FormData,
     policy: { timeout: Number.POSITIVE_INFINITY, maxRetries: 1, retryDelay: 0 },
   },
   {
@@ -478,10 +470,11 @@ export const platformApi = {
     return response.json();
   },
 
-  createSubmission: (projectId: string, formData: FormData) =>
+  // Submissions: every route lives under /projects/<id>/submissions.
+  createSubmission: (projectId: string, data: { submission_name: string }) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions`, {
       method: 'POST',
-      body: formData,
+      body: JSON.stringify(data),
     }),
 
   listSubmissions: (projectId: string) =>
@@ -490,103 +483,46 @@ export const platformApi = {
   getSubmission: (projectId: string, submissionId: string) =>
     makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}`),
 
-  initSubmissionUpload: (projectId: string, submissionId: string, data: {
-    object_id: string;
-    overwrite: boolean;
-    fileSize: number;
-    md5: string;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/upload/init`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  finalizeSubmissionPartUpload: (projectId: string, submissionId: string, data: {
-    object_id: string;
-    upload_id: string;
-    etag: string;
-    part_number: number;
-    md5: string;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/upload/finalise-part`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  finalizeSubmissionUpload: (projectId: string, submissionId: string, data: {
-    object_id: string;
-    upload_id: string;
-    parts: Array<{ part_number: number; etag: string }>;
-  }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/upload/finalise`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  createSubmission2: (projectId: string, data: { submission_name: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions2`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  listSubmissions2: (projectId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions2`),
-
-  getSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions2/${submissionId}`),
-
-  updateSubmission2: (projectId: string, submissionId: string, data: { submission_name: string }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions2/${submissionId}`, {
+  updateSubmission: (projectId: string, submissionId: string, data: { submission_name: string }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
-  deleteSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions2/${submissionId}`, {
+  deleteSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}`, {
       method: 'DELETE',
     }),
 
-  uploadFileToSubmission2: (projectId: string, submissionId: string, formData: FormData) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/upload2`, {
+  uploadSubmissionFile: (projectId: string, submissionId: string, formData: FormData) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/files`, {
       method: 'POST',
       body: formData,
     }),
 
-  deleteSubmission2File: (projectId: string, submissionId: string, fileId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/files2/${fileId}`, {
+  deleteSubmissionFile: (projectId: string, submissionId: string, fileId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/files/${fileId}`, {
       method: 'DELETE',
     }),
 
-  validateSubmission2: (projectId: string, submissionId: string, data: { split_on_fasta_headers: boolean }) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/validate2`, {
+  validateSubmission: (projectId: string, submissionId: string, data: { split_on_fasta_headers: boolean }) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/validate`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
-
-  getSubmissionValidation2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/validate2`, {
+  getSubmissionValidation: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/validate`, {
       method: 'GET',
     }),
 
-  getSubmissionIsolates2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/isolates`),
-
-  getIsolateSequence2: (projectId: string, submissionId: string, isolateId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/isolates/${isolateId}/sequence`),
-
-  finalizeSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/finalise`, {
+  publishSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/publish`, {
       method: 'POST',
     }),
 
-  publishSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/publish2`, {
-      method: 'POST',
-    }),
-
-  unpublishSubmission2: (projectId: string, submissionId: string) =>
-    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/unpublish2`, {
+  unpublishSubmission: (projectId: string, submissionId: string) =>
+    makeAuthenticatedRequest(`${API_ENDPOINTS.PLATFORM}/projects/${projectId}/submissions/${submissionId}/unpublish`, {
       method: 'POST',
     }),
 
