@@ -288,7 +288,9 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
   // --- Multi-select: country (popover trigger) ------------------------
   await expect(countryTrigger(teC1.page), 'country filter present in toolbar').toBeVisible({ timeout: 15_000 })
   await pickCountry(teC1.page, 'South Africa')
-  const tSa = await totalRows(teC1.page)
+  // The table refetches after a filter change: wait for the count to move
+  // off the baseline rather than reading the pre-refetch value.
+  const tSa = await settledTotalAfter(teC1.page, t0)
   expect(tSa, 'country filter narrows the result set').toBeLessThan(t0)
   // Table and count agree: every visible row is South Africa.
   const rows = await dataRows(teC1.page).allInnerTexts()
@@ -362,7 +364,9 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
 
   // --- Reset ----------------------------------------------------------
   await pickCountry(teC1.page, 'Kenya')
-  const tKenyaPre = await totalRows(teC1.page)
+  // Same as South Africa above: an immediate read can still show the
+  // unfiltered total, and Reset would then never "leave" it.
+  const tKenyaPre = await settledTotalAfter(teC1.page, t0)
   const textInputReset =
     (await teC1.page.getByPlaceholder(/^Filter sra/).count())
       ? teC1.page.getByPlaceholder(/^Filter sra/)
