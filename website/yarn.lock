@@ -714,15 +714,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fastify/middie@npm:^9.0.3":
-  version: 9.0.3
-  resolution: "@fastify/middie@npm:9.0.3"
+"@fastify/middie@npm:^9.3.2":
+  version: 9.3.2
+  resolution: "@fastify/middie@npm:9.3.2"
   dependencies:
     "@fastify/error": ^4.0.0
     fastify-plugin: ^5.0.0
+    find-my-way: ^9.5.0
     path-to-regexp: ^8.1.0
     reusify: ^1.0.4
-  checksum: 59ea071104803fdf985265545686143950d04729bdc4836e09ca23389a41527ad3c3f023d95905e1b6618fee3aa38b20ced3178c6b2e718e1afc62a9d3cce2d9
+  checksum: fb4eadad469a2f0af1808f31c2cf0d5b689f792577732cbc13c8ef597136e61ff3cf0f407a0cf5b4d7c633129dc1843f3af1aeb21bec059b842a01fe0863c54c
   languageName: node
   linkType: hard
 
@@ -3400,7 +3401,7 @@ __metadata:
   resolution: "agari-website@workspace:."
   dependencies:
     "@fastify/compress": ^8.1.0
-    "@fastify/middie": ^9.0.3
+    "@fastify/middie": ^9.3.2
     "@fastify/static": ^8.2.0
     "@playwright/test": ^1.54.1
     "@radix-ui/react-avatar": ^1.1.10
@@ -4901,6 +4902,17 @@ __metadata:
     fast-querystring: ^1.0.0
     safe-regex2: ^5.0.0
   checksum: 92e1a6af3ec2f63ecfb780ec49258bb20c6139831e4c5b54a599f6a94ff529aa42bfd33fa9c2240c628c59558f4ce52c95bc0e8986164315e6aabecceb5fb503
+  languageName: node
+  linkType: hard
+
+"find-my-way@npm:^9.5.0":
+  version: 9.10.2
+  resolution: "find-my-way@npm:9.10.2"
+  dependencies:
+    fast-deep-equal: ^3.1.3
+    fast-querystring: ^1.0.0
+    safe-regex2: ^5.0.0
+  checksum: 0afed7b4bda64f9f1271bec645c4764e5de475429c55842e847be9b73501d95a93445f61e29ae92342be42e5fb0375e50ca5bd47b2b531684f36fa6f70dd88d5
   languageName: node
   linkType: hard
 
@@ -6950,9 +6962,9 @@ __metadata:
   linkType: hard
 
 "path-to-regexp@npm:^8.1.0":
-  version: 8.2.0
-  resolution: "path-to-regexp@npm:8.2.0"
-  checksum: 56e13e45962e776e9e7cd72e87a441cfe41f33fd539d097237ceb16adc922281136ca12f5a742962e33d8dda9569f630ba594de56d8b7b6e49adf31803c5e771
+  version: 8.4.2
+  resolution: "path-to-regexp@npm:8.4.2"
+  checksum: c30fba443e413cc736b7b28056a4b60b537ae1caa80152da21e8093bd41deba7c408a4ac6f11a1bf594e089d8fd8d87ed31476c55c50983719fb355826370ade
   languageName: node
   linkType: hard
 
