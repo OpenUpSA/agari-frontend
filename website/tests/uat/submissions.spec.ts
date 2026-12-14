@@ -135,7 +135,7 @@ let sid02 = ''
  * Submissions page; a viewer gets no upload controls, even when opening the
  * page directly.
  */
-test('SUBM-01 submission entry and role control', { annotation: { type: 'uat-id', description: 'SUBM-01' } }, async ({ teC1, teView }) => {
+test('SUBM-01 submission entry and role control', { tag: '@critical', annotation: { type: 'uat-id', description: 'SUBM-01' } }, async ({ teC1, teView }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   pidA = await projectIdByName(teC1.page, 'Project A')
 
@@ -161,7 +161,7 @@ test('SUBM-01 submission entry and role control', { annotation: { type: 'uat-id'
  * message appears, and the draft's page shows counts that match the metadata
  * file.
  */
-test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id', description: 'SUBM-02' } }, async ({ teC1 }) => {
+test('SUBM-02 create a draft with one FASTA file', { tag: '@critical', annotation: { type: 'uat-id', description: 'SUBM-02' } }, async ({ teC1 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const tsv = readTsv('subm02/sample_metadata.tsv')
   expect(tsv.rows.length, 'fixture row count').toBe(5)
@@ -221,7 +221,7 @@ test('SUBM-02 create a draft with one FASTA file', { annotation: { type: 'uat-id
  * several FASTA files, one per sample; the sample count matches the number of
  * files.
  */
-test('SUBM-03 create a draft with multiple FASTA files', { annotation: { type: 'uat-id', description: 'SUBM-03' } }, async ({ teC1 }) => {
+test('SUBM-03 create a draft with multiple FASTA files', { tag: '@critical', annotation: { type: 'uat-id', description: 'SUBM-03' } }, async ({ teC1 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const tsv = readTsv('subm03/sample_metadata.tsv')
   expect(tsv.rows.length, 'fixture row count').toBe(4)
@@ -341,7 +341,7 @@ test('SUBM-04 file selection and create-button gating', { annotation: { type: 'u
  * published submission); the Errors tab lists each problem row with the field
  * and a hint, and the downloadable error log matches.
  */
-test('SUBM-05 server-side validation errors', { annotation: { type: 'uat-id', description: 'SUBM-05' } }, async ({ teC1 }) => {
+test('SUBM-05 server-side validation errors', { tag: '@critical', annotation: { type: 'uat-id', description: 'SUBM-05' } }, async ({ teC1 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   await step('Contributor One uploads a metadata file with a duplicate ID, a blank required field and a bad date')
   const tsv = readTsv('subm05/invalid.tsv')
@@ -462,7 +462,7 @@ test('SUBM-06 missing sequence data', { annotation: { type: 'uat-id', descriptio
  * sample, and only eligible samples are published; a Project Admin can publish
  * a contributor's valid draft, and viewers never see excluded samples.
  */
-test('SUBM-07 publish eligible samples', { annotation: { type: 'uat-id', description: 'SUBM-07' } }, async ({ teC1, tePadm, teView }) => {
+test('SUBM-07 publish eligible samples', { tag: '@critical', annotation: { type: 'uat-id', description: 'SUBM-07' } }, async ({ teC1, tePadm, teView }) => {
   test.setTimeout(120_000) // upload + settle-poll + admin publish + viewer checks
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   await step('Contributor One uploads a draft mixing valid, missing-sequence and invalid samples')
@@ -797,7 +797,7 @@ test('SUBM-09 delete a submission', { annotation: { type: 'uat-id', description:
  * Requirement: the test submissions this suite created are removed so the next
  * run starts from the seeded data.
  */
-test('SUBM suite cleanup (infrastructure)', { annotation: { type: 'uat-id', description: 'SUBM-CLEANUP' } }, async ({ teC1 }) => {
+test('SUBM suite cleanup (infrastructure)', { tag: '@critical', annotation: { type: 'uat-id', description: 'SUBM-CLEANUP' } }, async ({ teC1 }) => {
   // Self-sufficient when run standalone (pidA is module state normally
   // set by SUBM-01 in a full-suite run).
   if (!pidA) pidA = await projectIdByName(teC1.page, 'Project A')

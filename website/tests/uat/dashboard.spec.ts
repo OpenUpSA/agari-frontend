@@ -179,7 +179,7 @@ test('DASH-01 time and geography controls', { annotation: { type: 'uat-id', desc
  * individual sample location or ID is shown, and the location counts agree
  * with the isolates table.
  */
-test('DASH-02 map aggregation and interaction', { annotation: { type: 'uat-id', description: 'DASH-02' } }, async ({ teC1 }) => {
+test('DASH-02 map aggregation and interaction', { tag: '@critical', annotation: { type: 'uat-id', description: 'DASH-02' } }, async ({ teC1 }) => {
   test.setTimeout(90_000)
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
 

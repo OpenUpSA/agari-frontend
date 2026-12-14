@@ -121,7 +121,7 @@ async function showAllProjects(page: Page): Promise<void> {
  * published sample, never another contributor's draft (in the app or through
  * the API), and can publish their own draft.
  */
-test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', description: 'RBAC-01' } }, async ({ teC1, teC2 }) => {
+test('RBAC-01 contributor boundaries', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-01' } }, async ({ teC1, teC2 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pid = await projectIdByName(teC1.page, 'Project A')
 
@@ -204,7 +204,7 @@ test('RBAC-01 contributor boundaries', { annotation: { type: 'uat-id', descripti
  * settings or upload controls, no drafts in the app or through the API, and
  * cannot download draft data.
  */
-test('RBAC-02 viewer confidentiality', { annotation: { type: 'uat-id', description: 'RBAC-02' } }, async ({ teView, teOwner }) => {
+test('RBAC-02 viewer confidentiality', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-02' } }, async ({ teView, teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pid = await projectIdByName(teView.page, 'Project A')
 
@@ -379,7 +379,7 @@ test('RBAC-03 project admin controls', { annotation: { type: 'uat-id', descripti
  * Requirement: organisation owners and admins can create projects;
  * organisation contributors and viewers cannot.
  */
-test('RBAC-04 organisation roles — project creation matrix', { annotation: { type: 'uat-id', description: 'RBAC-04' } }, async ({ teOwner, teOrga, teOrgc, teOrgv }) => {
+test('RBAC-04 organisation roles — project creation matrix', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-04' } }, async ({ teOwner, teOrga, teOrgc, teOrgv }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
 
   await step('Owner and organisation admin see New Project; contributor and viewer do not')
@@ -406,7 +406,7 @@ test('RBAC-04 organisation roles — project creation matrix', { annotation: { t
  * Requirement: an organisation contributor cannot add organisation members,
  * and nobody but the owner can change the organisation's owner.
  */
-test('RBAC-04 organisation roles — members and ownership', { annotation: { type: 'uat-id', description: 'RBAC-04' } }, async ({ teOrga, teOrgc, teOwner }) => {
+test('RBAC-04 organisation roles — members and ownership', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-04' } }, async ({ teOrga, teOrgc, teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const orgId = (await whoami(teOrgc.page)).organisation_id?.[0]
   expect(orgId, 'te-orgc belongs to an org').toBeTruthy()
@@ -444,7 +444,7 @@ test('RBAC-04 organisation roles — members and ownership', { annotation: { typ
  * Requirement: a signed-in user with no project access sees the public project
  * but not private or semi-private ones, in the app or through the API.
  */
-test('RBAC-05 no project access (active user)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ teNone, teC1 }) => {
+test('RBAC-05 no project access (active user)', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ teNone, teC1 }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
 
   await showAllProjects(teNone.page)
@@ -473,7 +473,7 @@ test('RBAC-05 no project access (active user)', { annotation: { type: 'uat-id', 
  * Requirement: a disabled account cannot sign in or reach any application
  * content.
  */
-test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ browser }) => {
+test('RBAC-05 disabled account (D-01 observations)', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-05' } }, async ({ browser }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   note('decision-pending', 'D-01: expected disabled-user response is undecided — this test records, it does not judge, the message/emails')
 
@@ -510,7 +510,7 @@ test('RBAC-05 disabled account (D-01 observations)', { annotation: { type: 'uat-
  * projects; a user without a role, or from another organisation, sees only the
  * public one.
  */
-test('RBAC-06 sharing visibility matrix', { annotation: { type: 'uat-id', description: 'RBAC-06' } }, async ({ teC1, teNone, teXorg }) => {
+test('RBAC-06 sharing visibility matrix', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-06' } }, async ({ teC1, teNone, teXorg }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   // Semi-private (T1) is asserted once, in RBAC-05 — not repeated here.
 
@@ -538,7 +538,7 @@ test('RBAC-06 sharing visibility matrix', { annotation: { type: 'uat-id', descri
  * Requirement: private project data can be downloaded only by its members;
  * public project data by any signed-in user.
  */
-test('RBAC-06 download isolation', { annotation: { type: 'uat-id', description: 'RBAC-06' } }, async ({ teOwner, teC1, teNone, teXorg }) => {
+test('RBAC-06 download isolation', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-06' } }, async ({ teOwner, teC1, teNone, teXorg }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   note('potential-finding', 'F-01: POST /download/isolates has authentication_required but no project ACL in source — private-download results are recorded below as findings if allowed')
 
@@ -577,7 +577,7 @@ test('RBAC-06 download isolation', { annotation: { type: 'uat-id', description: 
  * access ends on the next action and they are told why; a disabled account
  * loses access even with a project open.
  */
-test('RBAC-07 access revoked during an active session', { annotation: { type: 'uat-id', description: 'RBAC-07' } }, async ({ teC1, teOwner }) => {
+test('RBAC-07 access revoked during an active session', { tag: '@critical', annotation: { type: 'uat-id', description: 'RBAC-07' } }, async ({ teC1, teOwner }) => {
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pidA = await projectIdByName(teC1.page, 'Project A')
   const pidB = await projectIdByName(teC1.page, 'Project B')
