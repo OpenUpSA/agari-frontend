@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import { expect, loginViaMagicLink, SESSION_PERSONAS, storageStateExpired, storageStatePath, UAT_EMAILS } from './fixtures'
 import { test as setup } from '@playwright/test'
 
-setup('provision persona sessions', async ({ browser }) => {
+setup('provision persona sessions', { tag: '@setup' }, async ({ browser }) => {
   const stale = SESSION_PERSONAS.filter(
     (key) => !fs.existsSync(storageStatePath(key)) || storageStateExpired(storageStatePath(key))
   )

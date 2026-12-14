@@ -53,7 +53,7 @@ test.describe('AUTH Authentication and onboarding', () => {
    * private projects of other organisations stay hidden, and a fresh link
    * works again later.
    */
-  test('AUTH-01 returning user sign-in', { annotation: { type: 'uat-id', description: 'AUTH-01' } }, async ({ page, browser }) => {
+  test('AUTH-01 returning user sign-in', { tag: '@critical', annotation: { type: 'uat-id', description: 'AUTH-01' } }, async ({ page, browser }) => {
     test.info().annotations.push({ type: 'priority', description: 'Critical' })
     const email = UAT_EMAILS['TE-NONE'] // fresh context == signed out
 
@@ -115,7 +115,7 @@ test.describe('AUTH Authentication and onboarding', () => {
    * email, fill in their profile, accept the agreements and finish setup; they
    * land on Projects with an active account.
    */
-  test('AUTH-02 first invitation and account setup', { annotation: { type: 'uat-id', description: 'AUTH-02' } }, async ({
+  test('AUTH-02 first invitation and account setup', { tag: '@critical', annotation: { type: 'uat-id', description: 'AUTH-02' } }, async ({
     browser,
     teOwner,
   }) => {
