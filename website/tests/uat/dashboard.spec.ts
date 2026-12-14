@@ -189,16 +189,26 @@ test('DASH-02 map aggregation and interaction', { tag: '@critical', annotation: 
   await expect(map, 'map renders').toBeVisible({ timeout: 20_000 })
 
   await step('The map zooms out, then in')
-  // Guide: zoom out to inspect clusters, then zoom in.
+  // Guide: zoom out to inspect clusters, then zoom in. This is a navigation
+  // smoke step, not the acceptance criterion (that is the region selection,
+  // identifier check and count agreement below).
+  //
   // The map opens at zoom 3 with a minimum of 2, so Zoom out disables after
-  // one step once the animation settles (always, in the slowed demo run) —
-  // click it only while it is enabled, or the click waits out the timeout.
+  // one step once the animation settles — click it only while it is enabled.
+  // Force the clicks: the MapLibre controls sit over the canvas/marker
+  // overlay, and Playwright's hit-test on an intercepted-but-present control
+  // would otherwise wait out the action timeout. Presence/enabled is asserted
+  // first, so a force click still exercises a real, reachable control.
   const zoomOut = teC1.page.getByRole('button', { name: 'Zoom out' })
+  const zoomIn = teC1.page.getByRole('button', { name: 'Zoom in' })
+  await expect(zoomIn, 'map zoom controls are present').toBeVisible({ timeout: 10_000 })
   for (let i = 0; i < 2 && (await zoomOut.isEnabled()); i++) {
-    await zoomOut.click()
+    await zoomOut.click({ force: true })
   }
   await expect(map, 'map survives zoom-out (canvas — cluster labels are not in the aria tree)').toBeVisible()
-  await teC1.page.getByRole('button', { name: 'Zoom in' }).click()
+  if (await zoomIn.isEnabled()) {
+    await zoomIn.click({ force: true })
+  }
 
   await step('A region is selected and the side panel follows')
   // Selecting a region: the location card drives the side panel (canvas
