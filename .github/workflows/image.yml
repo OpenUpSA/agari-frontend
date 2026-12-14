@@ -1,0 +1,91 @@
+# Builds the v2 SPA image on every push to main and pushes it to
+# ghcr.io/<repository owner>/agari-frontend:v2-<short commit hash> - for
+# OpenUpSA, ghcr.io/openupsa/agari-frontend. Staging and production deploy the
+# same image: the chart's AGARI_ENV (agari-frontend.env.agariEnv) picks the
+# platform URL at runtime.
+#
+# The image is built from agari-stack/images/Dockerfile.frontend (as
+# agari-stack/scripts/images-build.sh does), which points the SPA's staging
+# platform URL at the v2 staging API and leaves the production URL alone. This
+# checkout is the build context and is never modified.
+#
+# Re-running the workflow for the same commit pushes a new image under the same
+# tag, so deploy by digest (the summary prints it): nodes that already hold the
+# tag keep their copy under pullPolicy IfNotPresent.
+#
+# Pull requests build the image too but push nothing.
+name: image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  AGARI_API_ORIGIN: https://api-v2-staging.openup.org.za
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: frontend
+
+      - uses: actions/checkout@v4
+        with:
+          repository: OpenUpSA/agari-stack
+          path: stack
+
+      - name: Image tag
+        id: tag
+        # Registry paths must be lower case; the owner name need not be.
+        run: echo "tag=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/agari-frontend:v2-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # Docker reads ignore rules from .dockerignore at the context root; this is
+      # the same list images-build.sh passes to podman with --ignorefile.
+      - name: Build context ignore file
+        run: cp stack/images/frontend.containerignore frontend/.dockerignore
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: frontend
+          file: stack/images/Dockerfile.frontend
+          platforms: linux/amd64
+          build-args: AGARI_API_ORIGIN=${{ env.AGARI_API_ORIGIN }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.tag.outputs.tag }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy command
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          ref="v2-${GITHUB_SHA::7}@${DIGEST}"
+          {
+            echo "Pushed \`${{ steps.tag.outputs.tag }}\` (\`${DIGEST}\`). On the controller:"
+            echo '```'
+            echo "cd ~/agari-stack && git pull -q && helm dependency update charts/agari-stack >/dev/null"
+            echo "# staging v2"
+            echo "helm upgrade agari charts/agari-stack -n agari-staging-v2 --reuse-values --set agari-frontend.image.tag=${ref} --wait --timeout 15m"
+            echo '```'
+            echo "Then pin \`agari-frontend.image.tag: \"${ref}\"\` in agari-stack/values/staging.yaml. To promote it to production, pin it in values/production-v2.yaml, push, and follow \"Deploying to v2 production\" in the agari-platform README."
+          } >> "$GITHUB_STEP_SUMMARY"
