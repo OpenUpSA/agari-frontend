@@ -415,7 +415,7 @@ test('DATA-02 filter combinations and reset', { annotation: { type: 'uat-id', de
  * Requirement: a user can select one row, a whole page or a filtered set and
  * download it; draft samples never appear in the table.
  */
-test('DATA-03 select and download samples', { annotation: { type: 'uat-id', description: 'DATA-03' } }, async ({ teC1 }) => {
+test('DATA-03 select and download samples', { tag: '@critical', annotation: { type: 'uat-id', description: 'DATA-03' } }, async ({ teC1 }) => {
   test.setTimeout(120_000)
   test.info().annotations.push({ type: 'priority', description: 'Critical' })
   const pidPub = await projectIdByName(teC1.page, 'Public Project')

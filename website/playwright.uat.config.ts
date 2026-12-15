@@ -65,6 +65,12 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'on-first-retry',
+    // Bound every action. Playwright defaults actionTimeout to 0 (no limit),
+    // so a click that never becomes actionable — e.g. a map control a canvas
+    // overlay intercepts — hangs until the whole test times out (minutes).
+    // A bounded action fails fast with a legible "element not clickable"
+    // instead, which also keeps a recorded run watchable.
+    actionTimeout: 15_000 * DEMO_TIMEOUT_FACTOR,
     // Evidence capture for the guide: screenshots on failure land in the
     // report next to the UAT test ID annotation.
     screenshot: 'only-on-failure',
