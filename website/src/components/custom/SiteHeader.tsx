@@ -169,6 +169,15 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
                 </button>
               </Link>
             </div>
+            <div className="hidden sm:block">
+              <a href="https://support.agari.openup.org.za/" target="_blank" rel="noopener noreferrer">
+                <button className={tabClass()}>
+                  <div className="flex items-center px-1">
+                    <span className="text-sm font-medium text-green-600">Support</span>
+                  </div>
+                </button>
+              </a>
+            </div>
             {currentUser ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -356,6 +365,19 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
             >
               Guides
             </Link>
+            <a
+              href="https://support.agari.openup.org.za/"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={`block rounded-md px-3 py-2 text-base font-medium ${
+                isLightHeaderRoute
+                  ? 'text-gray-500 hover:bg-gray-100/80'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-gray-800/80'
+              }`}
+            >
+              Support
+            </a>
           </div>
         </nav>
       )}
